@@ -6,9 +6,12 @@
                           IVFC offset), DIR/sd.img (an MBR and a FAT32 first partition, raw)
      mkfw check DIR OUT   OUT (emummc's sparse image of DIR/sd.img) read back on its own: emummc/emummc.ini on the
                           SD card's FAT32 and its sector; BOOT0's BCTs and package1, BOOT1's; the GPT (its CRCs, the
-                          backup, the names); BCPKG2-1 to -4; SYSTEM's FAT32 decrypted with the derived BIS key, every NCA at
+                          backup, the names); BCPKG2-1 to -4; PRODINFO's calibration binary decrypted with BIS key 0
+                          (its header, CRC-16 blocks and hashes: check_cal0) and PRODINFOF's empty FAT12; SYSTEM's FAT32 decrypted with the derived BIS key, every NCA at
                           Contents/registered/<id>.nca (flat, as ncm's BuiltInSystem storage has it),
                           its bytes the firmware's; USER's boot sector with it too. Prints PASS, or what failed.
+     mkfw prodinfo OUT SECTOR KEY  the same PRODINFO and PRODINFOF checks of the emuMMC at SECTOR of the sparse
+                          image OUT, with BIS key 0 KEY (64 hex digits), for an image made from a console's keys
 
    The ciphers are tools/emummc's; they are checked first against known answers: FIPS 197's appendix C.1, the
    SHA-256 of "abc" (FIPS 180-4's example), and an XTS sector pair (key 00..1Fh, sectors 5 and 6 of 200h bytes, the
@@ -510,6 +513,117 @@ static uint8_t *readall(const char *path, uint32_t *n)
     return b;
 }
 
+/* the calibration's CRC-16 as [SWITCHBREW] "Calibration" lists it: a table over nibbles, the low one first, 55AAh in */
+static uint16_t crc16_nibbles(const uint8_t *p, size_t n)
+{
+    static const uint16_t t[16] = {0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
+                                   0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400};
+    uint16_t crc = 0x55AA;
+    while (n--) {
+        crc = (uint16_t)(((crc >> 4) & 0x0FFF) ^ t[crc & 0xF] ^ t[*p & 0xF]);
+        crc = (uint16_t)(((crc >> 4) & 0x0FFF) ^ t[crc & 0xF] ^ t[(*p >> 4) & 0xF]);
+        p++;
+    }
+    return crc;
+}
+
+/* a calibration binary C (8000h bytes, decrypted) checked as its readers check it, written from [SWITCHBREW]
+   "Calibration" and [AMS] (amsmitm_prodinfo_utils.cpp, cal_battery_api.cpp), not from tools/emummc's cal0.c: the
+   header (magic, its CRC, the body's size and SHA-256), the CRC-16 blocks Atmosphère and settings read (offset and
+   size, the CRC in the last two bytes), the SHA-256 blocks, the serial number's characters, and the values
+   tools/emummc chose for the region, the product model and the serial number */
+static void check_cal0(const uint8_t *c)
+{
+    CHECK(!memcmp(c, "CAL0", 4), "PRODINFO: the magic CAL0");
+    CHECK(crc16_nibbles(c, 0x1E) == r16(c + 0x1E), "PRODINFO: the header's CRC-16");
+    uint32_t body = r32(c + 8);
+    uint8_t h[32];
+    CHECK(body >= 0x4350 - 0x40 && body <= 0x8000 - 0x40, "PRODINFO: the body's size %Xh", body);
+    if (body <= 0x8000 - 0x40) {
+        sha256(c + 0x40, body, h);
+        CHECK(!memcmp(h, c + 0x20, 32), "PRODINFO: the body's SHA-256");
+    }
+    static const struct {
+        uint16_t off, size;
+        const char *what;
+    } crcb[] = {{0x0040, 0x20, "ConfigurationId1"}, {0x0080, 0x190, "WlanCountryCodes"},
+                {0x0210, 0x10, "WlanMacAddress"}, {0x0220, 0x10, "BdAddress"}, {0x0250, 0x20, "SerialNumber"},
+                {0x0480, 0x190, "EccB233DeviceCertificate"}, {0x09B0, 0x120, "SslKey"},
+                {0x0AD0, 0x10, "SslCertificateSize"}, {0x2CE0, 0x20, "BatteryLot"},
+                {0x2D00, 0x810, "SpeakerCalibrationValue"}, {0x3510, 0x10, "RegionCode"},
+                {0x35A0, 0x80, "AmiiboEcdsaCertificate"}, {0x36A0, 0xA0, "AmiiboEcqvBlsRootCertificate"},
+                {0x3740, 0x10, "ProductModel"}, {0x3750, 0x10, "ColorVariation"},
+                {0x3760, 0x10, "LcdBacklightBrightnessMapping"}, {0x3AE0, 0x140, "ExtendedSslKey"},
+                {0x3D60, 0x10, "LcdVendorId"}, {0x3D70, 0x250, "ExtendedRsa2048DeviceKey"},
+                {0x3FC0, 0x250, "Rsa2048DeviceCertificate"}, {0x4220, 0x10, "HousingSubColor"},
+                {0x4230, 0x10, "HousingBezelColor"}, {0x4240, 0x10, "HousingMainColor1"},
+                {0x4310, 0x10, "BatteryVersion"}};
+    for (size_t i = 0; i < sizeof crcb / sizeof crcb[0]; i++)
+        CHECK(crc16_nibbles(c + crcb[i].off, crcb[i].size - 2u) == r16(c + crcb[i].off + crcb[i].size - 2),
+              "PRODINFO: %s's CRC-16", crcb[i].what);
+    uint32_t ssl = r32(c + 0xAD0);
+    CHECK(ssl <= 0x800, "PRODINFO: SslCertificateSize %Xh", ssl);
+    sha256(c + 0xAE0, ssl <= 0x800 ? ssl : 0, h);
+    CHECK(!memcmp(h, c + 0x12E0, 32), "PRODINFO: the SSL certificate's SHA-256 (over SslCertificateSize bytes)");
+    sha256(c + 0xAE0, 0x800, h);
+    CHECK(!memcmp(h, c + 0x12E0, 32), "PRODINFO: the SSL certificate's SHA-256 (over 800h bytes, Atmosphere's)");
+    sha256(c + 0x1300, 0x1000, h);
+    CHECK(!memcmp(h, c + 0x2300, 32), "PRODINFO: RandomNumber's SHA-256");
+    sha256(c + 0x2440, 0x400, h);
+    CHECK(!memcmp(h, c + 0x2840, 32), "PRODINFO: GameCardCertificate's SHA-256");
+    int alnum = 1;
+    for (int i = 0; i < 14; i++)
+        alnum &= (c[0x250 + i] >= '0' && c[0x250 + i] <= '9') || (c[0x250 + i] >= 'A' && c[0x250 + i] <= 'Z');
+    CHECK(alnum && c[0x250 + 14] == 0 && !memcmp(c + 0x250, "XAW", 3), "PRODINFO: the serial number %.14s",
+          (const char *)c + 0x250);
+    CHECK(r32(c + 0x3510) == 1, "PRODINFO: RegionCode 1 (USA)");
+    CHECK(r32(c + 0x3740) == 1, "PRODINFO: ProductModel 1 (Nx)");
+}
+
+/* PRODINFO and PRODINFOF of the user area at U (GPT entries ENTS) decrypted with BIS key 0 */
+static void check_prodinfo(uint64_t U, const uint8_t *ents, const uint8_t bis0[32])
+{
+    xts128 x;
+    xts128_init(&x, bis0);
+    uint8_t *c = malloc(0x8000);
+    sread(U + 512 * r64(ents + 32), c, 0x8000);
+    xts128_dec(&x, 0, 0x4000, c, 0x8000);
+    check_cal0(c);
+    sread(U + 512 * r64(ents + 128 + 32), c, 0x4000);
+    xts128_dec(&x, 0, 0x4000, c, 0x4000);
+    CHECK(r16(c + 510) == 0xAA55 && r16(c + 11) == 512 && !memcmp(c + 54, "FAT12", 5) &&
+              r16(c + 19) == (r64(ents + 128 + 40) - r64(ents + 128 + 32) + 1),
+          "PRODINFOF: a FAT12 boot sector over the partition");
+    const uint8_t *fat = c + 512 * r16(c + 14);
+    CHECK(fat[0] == c[21] && fat[1] == 0xFF && fat[2] == 0xFF && fat[3] == 0 && !memcmp(fat, fat + 512 * r16(c + 22), 512),
+          "PRODINFOF: its FATs empty");
+    free(c);
+}
+
+/* mkfw prodinfo OUT.simg SECTOR KEY: an emuMMC at SECTOR of OUT, its PRODINFO and PRODINFOF with BIS key 0 KEY (64
+   hex digits) */
+static int check_image(const char *out, const char *sector, const char *key)
+{
+    uint8_t bis0[32];
+    if (simg_open(out) || strlen(key) != 64) {
+        printf("FAIL: cannot read %s, or the key is not 64 hex digits\n", out);
+        return 1;
+    }
+    for (int i = 0; i < 32; i++) {
+        unsigned v;
+        sscanf(key + 2 * i, "%2x", &v);
+        bis0[i] = (uint8_t)v;
+    }
+    const uint64_t U = 512 * strtoull(sector, NULL, 0) + (8 << 20);
+    uint8_t g[512], ents[128 * 128];
+    sread(U + 512, g, 512);
+    CHECK(!memcmp(g, "EFI PART", 8), "the GPT");
+    sread(U + 512 * r64(g + 72), ents, sizeof ents);
+    check_prodinfo(U, ents, bis0);
+    printf(fails ? "FAILED\n" : "PASS\n");
+    return fails != 0;
+}
+
 static int check(const char *dir, const char *out)
 {
     /* the ciphers' known answers */
@@ -623,6 +737,15 @@ static int check(const char *dir, const char *out)
         CHECK(want && zero && !memcmp(t + 0x4000, want, wn), "%s: BootConfig empty, package2", names[2 + i]);
     }
 
+    /* PRODINFO and PRODINFOF: BIS key 0 of the made-up keys with a zero SBK as Exosphère answers it on fuses below
+       patch version 7Fh, worked out apart from tools/emummc (pyca/cryptography: the device key by the chain of
+       emummc.c's header, then AES-CTR with it over 16 zero bytes from [AMS]'s calibration counter, the second half
+       XORed with its tweak) */
+    static const uint8_t bis0[32] = {
+        0xC2, 0x27, 0x79, 0xA7, 0x65, 0x42, 0xCC, 0xE0, 0xAD, 0xC5, 0x82, 0x86, 0x3A, 0xDA, 0x00, 0x13,
+        0x6E, 0xED, 0xE3, 0x6D, 0x9A, 0x6C, 0x75, 0xC2, 0x61, 0xDA, 0xCD, 0x2B, 0xE7, 0xAD, 0x21, 0x0D};
+    check_prodinfo(U, ents, bis0);
+
     /* SYSTEM and USER */
     /* the BIS key of the made-up keys with a zero SBK, worked out apart from tools/emummc (pyca/cryptography's
        AES-ECB, the chain of emummc.c's header) */
@@ -673,6 +796,8 @@ int main(int argc, char **argv)
         return make(argv[2]);
     if (argc == 4 && !strcmp(argv[1], "check"))
         return check(argv[2], argv[3]);
-    fprintf(stderr, "usage: mkfw make DIR | mkfw check DIR OUT.simg\n");
+    if (argc == 5 && !strcmp(argv[1], "prodinfo"))
+        return check_image(argv[2], argv[3], argv[4]);
+    fprintf(stderr, "usage: mkfw make DIR | mkfw check DIR OUT.simg | mkfw prodinfo OUT.simg SECTOR KEY\n");
     return 2;
 }
