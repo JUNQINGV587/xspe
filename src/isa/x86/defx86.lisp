@@ -441,8 +441,13 @@
           do (push (pop body) options))
     (setq options (nreverse options))
     (let ((vex (search "VEX." opcode))
-          (args (lambda (o) (x86-arg-name o mode))))
+          (args (lambda (o) (x86-arg-name o mode)))
+          (old (gethash name (x86-mode-forms mode))))
       `(progn
+         ;; a form described again over one that has functions (the x87's and MMX's over the generated tables)
+         ;; defines them again, under docs/lisp.md's mark
+         ,@(when (and old (x86f-fn old))
+             `((declaim (notinline ,(x86-fn-name name mode) ,(x86-mem-fn-name name mode)))))
          (eval-when (:compile-toplevel :load-toplevel :execute)
            (register-x86-form ',name ,opcode ',operands ',options ',body (x86-mode ,key)))
          ,@(unless (assoc :unread options)
