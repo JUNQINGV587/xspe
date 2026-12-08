@@ -1,0 +1,3 @@
+integer-length, logcount, ~X ~D ~B of 185 integers against their definitions: 0 differ
+floor and truncate of 1480 pairs against a quotient's definition: 0 differ
+[exit 0]
