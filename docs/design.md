@@ -398,9 +398,9 @@ src/dev/pci       a PCI function's interrupts, described once for every PCI devi
                   requester ID, address and data, which the machine drains and routes to its
                   interrupt controller (PCI-MSG-*); INTA# is the device's baseline line 0
 src/dev/nvme      an NVM Express controller on the baseline device: its PCI Express configuration
-                  space, registers, admin and I/O queues, PRP lists, MSI-X and INTx interrupts, the
-                  Admin command set, one namespace over src/dev/blk with Read, Write, Flush and Write
-                  Zeroes; mapped by no machine yet, as src/dev/ehci
+                  space, registers, admin and I/O queues, PRP lists, MSI-X and INTx interrupts through
+                  src/dev/pci, the Admin command set, one namespace over src/dev/blk with Read, Write,
+                  Flush and Write Zeroes; mapped by no machine yet, as src/dev/ehci
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown
 src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue

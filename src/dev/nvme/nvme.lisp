@@ -10,7 +10,7 @@
 ;;;; The controller is a PCI Express function (pci.lisp: its configuration
 ;;;; space, MSI-X table and interrupts) deriving from the baseline device
 ;;;; (src/dev/dev): BAR0's 16 KiB are the register file, at [NVME14]
-;;;; 3.1's offsets, and the interrupt lines are the baseline's (pci.lisp).
+;;;; 3.1's offsets, and its interrupts src/dev/pci's (pci.lisp).
 ;;;; A machine maps BAR0 (NVME-READ, NVME-WRITE: a word's byte offset and
 ;;;; the byte lanes a write touches) and the configuration space
 ;;;; (NVME-CFG-READ, NVME-CFG-WRITE). BAR0 holds:
@@ -18,8 +18,8 @@
 ;;;;   0000h  CAP, VS, INTMS, INTMC, CC, CSTS, NSSR, AQA, ASQ, ACQ (3.1)
 ;;;;   1000h  the doorbells: SQyTDBL at 1000h + 8y, CQyHDBL at 1004h + 8y,
 ;;;;          y from 0 (the admin queues) to 16 (CAP.DSTRD 0)
-;;;;   2000h  the MSI-X table, 17 entries of 16 bytes (pci.lisp)
-;;;;   3000h  the MSI-X pending bit array
+;;;;   2000h  the MSI-X table, 17 entries of 16 bytes (src/dev/pci)
+;;;;   3000h  the MSI-X pending bit array (src/dev/pci)
 ;;;;
 ;;;; - CAP (3.1.1): MQES 7FFh (2048 entries), CQR 1 (queues contiguous),
 ;;;;   AMS 0 (round robin only), TO 15 (7.5 s), DSTRD 0, NSSRS 0, CSS the
@@ -220,7 +220,7 @@
   (created 0 :type u32)                   ; 1: an I/O queue was created since the last reset (Number of Queues)
   ;; interrupts (pci.lisp)
   (intm 0 :type u32)                      ; INTMS/INTMC's mask, a bit a vector
-  (pba 0 :type u32)                       ; the MSI-X pending bits, a bit a vector
+  (irq (make-pci-irq) :type pci-irq)      ; MSI-X, its table and PBA, INTA# (src/dev/pci)
   ;; the command under way: its 16 dwords, its result
   (cdw (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (16)))
@@ -724,7 +724,8 @@
   (cond ((not (bar-on-p o)) #xFFFFFFFF)
         ((or (= off +r-intms+) (= off +r-intmc+)) (nvme-intm o))
         ((and (>= off +r-db+) (< off +r-msix+)) 0)
-        ((and (>= off +r-pba+) (< off #x4000)) (if (= off +r-pba+) (nvme-pba o) 0))
+        ((and (>= off +r-msix+) (< off +r-msix-end+)) (pci-irq-table-read (nvme-irq o) (- off +r-msix+)))
+        ((and (>= off +r-pba+) (< off #x4000)) (pci-irq-pba-read (nvme-irq o) (- off +r-pba+)))
         (t (breg o off))))
 
 (defun nvme-write (o off v mask)
@@ -735,7 +736,7 @@
                      (udec (ldb (byte 1 1) (aref (nvme-cfg o) 1))) ", power state D"
                      (udec (ldb (byte 2 0) (aref (nvme-cfg o) 17)))
                      "): dropped"))
-        ((and (>= off +r-msix+) (< off +r-msix-end+)) (msix-table-write o off v mask))
+        ((and (>= off +r-msix+) (< off +r-msix-end+)) (pci-irq-table-write (nvme-irq o) (- off +r-msix+) v mask))
         ((/= mask #xFFFFFFFF)
          (dev-refuse o +rf-narrow+ "nvme: BAR0 written at " (hex off 4) " in byte lanes " (hex mask 8)
                      ": the registers take aligned 32-bit accesses; dropped"))
