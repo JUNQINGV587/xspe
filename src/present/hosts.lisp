@@ -237,7 +237,7 @@
   nil)
 
 ;; a GCN draw's data (set 1, binding 2: a storage buffer) from OFFSET of the upload buffer, for the
-;; draws that follow (src/isel/gcnspvt.lisp)
+;; draws that follow (src/isel/amdspvt.lisp)
 (defhost host-vkp-bind-gcn ((offset u32)) nil
   (present-ref-trace "bind-gcn" offset)
   nil)

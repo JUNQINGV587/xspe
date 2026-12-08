@@ -8,7 +8,7 @@
 ;;;;
 ;;;;   program   walked with its user SGPRs (COMPUTE_USER_DATA_0.., COMPUTE_PGM_RSRC2.USER_SGPR of
 ;;;;             them; the workgroup ids after them are 0 to the walk) and translated as a GLCompute
-;;;;             module (gcnspvt.lisp: LocalSize = the thread counts, WorkgroupId and
+;;;;             module (amdspvt.lisp: LocalSize = the thread counts, WorkgroupId and
 ;;;;             LocalInvocationId as the hardware's initial SGPRs and VGPRs, LDS of
 ;;;;             RSRC2.LDS_SIZE x 128 dwords); modules and pipelines cached by the walk's hash and
 ;;;;             what else the translation reads (RSRC2, the thread counts, the storage formats)

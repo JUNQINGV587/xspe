@@ -1,4 +1,4 @@
-;; The PS4's GPU: structured control flow in GCN programs (src/isel/gcnspvt.lisp, "structured control
+;; The PS4's GPU: structured control flow in GCN programs (src/isel/amdspvt.lisp, "structured control
 ;; flow"). Hand-assembled pixel shaders on a 256 x 128 target, shown offscreen on the real device:
 ;;   1. if/else on a uniform VCC (a user SGPR against 0.5: s_cbranch_vccz over the then, s_branch over
 ;;      the else): drawn full-screen with s0 = 0 (red), then over the top-right quarter with s0 = 1

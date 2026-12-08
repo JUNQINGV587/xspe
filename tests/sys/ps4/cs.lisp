@@ -1,4 +1,4 @@
-;; The PS4's GPU running compute programs (src/isel/pm4vkwg.lisp, gcnspvt.lisp's compute stage):
+;; The PS4's GPU running compute programs (src/isel/pm4vkwg.lisp, amdspvt.lisp's compute stage):
 ;;   1. DISPATCH_DIRECT of 2 x 2 workgroups of 8 x 8 invocations: each stores the texel (x, y) of a
 ;;      16 x 16 RGBA16F linear image (image_store, its T# in s[0:7]) = (x / 16, y / 16, (gx + 2 gy) / 4,
 ;;      1), x = v0 + 8 gx, y = v1 + 8 gy (v_sad_u32 with 0: the workgroup ids in s8, s9 shifted)

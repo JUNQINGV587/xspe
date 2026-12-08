@@ -7,7 +7,7 @@
 ;;;;
 ;;;;   programs   the VS and PS at SPI_SHADER_PGM_LO_VS/PS, walked with their
 ;;;;              user SGPRs (SPI_SHADER_USER_DATA_VS/PS_0..15) and
-;;;;              translated (gcnspvt.lisp); modules cached by stage and the
+;;;;              translated (amdspvt.lisp); modules cached by stage and the
 ;;;;              walk's hash (the trace and the formats it read)
 ;;;;   data       per draw, in the upload buffer: both stages' tables, then
 ;;;;              every buffer a vector memory instruction reads, copied from

@@ -1,7 +1,7 @@
 ;;;; pm4vktx.lisp - the PS4's textures: a draw's T#/S# pairs as Vulkan images, views and samplers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The images a draw's programs sample (the walk's T#/S# pairs, src/isel/gcnspvt.lisp) are derived
+;;;; The images a draw's programs sample (the walk's T#/S# pairs, src/isel/amdspvt.lisp) are derived
 ;;;; into texture and sampler units of the abstract state (isa.pm4:gcn-derive-image: the fragment
 ;;;; stage's k-th image unit k, the vertex stage's 16 + k), then each unit becomes a view and a
 ;;;; sampler pushed as set 0 binding u, as the RSX's units are (src/isel/rsxvktx.lisp, whose cache

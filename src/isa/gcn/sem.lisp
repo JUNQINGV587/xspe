@@ -28,7 +28,7 @@
 ;;;; descriptions); what it could not read is in gen/unread.lisp as
 ;;;; (:sem name why). The hand-written remainder that the translator needs is
 ;;;; below, each with its source; the memory, export, interpolation, image,
-;;;; branch and wave opcodes are the translator's (src/isel/gcnspvt.lisp), by
+;;;; branch and wave opcodes are the translator's (src/isel/amdspvt.lisp), by
 ;;;; what they do to the shader's interface, not lane maps.
 
 (in-package :isa.gcn)

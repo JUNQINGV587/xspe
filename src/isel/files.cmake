@@ -13,6 +13,13 @@
 # share something (host-<family>.lisp; the family is the ISA's own name
 # unless its files.cmake sets XSPE_ISEL_FAMILY_<isa>: IA-32's is x86).
 #
+# A guest of a family (XSPE_ISEL_GUEST_FAMILY_<isa>: GCN's and RDNA's is
+# amd) has its pairs between what its family's pairs onto that host share:
+# <family><host>.lisp before (amdspv.lisp, the lane compiler) and
+# <family><host>t.lisp after (amdspvt.lisp, the run-time translator, which
+# reads every ISA of the family that the build has: those ISAs' pair files
+# all come before it).
+#
 # XSPE_ISEL_CORE is the generic part, XSPE_ISEL_<HOST> a host layer and
 # XSPE_ISEL_<PAIR> each pair's files (XSPE_ISEL_SPUSPV, XSPE_ISEL_RSXSPV,
 # XSPE_ISEL_PPCX86, XSPE_ISEL_RV64RV64...), for tests that load one pair:
@@ -45,6 +52,7 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/front.lisp)
 list(APPEND XSPE_LISP ${XSPE_ISEL_CORE})
 
+set(xspe_isel_family_tails)
 function(xspe_pair_name isa out)
     if(DEFINED XSPE_PAIR_NAME_${isa})
         set(${out} ${XSPE_PAIR_NAME_${isa}} PARENT_SCOPE)
@@ -110,6 +118,17 @@ foreach(host ${XSPE_ISAS})
             foreach(f ${pair})
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${f})
             endforeach()
+            # its family's shared pair files around it (amdspv.lisp, amdspvt.lisp)
+            if(DEFINED XSPE_ISEL_GUEST_FAMILY_${guest})
+                set(gf ${XSPE_ISEL_GUEST_FAMILY_${guest}})
+                if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${gf}${h}.lisp)
+                    list(INSERT XSPE_ISEL_${name} 0 ${CMAKE_CURRENT_LIST_DIR}/${gf}${h}.lisp)
+                endif()
+                if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${gf}${h}t.lisp)
+                    list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${gf}${h}t.lisp)
+                    list(APPEND xspe_isel_family_tails ${CMAKE_CURRENT_LIST_DIR}/${gf}${h}t.lisp)
+                endif()
+            endif()
         endif()
     endforeach()
 endforeach()
@@ -151,6 +170,35 @@ endforeach()
 set(xspe_isel_added ${XSPE_LISP})
 list(REMOVE_ITEM xspe_isel_added ${xspe_isel_before})
 list(REMOVE_DUPLICATES xspe_isel_added)
+# a family's shared tail after the last of its guests' pairs (of a build with GCN and RDNA both)
+if(xspe_isel_family_tails)
+    list(REMOVE_DUPLICATES xspe_isel_family_tails)
+endif()
+foreach(tail ${xspe_isel_family_tails})
+    list(FIND xspe_isel_added ${tail} at)
+    if(NOT at EQUAL -1)
+        get_filename_component(tn ${tail} NAME_WE)
+        string(REGEX REPLACE "t$" "" head ${tn})
+        list(REMOVE_ITEM xspe_isel_added ${tail})
+        set(last -1)
+        set(i 0)
+        foreach(f ${xspe_isel_added})
+            foreach(guest ${XSPE_GUESTS})
+                if(DEFINED XSPE_ISEL_GUEST_FAMILY_${guest})
+                    xspe_pair_name(${guest} g)
+                    get_filename_component(fn ${f} NAME)
+                    string(REGEX REPLACE "^${XSPE_ISEL_GUEST_FAMILY_${guest}}" "" hs ${head})
+                    if(fn MATCHES "^${g}${hs}.*\\.lisp$")
+                        set(last ${i})
+                    endif()
+                endif()
+            endforeach()
+            math(EXPR i "${i} + 1")
+        endforeach()
+        math(EXPR last "${last} + 1")
+        list(INSERT xspe_isel_added ${last} ${tail})
+    endif()
+endforeach()
 set(XSPE_LISP ${xspe_isel_before} ${xspe_isel_added})
 # XSPE_ISEL_RECPLANS: the plans the recompiler takes from the pairs onto the CPU host, searched after
 # them and before the machine's own areas (recplans.lisp), in a build that has such pairs

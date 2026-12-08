@@ -8,3 +8,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/sem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/decode.lisp)
+# its pairs' family (src/isel/files.cmake): GCN's and RDNA's onto SPIR-V share src/isel/amdspv.lisp and amdspvt.lisp
+set(XSPE_ISEL_GUEST_FAMILY_gcn amd)

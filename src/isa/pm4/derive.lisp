@@ -281,7 +281,7 @@
 
 (defun gcn-derive-image (gfx u img base shadow)
   "texture unit U and sampler U of GFX from the T# at IMG[BASE..BASE+7] (a walk's 16 images of 12 dwords,
-   src/isel/gcnspvt.lisp) and the S# after it; SHADOW 1
+   src/isel/amdspvt.lisp) and the S# after it; SHADOW 1
    for a depth-compare sample -> 1, or 0 when the T# is not a texture this describes"
   (declare (type gfx gfx) (type u8 u) (type (simple-array u32 (192)) img) (type u32 base) (type u1 shadow))
   (let* ((t0 (aref img base)) (t1 (aref img (+ base 1))) (t2 (aref img (+ base 2))) (t3 (aref img (+ base 3)))

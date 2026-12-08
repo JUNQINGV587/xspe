@@ -63,7 +63,7 @@
       (let* ((lo (mem-read 32 at :le)) (hi (mem-read 32 (+ at 4) :le)) (op (isa.gcn:gcn-decode lo hi)))
         (host-write-string " ")
         (isa.gcn:gcn-say-op op)
-        ;; the size with a literal (v_madmk/v_madak's K too: src/isel/gcnspvt.lisp)
+        ;; the size with a literal (v_madmk/v_madak's K too: src/isel/amdspvt.lisp)
         (setq at (wrap 32 (+ at (* 4 (isel::gcn-insn-dwords lo))))
               n (+ n 1))
         (when (or (= lo #xBF810000) (< (isa.gcn::gcn-format-of lo) 0)) (return))))

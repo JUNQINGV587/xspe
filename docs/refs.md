@@ -3223,7 +3223,7 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   the link [SHADPS4]'s `src/shader_recompiler/frontend/structured_control_flow.cpp`
   (lines 282-284, after yuzu's) gives for its structurizer. Goto elimination
   by moving a goto outward/inward until it is a sibling of its label, then
-  replacing it by a conditional or a loop. src/isel/gcnspvt.lisp
+  replacing it by a conditional or a loop. src/isel/amdspvt.lisp
   ("structured control flow": the forms a compiler emits, without the
   movements).
 - **[SPLITMIX]** G. L. Steele Jr., D. Lea, C. H. Flood. Fast splittable

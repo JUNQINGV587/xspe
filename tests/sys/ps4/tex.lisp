@@ -1,4 +1,4 @@
-;; The PS4's GPU sampling textures (src/isel/pm4vktx.lisp, gcnspvt.lisp's image_sample): a 64 x 64
+;; The PS4's GPU sampling textures (src/isel/pm4vktx.lisp, amdspvt.lisp's image_sample): a 64 x 64
 ;; 8_8_8_8 texture laid out in tile mode 14 (2D thin: isa.pm4:tile-offset), its texel (x, y) =
 ;; (4x, 4y, 255 on odd 8 x 8 checks, 255), drawn full-screen on a 256 x 128 target through a
 ;; hand-assembled vertex shader (the triangle's UV as param 0) and pixel shader (v_interp of the UV,

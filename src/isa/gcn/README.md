@@ -54,7 +54,7 @@ each (`add_family`). Semantics errata (`tools/gcngen/sem.c`, `k_sem_errata`):
 
 Not read (gen/unread.lisp, `(:sem name why)`): 64-bit operands (f64, i64,
 u64: not modelled yet), prose descriptions (memory, export, interpolation,
-image, branch and wave opcodes: the translator's, src/isel/gcnspvt.lisp),
+image, branch and wave opcodes: the translator's, src/isel/amdspvt.lisp),
 cross-lane functions (CountZeroBits, FindFirstOne, QuadMask ...).
 `gcn-say-op` prints the opcode's name (1182 strings: ctil's lowering of the
 PS4 machine takes them since the arena fix 2bd14e9; before it printed a

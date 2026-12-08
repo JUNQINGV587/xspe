@@ -1,4 +1,4 @@
-;; The PS4's GPU: rectangle lists (VGT_PRIMITIVE_TYPE DI_PT_RECTLIST, #x11; src/isel/gcnspvt.lisp
+;; The PS4's GPU: rectangle lists (VGT_PRIMITIVE_TYPE DI_PT_RECTLIST, #x11; src/isel/amdspvt.lisp
 ;; "rectangles"). A hand-assembled vertex shader fetches positions (buffer_load_format_xyzw, a V# in
 ;; s[0:3]) and exports them with a colour made from them (red = (x + 1) / 2, green = (y + 1) / 2):
 ;;   1. DRAW_INDEX_AUTO of 3 vertices: one rectangle, its right angle at the first corner (top left)

@@ -1,4 +1,4 @@
-;; The PS4's GPU drawing through the presenter (src/isel/pm4vk.lisp, gcnspvt.lisp): a hand-assembled
+;; The PS4's GPU drawing through the presenter (src/isel/pm4vk.lisp, amdspvt.lisp): a hand-assembled
 ;; vertex shader makes a full-screen triangle from the vertex index (no vertex data) with a colour
 ;; per vertex (param 0), a hand-assembled pixel shader interpolates it (v_interp_p1/p2) and exports it
 ;; to colour target 0 (exp mrt0); a PM4 command buffer sets the registers and draws 3 vertices; the

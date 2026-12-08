@@ -1,9 +1,12 @@
-;;;; gcnspvt.lisp - GCN programs -> SPIR-V at a draw: the scalar walk, the translator, the stage interfaces.
+;;;; amdspvt.lisp - AMD's shader programs -> SPIR-V at a draw: the scalar walk, the translator, the stage interfaces.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The run-time part of the GCN/SPIR-V pair (gcnspv.lisp generates the lane
-;;;; emitter from the semantics). A draw's program is translated in two
-;;;; steps, both at the draw:
+;;;; The run-time part of the AMD/SPIR-V pairs (amdspv.lisp generates the lane
+;;;; emitter from the semantics), GCN's (gfx7) and RDNA's (gfx10) alike: the
+;;;; walk, the lane emitter and the structured control flow read an
+;;;; instruction through the ISA's own part (gcnspv.lisp, rdnaspv.lisp: its
+;;;; families, fields, descriptors; AMD-ISA-CASE picks it by GW-ISA, GX-ISA).
+;;;; A draw's program is translated in two steps, both at the draw:
 ;;;;
 ;;;;   walk       the scalar unit's part run on the CPU (GCN-WALK): the user
 ;;;;              SGPRs (SPI_SHADER_USER_DATA_*), the SALU opcodes (their
@@ -27,7 +30,19 @@
 ;;;; 2048..4095 the fragment stage's: [0..15] the user SGPRs, then a slot
 ;;;; per scalar load (its dwords) and per vector memory instruction (the
 ;;;; byte offset of its buffer in this data); the buffers from dword 4096
-;;;; (src/isel/pm4vk.lisp copies them from guest memory).
+;;;; (src/isel/pm4vk.lisp copies them from guest memory). RDNA's tables
+;;;; keep 32 user SGPRs ([0..31]) and a slot per scalar ALU instruction
+;;;; whose operands the walk knows (RDNA's SCALAR VALUES below).
+;;;;
+;;;; RDNA's scalar values. GCN's scalar ALU opcodes are translated as the
+;;;; vector ones are, per invocation, their 64-bit ones dword by dword (lane
+;;;; masks). RDNA's 64-bit ones are read as 64-bit values (src/isa/rdna/sem.lisp)
+;;;; and its programs compute addresses and descriptors with them (s_bfe_u64,
+;;;; s_lshl4_add_u32): what the walk computed from values it knows (user
+;;;; data, loads, constants; not EXEC or VCC as a compare or the start left
+;;;; them, nor what a vector instruction wrote: GW-VARY) the module takes
+;;;; from the table (D, D's high dword, SCC, EXEC); the rest is per
+;;;; invocation as GCN's.
 ;;;;
 ;;;; Control flow: the walk follows uniform branches (SCC of the scalar
 ;;;; unit's own values, s_branch: a uniform loop is unrolled); a branch on
@@ -39,6 +54,7 @@
 ;;;;
 ;;;; Stage interface:
 ;;;;   vertex     v0 = VertexIndex; exp pos0 -> Position; exp param N -> location N
+;;;;              (RDNA: the NGG start of rdnaspv.lisp, RDNA-NGG-START; exp prim not translated)
 ;;;;   fragment   VGPRs as SPI_PS_INPUT_ENA lays them out (the barycentrics
 ;;;;              unused, the position from FragCoord); v_interp_p2/mov of
 ;;;;              attribute N, channel c -> location SPI_PS_INPUT_CNTL_N's
@@ -53,14 +69,39 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(gcn-walk make-gcn-walk gw-n gw-hash gw-failed gw-table gw-tn gw-nbuf gw-buf-addr gw-buf-bytes gw-buf-slot
             gw-nimg gw-img gw-img-shadow gw-stage gw-why gcn-walk-program gw-buf-wr gw-nsto gw-sto gw-sto-wr gw-sgpr
-            gcn-xl make-gcn-xl gx-words gx-count gx-failed gx-sh gcnspv-translate gcnspv-lane
+            gcn-xl make-gcn-xl gx-words gx-count gx-failed gx-sh gcnspv-translate amdspv-lane gw-isa gx-isa
+            +amd-gfx7+ +amd-gfx10+ amd-user-sgprs
             +gcn-table-dwords+ +gcn-data-buffers+ +gcn-rect-indices+ gx-rect)))
 
 (defconstant +gcn-table-dwords+ 2048)      ; one stage's table
 (defconstant +gcn-data-buffers+ 4096)      ; the first dword of the buffers in a draw's data
 
-(defmacro gop (name) "the opcode index of NAME" (isa.gcn:gcno-index (isa.gcn:find-gcn-op name)))
-(defmacro gfmt (name) "the format index of NAME" (isa.gcn::gcnf-index (isa.gcn::find-gcn-format name)))
+;;; ---- the ISAs' readings ------------------------------------------------------------------------------
+
+(defun amd-user-sgprs (isa)
+  "the user SGPRs at the start of a stage's table"
+  (declare (type u8 isa) (ignorable isa))
+  (amd-isa-case isa 16 32))
+
+(defun amd-afmt (isa lo hi)
+  "the shared family (GFMT) of the instruction LO HI"
+  (declare (type u8 isa) (type u32 lo hi) (ignorable isa hi))
+  (amd-isa-case isa (gcn-afmt lo) (rdna-afmt lo hi)))
+
+(defun amd-decode (isa lo hi)
+  "the opcode index (the ISA's table's) of LO HI, -1 for none"
+  (declare (type u8 isa) (type u32 lo hi) (ignorable isa))
+  (amd-isa-case isa (gcn-decode* lo hi) (rdna-decode* lo hi)))
+
+(defun amd-dwords (isa lo hi)
+  "the dwords of the instruction LO HI with its literal (or extension word)"
+  (declare (type u8 isa) (type u32 lo hi) (ignorable isa hi))
+  (amd-isa-case isa (gcn-insn-dwords lo) (rdna-dwords* lo hi)))
+
+(defun amd-tail (isa at lo hi)
+  "the instruction at AT's literal (RDNA: or its SDWA or DPP word), 0 for none"
+  (declare (type u8 isa) (type u32 at lo hi) (ignorable isa hi))
+  (amd-isa-case isa (gcn-literal at lo) (rdna-tail-word at lo hi)))
 
 ;;; ---- the walk ---------------------------------------------------------------------------------------
 
@@ -68,6 +109,11 @@
 
 (defstruct (gcn-walk (:conc-name gw-))
   (stage 0 :type u8)                    ; 0 vertex, 1 fragment, 2 compute
+  (isa 0 :type u8)                      ; +amd-gfx7+, +amd-gfx10+
+  ;; RDNA: the SGPRs whose values the walk does not know (a lane mask EXEC or a compare left, what a
+  ;; vector instruction wrote), SCC likewise
+  (vary (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (128)))
+  (scc-vary 0 :type u32)
   (sgpr (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (128)))
   (scc 0 :type u32)
   (n 0 :type u32)                       ; the trace: instructions run, in order
@@ -117,34 +163,19 @@
   (setf (gw-hash w) (wrap 64 (* (logxor (gw-hash w) v) #x100000001B3)))
   nil)
 
-(defun gcn-literal-of (lo)
-  "1 when the instruction whose first dword is LO carries a 32-bit literal after it"
-  (declare (type u32 lo))
-  (let ((f (isa.gcn::gcn-format-of lo)) (s0 (ldb (byte 8 0) lo)) (s1 (ldb (byte 8 8) lo)) (v0 (ldb (byte 9 0) lo)))
-    (cond ((or (= f (gfmt vop2)) (= f (gfmt vop1)) (= f (gfmt vopc)))
-           (if (or (= v0 255)
-                   (and (= f (gfmt vop2)) (or (= (ldb (byte 6 25) lo) 32) (= (ldb (byte 6 25) lo) 33)))) ; v_madmk, v_madak: K
-               1 0))
-          ((or (= f (gfmt sop2)) (= f (gfmt sopc))) (if (or (= s0 255) (= s1 255)) 1 0))
-          ((= f (gfmt sop1)) (if (= s0 255) 1 0))
-          ((= f (gfmt smrd)) (if (and (= (ldb (byte 1 8) lo) 0) (= (ldb (byte 8 0) lo) 255)) 1 0))
-          (t 0))))
-
-(defun gcn-insn-dwords (lo)
-  (declare (type u32 lo))
-  (+ (isa.gcn:gcn-insn-size lo) (gcn-literal-of lo)))
-
 (defun gw-src (w src at lo hi)
   "a scalar source operand's value (8 bits; 255 the literal after the instruction at AT of DWORDS)"
   (declare (type gcn-walk w) (type u32 src at lo hi) (ignorable hi))
-  (cond ((< src 128) (aref (gw-sgpr w) src))
+  (cond ((= src 125) (amd-isa-case (gw-isa w) (aref (gw-sgpr w) 125) 0))   ; RDNA: SGPR_NULL
+        ((< src 128) (aref (gw-sgpr w) src))
         ((= src 128) 0)
         ((<= src 192) (- src 128))
         ((<= src 208) (wrap 32 (- 192 src)))
         ((= src 240) #x3F000000) ((= src 241) #xBF000000) ((= src 242) #x3F800000) ((= src 243) #xBF800000)
         ((= src 244) #x40000000) ((= src 245) #xC0000000) ((= src 246) #x40800000) ((= src 247) #xC0800000)
+        ((= src 248) (amd-isa-case (gw-isa w) 0 #x3E22F983))                    ; RDNA: 1/(2 pi)
         ((= src 253) (gw-scc w))
-        ((= src 255) (mem-read 32 (+ at (* 4 (isa.gcn:gcn-insn-size lo))) :le))
+        ((= src 255) (amd-tail (gw-isa w) at lo hi))
         (t 0)))
 
 (defun gw-src-hi (w src)
@@ -156,7 +187,8 @@
 
 (defun gw-set (w d v)
   (declare (type gcn-walk w) (type u32 d v))
-  (when (< d 128) (setf (aref (gw-sgpr w) d) v))
+  (when (and (< d 128) (amd-isa-case (gw-isa w) t (/= d 125)))
+    (setf (aref (gw-sgpr w) d) v))
   nil)
 
 ;; the SALU opcodes' semantics evaluated on the walk's values: each 64-bit opcode dword by dword, as
@@ -166,63 +198,15 @@
   (declare (type u64 a) (type s32 n))
   (cond ((>= n 64) 0) ((<= n -64) 0) ((>= n 0) (wrap 64 (ash a n))) (t (ash a n))))
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun gw-bound-shifts (f)
-    (cond ((atom f) f)
-          ((and (eq (car f) 'ash) (not (integerp (third f))))
-           `(gw-ash (wrap 64 ,(gw-bound-shifts (second f))) ,(gw-bound-shifts (third f))))
-          (t (mapcar #'gw-bound-shifts f)))))
+(defmacro define-amd-walk-salu ()
+  `(progn ,@(when (member :gcn *amdspv-isas*) '((define-gcn-walk-salu)))
+          ,@(when (member :rdna *amdspv-isas*) '((define-rdna-walk-salu)))))
+(define-amd-walk-salu)
 
-(defmacro define-gcn-walk-salu ()
-  (let ((branches nil))
-    (dolist (o (isa.gcn::gcn-op-list))
-      (let ((sem (isa.gcn:find-gcn-sem (isa.gcn:gcno-name o)))
-            (fmt (string-downcase (symbol-name (isa.gcn:gcno-format o)))))
-        (when (and sem (member fmt '("sop2" "sop1" "sopk" "sopc") :test #'string=))
-          (let* ((wide (= (isa.gcn:gcns-width sem) 64))
-                 (body (gw-bound-shifts (isa.gcn:gcns-body sem))))
-            (flet ((half (h)
-                     `(macrolet ((isa.gcn::gcn-s (i) (if (= i 0) ',(if h 's0h 's0) ',(if h 's1h 's1)))
-                                 (isa.gcn::gcn-scc () 'scc)
-                                 (isa.gcn::gcn-exec () ',(if h '(aref (gw-sgpr w) 127) '(aref (gw-sgpr w) 126)))
-                                 (isa.gcn::gcn-vcc () '(logand (aref (gw-sgpr w) 106) 1))
-                                 (isa.gcn::gcn-simm16 () '(ldb (byte 16 0) lo))
-                                 (isa.gcn::gcn-k () 0)
-                                 (isa.gcn::gcn-lane (v) v)
-                                 (isa.gcn::gcn-d (&optional (v nil vp)) (if vp `(setq nd ,v) ',(if h 'dh 'd)))
-                                 (isa.gcn::gcn-set-scc (v) `(setq nscc ,v))
-                                 (isa.gcn::gcn-set-vcc (v) `(progn ,v nil))
-                                 (isa.gcn::gcn-set-exec (v) `(setq nexec ,v)))
-                        ,@(remove-if (lambda (f) (and h (string= (symbol-name (car f)) "GCN-SET-SCC"))) body))))
-              (push `(,(isa.gcn:gcno-index o)
-                      (let ((nd d) (nscc scc) (nexec ,(if wide '(aref (gw-sgpr w) 126) '(aref (gw-sgpr w) 126))))
-                        (declare (type u32 nd nscc nexec))
-                        ,(half nil)
-                        ,@(when wide
-                            `((let ((lo-d nd) (lo-exec nexec))
-                                (declare (type u32 lo-d lo-exec))
-                                (setq nd dh nexec (aref (gw-sgpr w) 127))
-                                ,(half t)
-                                (when (has-d) (gw-set w (+ dst 1) nd))
-                                (unless (= nexec (aref (gw-sgpr w) 127)) (setf (aref (gw-sgpr w) 127) nexec))
-                                (setq nd lo-d nexec lo-exec))))
-                        (when (has-d) (gw-set w dst nd))
-                        (setf (aref (gw-sgpr w) 126) nexec (gw-scc w) nscc)))
-                    branches))))))
-    `(defun gw-salu (w op lo s0 s1 s0h s1h dst d dh)
-       "run the SALU opcode OP (index) with sources S0 S1 (high dwords S0H S1H), destination DST whose
-        value is D (DH) -> 1, or 0 when it has no semantics"
-       (declare (type gcn-walk w) (type s32 op) (type u32 lo s0 s1 s0h s1h dst d dh)
-                (ignorable lo s0 s1 s0h s1h d dh))
-       (let ((scc (gw-scc w)))
-         (declare (type u32 scc) (ignorable scc))
-         (macrolet ((has-d () '(< dst 128)))
-           (case op
-             ,@(nreverse branches)
-             (otherwise (return-from gw-salu 0)))))
-       1)))
-
-(define-gcn-walk-salu)
+(defun gw-salu-any (w op lo s0 s1 s0h s1h dst d dh)
+  "the ISA's scalar opcode OP run (GW-SALU, GW-SALU-RDNA) -> 1, or 0 when it has no semantics"
+  (declare (type gcn-walk w) (type s32 op) (type u32 lo s0 s1 s0h s1h dst d dh))
+  (amd-isa-case (gw-isa w) (gw-salu w op lo s0 s1 s0h s1h dst d dh) (gw-salu-rdna w op lo s0 s1 s0h s1h dst d dh)))
 
 (defun gw-push (w at slot)
   (declare (type gcn-walk w) (type u32 at slot))
@@ -288,38 +272,82 @@
                       (ash (ldb (byte 10 20) (aref (gw-sgpr w) (+ r 1))) 12)))
     k))
 
+(defun gw-vary-of (w src wide)
+  "1 when the scalar operand SRC (and its high dword when WIDE) is not known to the walk (RDNA)"
+  (declare (type gcn-walk w) (type u32 src wide))
+  (cond ((= src 125) 0)
+        ((< src 127) (logior (aref (gw-vary w) src) (if (= wide 1) (aref (gw-vary w) (+ src 1)) 0)))
+        ((= src 127) (aref (gw-vary w) 127))
+        ((or (= src 251) (= src 252)) 1)              ; VCCZ, EXECZ
+        ((= src 253) (gw-scc-vary w))
+        (t 0)))
+
+(defun gw-rdna-salu (w op lo s0 s1 dst pc)
+  "RDNA's scalar ALU instruction (opcode index OP, operands S0 S1, destination DST; 128 none) after the
+   walk ran it: what it wrote is known or not (GW-VARY); a known result into a table slot of 5 dwords (D,
+   D's high dword, SCC, EXEC, EXEC's high dword) that the last trace entry takes -> 1, or 0 when the
+   table is full"
+  (declare (type gcn-walk w) (type s32 op) (type u32 lo s0 s1 dst pc) (ignorable lo pc))
+  (let* ((info (amd-isa-case (gw-isa w) 0 (rdna-salu-info op))) (wide (if (logbitp 1 info) 1 0))
+         (v (logior (if (logbitp 0 info) 0 1) (gw-vary-of w s0 wide) (gw-vary-of w s1 wide)
+                    (if (and (logbitp 3 info) (= (gw-scc-vary w) 1)) 1 0)
+                    (if (logbitp 4 info) (logior (aref (gw-vary w) 126) (aref (gw-vary w) 127)) 0)
+                    (if (logbitp 6 info) (aref (gw-vary w) 106) 0))))
+    (declare (type u32 info wide v))
+    (when (< dst 128)
+      (setf (aref (gw-vary w) dst) v)
+      (when (and (= wide 1) (< dst 127)) (setf (aref (gw-vary w) (+ dst 1)) v)))
+    (when (logbitp 2 info) (setf (gw-scc-vary w) v))
+    (when (logbitp 5 info) (setf (aref (gw-vary w) 126) v (aref (gw-vary w) 127) v))
+    (gw-mix w (+ v 32))
+    (when (= v 0)
+      (let ((slot (gw-tn w)))
+        (declare (type u32 slot))
+        (when (> (+ slot 5) +gcn-table-dwords+) (setf (gw-failed w) 1 (gw-why w) 1) (return-from gw-rdna-salu 0))
+        (setf (aref (gw-table w) slot) (if (< dst 128) (aref (gw-sgpr w) dst) 0)
+              (aref (gw-table w) (+ slot 1)) (if (< dst 127) (aref (gw-sgpr w) (+ dst 1)) 0)
+              (aref (gw-table w) (+ slot 2)) (gw-scc w)
+              (aref (gw-table w) (+ slot 3)) (aref (gw-sgpr w) 126)
+              (aref (gw-table w) (+ slot 4)) (aref (gw-sgpr w) 127)
+              (gw-tn w) (+ slot 5)
+              (aref (gw-slot w) (- (gw-n w) 1)) slot))))
+  1)
+
 (defun gcn-walk-program (w address)
   "walk the program at ADDRESS with the user SGPRs already in W's registers and table -> 1, or 0 (gw-why)"
   (declare (type gcn-walk w) (type u32 address))
-  (setf (gw-n w) 0 (gw-tn w) 16 (gw-nbuf w) 0 (gw-nimg w) 0 (gw-nsto w) 0 (gw-failed w) 0 (gw-why w) 0 (gw-scc w) 0 (gw-nopen w) 0
+  (setf (gw-n w) 0 (gw-tn w) (amd-user-sgprs (gw-isa w)) (gw-nbuf w) 0 (gw-nimg w) 0 (gw-nsto w) 0 (gw-failed w) 0
+        (gw-why w) 0 (gw-scc w) 0 (gw-nopen w) 0 (gw-scc-vary w) 0
         (gw-hash w) #xCBF29CE484222325
         (aref (gw-sgpr w) 126) 1 (aref (gw-sgpr w) 127) 0 (aref (gw-sgpr w) 106) 0 (aref (gw-sgpr w) 107) 0)
+  (dotimes (i 128) (setf (aref (gw-vary w) i) 0))
+  (setf (aref (gw-vary w) 126) 1 (aref (gw-vary w) 127) 1)
   (gw-mix w (gw-stage w))
-  (let ((pc address) (steps 0))
-    (declare (type u32 pc steps))
+  (let ((pc address) (steps 0) (isa (gw-isa w)))
+    (declare (type u32 pc steps) (type u8 isa))
     (loop
       (when (or (= (gw-failed w) 1) (>= steps 4096))
         (when (>= steps 4096) (setf (gw-why w) 5))
         (return-from gcn-walk-program 0))
       (setq steps (+ steps 1))
       (let* ((lo (mem-read 32 pc :le)) (hi (mem-read 32 (+ pc 4) :le))
-             (op (isa.gcn:gcn-decode lo hi)) (f (isa.gcn::gcn-format-of lo))
-             (size (gcn-insn-dwords lo)) (next (wrap 32 (+ pc (* 4 size)))) (slot 0))
-        (declare (type u32 lo hi size next slot) (type s32 op f))
+             (op (amd-decode isa lo hi)) (f (amd-afmt isa lo hi))
+             (size (amd-dwords isa lo hi)) (next (wrap 32 (+ pc (* 4 size)))) (slot 0))
+        (declare (type u32 lo hi size next slot f) (type s32 op))
         ;; the per-lane branches that land here are joined
         (loop while (and (> (gw-nopen w) 0) (= (aref (gw-open w) (- (gw-nopen w) 1)) pc))
               do (setf (gw-nopen w) (- (gw-nopen w) 1)))
         (gw-mix w lo)
-        (when (= (isa.gcn:gcn-insn-size lo) 2) (gw-mix w hi))
-        (when (= (gcn-literal-of lo) 1) (gw-mix w (mem-read 32 (+ pc (* 4 (isa.gcn:gcn-insn-size lo))) :le)))
+        (dotimes (i (- size 1)) (gw-mix w (mem-read 32 (+ pc (* 4 (+ i 1))) :le)))
         (cond
           ((and (< op 0) (/= f (gfmt exp))) (setf (gw-failed w) 1 (gw-why w) 6) (return-from gcn-walk-program 0))   ; EXP has no opcode
           ;; scalar loads: their values into the table
-          ((= f (gfmt smrd))
-           (let* ((o (ldb (byte 5 22) lo)) (n (case (logand o 7) (0 1) (1 2) (2 4) (3 8) (otherwise 16)))
-                  (base (* 2 (ldb (byte 6 9) lo))) (dst (ldb (byte 7 15) lo))
-                  (off (if (= (ldb (byte 1 8) lo) 1) (* 4 (ldb (byte 8 0) lo))
-                           (if (= (ldb (byte 8 0) lo) 255) (mem-read 32 (+ pc 4) :le) (aref (gw-sgpr w) (ldb (byte 8 0) lo)))))
+          ((= f (gfmt smem))
+           (let* ((o (amd-isa-case isa (gcn-smem-op lo) (rdna-smem-op lo)))
+                  (n (case (logand o 7) (0 1) (1 2) (2 4) (3 8) (otherwise 16)))
+                  (base (amd-isa-case isa (gcn-smem-base lo) (rdna-smem-base lo)))
+                  (dst (amd-isa-case isa (gcn-smem-dst lo) (rdna-smem-dst lo)))
+                  (off (amd-isa-case isa (gcn-smem-offset lo (gcn-literal pc lo) (gw-sgpr w)) (rdna-smem-offset hi (gw-sgpr w))))
                   (at (wrap 32 (+ (aref (gw-sgpr w) base) off))))
              (declare (type u32 o n base dst off at))
              (if (> o 12)
@@ -334,7 +362,8 @@
                    (dotimes (i n)
                      (let ((v (mem-read 32 (wrap 32 (+ at (* 4 i))) :le)))
                        (setf (aref (gw-table w) (+ slot i)) v)
-                       (gw-set w (+ dst i) v)))
+                       (gw-set w (+ dst i) v)
+                       (when (< (+ dst i) 128) (setf (aref (gw-vary w) (+ dst i)) 0))))
                    (setf (gw-tn w) (+ slot n))))
              (gw-push w pc slot)
              (setq pc next)))
@@ -378,8 +407,10 @@
                    ((= o 33) (let ((to (aref (gw-sgpr w) s)))                                        ; s_swappc_b64
                                (gw-set w d next) (gw-set w (+ d 1) 0) (setq pc to)))
                    ((= o 32) (setq pc (aref (gw-sgpr w) s)))                                         ; s_setpc_b64
-                   (t (gw-salu w op lo (gw-src w s pc lo hi) 0 (gw-src-hi w s) 0 d
-                               (if (< d 128) (aref (gw-sgpr w) d) 0) (if (< d 127) (aref (gw-sgpr w) (+ d 1)) 0))
+                   (t (let ((done (gw-salu-any w op lo (gw-src w s pc lo hi) 0 (gw-src-hi w s) 0 d
+                                               (if (< d 128) (aref (gw-sgpr w) d) 0) (if (< d 127) (aref (gw-sgpr w) (+ d 1)) 0))))
+                        (declare (type u32 done) (ignorable done))
+                        (amd-isa-case isa nil (gw-rdna-salu w op lo (if (= done 1) s 251) 128 d pc)))
                       (setq pc next)))))
           ((or (= f (gfmt sop2)) (= f (gfmt sopc)) (= f (gfmt sopk)))
            (let* ((k (= f (gfmt sopk))) (c (= f (gfmt sopc)))
@@ -387,9 +418,12 @@
                   (s0 (ldb (byte 8 0) lo)) (s1 (ldb (byte 8 8) lo)))
              (declare (type u32 d s0 s1))
              (gw-push w pc 0)
-             (gw-salu w op lo (if k 0 (gw-src w s0 pc lo hi)) (if k 0 (gw-src w s1 pc lo hi))
-                      (if k 0 (gw-src-hi w s0)) (if k 0 (gw-src-hi w s1)) d
-                      (if (< d 128) (aref (gw-sgpr w) d) 0) (if (< d 127) (aref (gw-sgpr w) (+ d 1)) 0))
+             (let ((done (gw-salu-any w op lo (if k 0 (gw-src w s0 pc lo hi)) (if k 0 (gw-src w s1 pc lo hi))
+                                      (if k 0 (gw-src-hi w s0)) (if k 0 (gw-src-hi w s1)) d
+                                      (if (< d 128) (aref (gw-sgpr w) d) 0) (if (< d 127) (aref (gw-sgpr w) (+ d 1)) 0))))
+               (declare (type u32 done) (ignorable done))
+               ;; SOPK reads its destination (s_addk, s_cmpk)
+               (amd-isa-case isa nil (gw-rdna-salu w op lo (if (= done 1) (if k (if c 128 d) s0) 251) (if k 128 s1) d pc)))
              (setq pc next)))
           ;; vector memory: the buffer each reads, its format; images: their descriptors
           ((or (= f (gfmt mubuf)) (= f (gfmt mtbuf)))
@@ -397,9 +431,9 @@
                   (v0 (aref (gw-sgpr w) r)) (v1 (aref (gw-sgpr w) (+ r 1))) (v2 (aref (gw-sgpr w) (+ r 2)))
                   (v3 (aref (gw-sgpr w) (+ r 3)))
                   (fmt (if (= f (gfmt mtbuf))
-                           (logior (ldb (byte 4 19) lo) (ash (ldb (byte 3 23) lo) 4))
-                           (logior (ldb (byte 4 15) v3) (ash (ldb (byte 3 12) v3) 4))))
-                  (o (if (= f (gfmt mtbuf)) (ldb (byte 3 16) lo) (ldb (byte 7 18) lo)))
+                           (amd-isa-case isa (gcn-mtbuf-fmt lo) (rdna-mtbuf-fmt lo))
+                           (amd-isa-case isa (gcn-vsharp-fmt v3) (rdna-vsharp-fmt v3))))
+                  (o (if (= f (gfmt mtbuf)) (amd-isa-case isa (gcn-mtbuf-op lo hi) (rdna-mtbuf-op lo hi)) (ldb (byte 7 18) lo)))
                   (store (if (or (and (>= o 4) (<= o 7)) (and (/= f (gfmt mtbuf)) (>= o 24) (<= o 31))) 1 0)))
              (declare (type u32 r v0 v1 v2 v3 fmt o store))
              (gw-push w pc (gw-buffer w v0 v1 v2 v3 fmt store))
@@ -407,19 +441,13 @@
           ((and (= f (gfmt mimg)) (= (ldb (byte 7 18) lo) 14))
            ;; image_get_resinfo: the T#'s sizes into the table (width, height, depth or slices, levels),
            ;; the translator shifts them by the lane's level
-           (let* ((r (* 4 (ldb (byte 5 16) hi))) (t2 (aref (gw-sgpr w) (+ r 2))) (t3 (aref (gw-sgpr w) (+ r 3)))
-                  (t4 (aref (gw-sgpr w) (+ r 4))) (t5 (aref (gw-sgpr w) (+ r 5))) (ty (ldb (byte 4 28) t3))
-                  (slot (gw-tn w)))
-             (declare (type u32 r t2 t3 t4 t5 ty slot))
+           (let* ((r (* 4 (ldb (byte 5 16) hi))) (ty (ldb (byte 4 28) (aref (gw-sgpr w) (+ r 3)))) (slot (gw-tn w)))
+             (declare (type u32 r ty slot))
              (when (> (+ slot 4) +gcn-table-dwords+) (setf (gw-failed w) 1 (gw-why w) 1) (return-from gcn-walk-program 0))
-             (setf (aref (gw-table w) slot) (+ 1 (ldb (byte 14 0) t2))
-                   (aref (gw-table w) (+ slot 1)) (if (or (= ty 8) (= ty 12)) 1 (+ 1 (ldb (byte 14 14) t2)))
-                   (aref (gw-table w) (+ slot 2)) (cond ((= ty 10) (+ 1 (ldb (byte 13 0) t4)))
-                                                        ((or (= ty 12) (= ty 13))
-                                                         (+ 1 (- (ldb (byte 13 13) t5) (min (ldb (byte 13 13) t5) (ldb (byte 13 0) t5)))))
-                                                        (t 1))
-                   (aref (gw-table w) (+ slot 3)) (+ 1 (- (ldb (byte 4 16) t3) (min (ldb (byte 4 16) t3) (ldb (byte 4 12) t3))))
-                   (gw-tn w) (+ slot 4))
+             (dotimes (i 4)
+               (setf (aref (gw-table w) (+ slot i))
+                     (amd-isa-case isa (gcn-tsharp-size (gw-sgpr w) r i) (rdna-tsharp-size (gw-sgpr w) r i))))
+             (setf (gw-tn w) (+ slot 4))
              (gw-mix w (ash ty 8))
              (gw-push w pc slot)
              (setq pc next)))
@@ -452,7 +480,12 @@
                (gw-push w pc same))
              (setq pc next)))
           (t
-           ;; VALU, VINTRP, EXP, DS: the scalar unit only sees a VOP3/VOPC compare's lane bits in its own registers
+           ;; VALU, VINTRP, EXP, DS: the scalar unit only sees a VOP3/VOPC compare's lane bits in its own
+           ;; registers (RDNA: not known to the walk)
+           (amd-isa-case isa nil
+                         (let ((d (rdna-valu-sdst f lo (rdna-tail-word pc lo hi))))
+                           (declare (type u32 d))
+                           (when (< d 127) (setf (aref (gw-vary w) d) 1 (aref (gw-vary w) (+ d 1)) 1))))
            (gw-push w pc 0)
            (setq pc next))))))
   1)
@@ -477,7 +510,7 @@
 
 (defun gx-write-sgpr (x i v)
   (declare (type gcn-xl x) (type u32 i v))
-  (when (< i 128)
+  (when (and (< i 128) (amd-isa-case (gx-isa x) t (/= i 125)))        ; RDNA: SGPR_NULL's writes dropped
     (isa.spirv:spv-op (gx-m x) OpStore (gx-svar x i) v))
   nil)
 
@@ -523,6 +556,7 @@
   "the value of a 9-bit source operand (u32 id); HALF 1: a 64-bit operand's high dword"
   (declare (type gcn-xl x) (type u32 src half))
   (cond ((>= src 256) (gx-vgpr-get x (- src 256)))
+        ((and (= src 125) (= half 0)) (amd-isa-case (gx-isa x) (gx-sgpr x 125) (gx-c x 0)))   ; RDNA: SGPR_NULL
         ((< src 128) (gx-sgpr x (+ src half)))
         ((= half 1) (gx-c x (if (and (>= src 193) (<= src 208)) #xFFFFFFFF 0)))
         ((= src 128) (gx-c x 0))
@@ -533,6 +567,7 @@
                    (244 #x40000000) (245 #xC0000000) (246 #x40800000) (otherwise #xC0800000))))
         ((= src 251) (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new (gx-lane x 106))))   ; VCCZ
         ((= src 252) (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new (gx-lane x 126))))   ; EXECZ
+        ((= src 248) (gx-c x (amd-isa-case (gx-isa x) 0 #x3E22F983)))                          ; RDNA: 1/(2 pi)
         ((= src 253) (gx-u-of-b x (gx-scc x)))
         ((= src 255) (gx-c x (gx-literal x)))
         (t (gx-c x 0))))
@@ -540,8 +575,11 @@
 (defun gx-src-field (x i)
   "the operand number of source I of the instruction being translated"
   (declare (type gcn-xl x) (type u32 i))
-  (let ((f (gx-fmt x)) (lo (gx-lo x)) (hi (gx-hi x)))
-    (cond ((or (= f (gfmt vop2)) (= f (gfmt vopc)))
+  (let* ((f (gx-fmt x)) (lo (gx-lo x)) (hi (gx-hi x))
+         (sdwa (amd-isa-case (gx-isa x) #xFFFF (rdna-sdwa-src f lo (gx-literal x) i))))
+    (declare (type u32 f lo hi sdwa))
+    (cond ((/= sdwa #xFFFF) sdwa)                     ; RDNA: SDWA's sources
+          ((or (= f (gfmt vop2)) (= f (gfmt vopc)))
            (if (= i 0) (ldb (byte 9 0) lo) (+ 256 (ldb (byte 8 9) lo))))
           ((= f (gfmt vop1)) (ldb (byte 9 0) lo))
           ((or (= f (gfmt vop3a)) (= f (gfmt vop3b)))
@@ -560,7 +598,13 @@
 (defun gx-srcf (x i)
   "source I as a float (f32 id), VOP3's abs and neg applied"
   (declare (type gcn-xl x) (type u32 i))
-  (let ((v (gx-f-of-u x (gx-src x i 0))) (vop3 (= (gx-fmt x) (gfmt vop3a))))
+  (let ((v (gx-f-of-u x (gx-src x i 0))) (vop3 (= (gx-fmt x) (gfmt vop3a)))
+        (mods (amd-isa-case (gx-isa x) #xFFFF (rdna-sdwa-mods (gx-fmt x) (gx-lo x) (gx-literal x) i))))
+    (declare (type u32 mods))
+    (unless (= mods #xFFFF)                           ; RDNA: SDWA's ABS and NEG
+      (when (logbitp 0 mods) (setq v (gx-ext x "FABS" (gx-tf x) v)))
+      (when (logbitp 1 mods) (setq v (isa.spirv:spv-op (gx-m x) OpFNegate (gx-tf x) :new v)))
+      (return-from gx-srcf v))
     (when (and vop3 (logbitp i (ldb (byte 3 8) (gx-lo x))))
       (setq v (gx-ext x "FABS" (gx-tf x) v)))
     (when (and (or vop3 (= (gx-fmt x) (gfmt vop3b))) (logbitp i (ldb (byte 3 29) (gx-hi x))))
@@ -578,7 +622,15 @@
 (defun gx-compare-p (x)
   (declare (type gcn-xl x))
   (or (= (gx-fmt x) (gfmt vopc))
-      (and (or (= (gx-fmt x) (gfmt vop3a)) (= (gx-fmt x) (gfmt vop3b))) (< (ldb (byte 9 17) (gx-lo x)) 256))))
+      (and (or (= (gx-fmt x) (gfmt vop3a)) (= (gx-fmt x) (gfmt vop3b)))
+           (< (amd-isa-case (gx-isa x) (gcn-vop3-op (gx-lo x)) (rdna-vop3-op (gx-lo x))) 256))))
+
+(defun gx-vcc-in (x)
+  "the lane's bit of the mask an opcode reads as VCC: VOP3's S2 (v_cndmask_b32's, a carry's in), else VCC"
+  (declare (type gcn-xl x))
+  (if (or (= (gx-fmt x) (gfmt vop3a)) (= (gx-fmt x) (gfmt vop3b)))
+      (gx-lane-of x (gx-operand x (ldb (byte 9 18) (gx-hi x)) 0))
+      (gx-lane x 106)))
 
 (defun gx-write-d (x v bool half)
   "the destination := V (u32 id, or a bool id when BOOL: a compare's lane bit)"
@@ -588,7 +640,8 @@
            ;; the lane's bit, cleared where EXEC's is: VCC (VOPC) or VOP3's SGPR pair
            (let* ((b (if (= bool 1) v (gx-b-of-u x v)))
                   (bit (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalAnd (gx-tb x) :new b (gx-lane x 126))))
-                  (d (if (= f (gfmt vopc)) 106 (ldb (byte 8 0) lo))))
+                  (sd (amd-isa-case (gx-isa x) #xFFFF (rdna-sdwa-sdst f lo (gx-literal x))))
+                  (d (cond ((/= sd #xFFFF) sd) ((= f (gfmt vopc)) 106) (t (ldb (byte 8 0) lo)))))
              (gx-write-sgpr x d bit)
              (gx-write-sgpr x (+ d 1) (gx-c x 0))))
           ((or (= f (gfmt vop2)) (= f (gfmt vop1)))
@@ -602,7 +655,7 @@
                  (setq r (gx-u-of-f x (isa.spirv:spv-op (gx-m x) OpFMul (gx-tf x) :new (gx-f-of-u x r)
                                                         (gx-cf x (case omod (1 #x40000000) (2 #x40800000)
                                                                    (otherwise #x3F000000))))))))
-             (when (and (= f (gfmt vop3a)) (= (ldb (byte 1 11) lo) 1))
+             (when (and (= f (gfmt vop3a)) (= (amd-isa-case (gx-isa x) (gcn-vop3-clamp lo) (rdna-vop3-clamp lo)) 1))
                (setq r (gx-u-of-f x (gx-ext x "FCLAMP" (gx-tf x) (gx-f-of-u x r)
                                                           (gx-cf x 0) (gx-cf x #x3F800000)))))
              (gx-write-vgpr x (ldb (byte 8 0) lo) r)))
@@ -644,7 +697,15 @@
                     (isa.spirv:spv-op m OpBitwiseXor (gx-tu x) :new a r))))
     (isa.spirv:spv-op m OpSLessThan (gx-tb x) :new o (gx-c x 0))))
 
-(define-gcnspv-lanes)
+(defmacro define-amd-lanes ()
+  `(progn ,@(when (member :gcn *amdspv-isas*) '((define-amdspv-lanes gcnspv :gcn)))
+          ,@(when (member :rdna *amdspv-isas*) '((define-amdspv-lanes rdnaspv :rdna)))))
+(define-amd-lanes)
+
+(defun amdspv-lane (x op)
+  "the lane emitter of X's ISA for opcode index OP -> 1, or 0 when it has no semantics covered"
+  (declare (type gcn-xl x) (type s32 op))
+  (amd-isa-case (gx-isa x) (gcnspv-lane x op) (rdnaspv-lane x op)))
 
 (declaim (type (simple-array u32 (4)) *gx-c4*))
 (defparameter *gx-c4* (make-array 4 :element-type 'u32 :initial-element 0))
@@ -902,7 +963,8 @@
     (let ((v (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 sh) :new (aref c 0) (aref c 1) (aref c 2) (aref c 3)))
           (slot 32) (kind 0) (index 0))
       (declare (type u32 slot kind index))
-      (cond ((and (>= tgt 12) (<= tgt 15))
+      (cond ((amd-isa-case (gx-isa x) nil (= tgt 20)))  ; RDNA: the primitive's export (Vulkan assembles them)
+            ((and (>= tgt 12) (<= tgt 15))
              (setq slot (if (= tgt 12) 0 31) kind (gfx-code shade-slot position)))
             ((and (>= tgt 32) (<= tgt 61)) (setq slot (- tgt 31) kind (gfx-code shade-slot varying) index (- tgt 32)))
             ((<= tgt 7) (setq slot tgt kind (gfx-code shade-slot color) index tgt))
@@ -946,7 +1008,7 @@
    format stores of 32-bit components"
   (declare (type gcn-xl x) (type gcn-walk w) (type u32 k slot))
   (let* ((lo (gx-lo x)) (hi (gx-hi x)) (m (gx-m x)) (mt (= (gx-fmt x) (gfmt mtbuf)))
-         (op (if mt (ldb (byte 3 16) lo) (ldb (byte 7 18) lo)))
+         (op (if mt (amd-isa-case (gx-isa x) (gcn-mtbuf-op lo hi) (rdna-mtbuf-op lo hi)) (ldb (byte 7 18) lo)))
          (fmt (aref (gw-vfmt w) k)) (n 0) (comps 4) (bytes 4) (store 0))
     (declare (type u32 lo hi op fmt n comps bytes store))
     (cond ((and mt (<= op 3)) (setq n (+ op 1)))
@@ -1027,6 +1089,7 @@
          (at vaddr) (bias 0) (ref 0) (lod 0) (dx 0) (dy 0) (kind (gfx-code shade-lod implicit)))
     (declare (type u32 lo hi op dmask vaddr vdata ty base shadow unit ncoord at bias ref lod dx dy) (type u8 dim kind))
     (when (or (< op 32) (> op 47) (= base 2) (= base 3)            ; derivatives given: TODO
+              (amd-isa-case (gx-isa x) nil (/= (ldb (byte 2 1) lo) 0)) ; RDNA: NSA's addresses: TODO
               (= ty 11) (and (= (gw-stage w) 0) (>= slot 4)))
       (return-from gx-image 0))
     (macrolet ((next () '(prog1 (gx-f-of-u x (gx-vgpr-get x at)) (setq at (+ at 1))))
@@ -1223,6 +1286,22 @@
           (setq v (+ v n))))))
   nil)
 
+(defun gx-salu-known (x op slot)
+  "RDNA's scalar instruction (opcode index OP) whose results the walk knew: from the table's 5 dwords at SLOT
+   (GW-RDNA-SALU)"
+  (declare (type gcn-xl x) (type s32 op) (type u32 slot) (ignorable op))
+  (let* ((lo (gx-lo x)) (info (amd-isa-case (gx-isa x) 0 (rdna-salu-info op)))
+         (d (if (= (gx-fmt x) (gfmt sopc)) 128 (ldb (byte 7 16) lo))))
+    (declare (type u32 lo info d))
+    (when (< d 128)
+      (gx-write-sgpr x d (gx-table x slot))
+      (when (logbitp 1 info) (gx-write-sgpr x (+ d 1) (gx-table x (+ slot 1)))))
+    (when (logbitp 2 info) (gx-write-scc x (gx-b-of-u x (gx-table x (+ slot 2)))))
+    (when (and (logbitp 5 info) (/= d 126))
+      (gx-write-sgpr x 126 (gx-table x (+ slot 3)))
+      (gx-write-sgpr x 127 (gx-table x (+ slot 4)))))
+  nil)
+
 (defun gx-trace (x w)
   "the trace of W translated into the function being built -> 1, or 0 when its constructs do not nest
    (gx-failed set)"
@@ -1230,9 +1309,9 @@
   (setf (gx-depth x) 0)
   (dotimes (k (gw-n w))
     (let* ((at (aref (gw-addr w) k)) (slot (aref (gw-slot w) k))
-           (lo (mem-read 32 at :le)) (hi (mem-read 32 (+ at 4) :le))
-           (op (isa.gcn:gcn-decode lo hi)) (f (isa.gcn::gcn-format-of lo)))
-      (declare (type u32 at slot lo hi) (type s32 op f))
+           (lo (mem-read 32 at :le)) (hi (mem-read 32 (+ at 4) :le)) (isa (gx-isa x))
+           (op (amd-decode isa lo hi)) (f (amd-afmt isa lo hi)))
+      (declare (type u32 at slot lo hi f) (type s32 op) (type u8 isa))
       ;; the selections that end here, the loops that start here
       (loop while (and (> (gx-depth x) 0) (= (aref *gx-c-kind* (- (gx-depth x) 1)) +gx-sel+)
                        (= (aref *gx-c-end* (- (gx-depth x) 1)) k))
@@ -1245,9 +1324,19 @@
           (setf (gx-failed x) #x10004)
           (return-from gx-trace 0))
         (gx-loop-head x (- (aref *gx-latch-of* k) 1)))
-      (setf (gx-op x) op (gx-fmt x) f (gx-lo x) lo (gx-hi x) hi
-            (gx-literal x) (if (= (gcn-literal-of lo) 1) (mem-read 32 (+ at (* 4 (isa.gcn:gcn-insn-size lo))) :le) 0))
+      (setf (gx-op x) op (gx-fmt x) f (gx-lo x) lo (gx-hi x) hi (gx-literal x) (amd-tail isa at lo hi))
       (cond
+        ;; RDNA: what the translator does not read (DPP; SDWA of parts of dwords)
+        ((amd-isa-case isa nil (or (= (rdna-dpp-p f lo) 1) (= (rdna-sdwa-ok f lo (gx-literal x)) 0)))
+         (setf (gx-failed x) (+ op 1)))
+        ;; RDNA: a scalar instruction whose results the walk knew, from the table
+        ((amd-isa-case isa nil (and (/= slot 0) (or (= f (gfmt sop1)) (= f (gfmt sop2)) (= f (gfmt sopc)) (= f (gfmt sopk)))))
+         (amd-isa-case isa nil (gx-salu-known x op slot)))
+        ;; RDNA: s_wqm_b64 of lanes: SPIR-V runs a quad's helper invocations itself, so this lane is on
+        ((amd-isa-case isa nil (and (= f (gfmt sop1)) (= (ldb (byte 8 8) lo) 10)))
+         (gx-write-sgpr x (ldb (byte 7 16) lo) (gx-c x 1))
+         (gx-write-sgpr x (+ 1 (ldb (byte 7 16) lo)) (gx-c x 0))
+         (gx-write-scc x (gx-bool x 1)))
         ((= f (gfmt sopp))
          (when (= (ldb (byte 7 16) lo) 10) (gx-barrier x))              ; s_barrier
          (let ((kind (aref (gw-kind w) k)))
@@ -1256,8 +1345,8 @@
                (unless (= why 0)
                  (setf (gx-failed x) (+ #x10000 why))
                  (return-from gx-trace 0))))))
-        ((= f (gfmt smrd))
-         (let ((o (ldb (byte 5 22) lo)) (d (ldb (byte 7 15) lo)))
+        ((= f (gfmt smem))
+         (let ((o (amd-isa-case isa (gcn-smem-op lo) (rdna-smem-op lo))) (d (amd-isa-case isa (gcn-smem-dst lo) (rdna-smem-dst lo))))
            (when (<= o 12)
              (let ((n (case (logand o 7) (0 1) (1 2) (2 4) (3 8) (otherwise 16))))
                (declare (type u32 n))
@@ -1265,7 +1354,7 @@
                  (gx-write-sgpr x (+ d i) (gx-table x (+ slot i))))))))
         ((and (= f (gfmt sop1)) (>= (ldb (byte 8 8) lo) 31) (<= (ldb (byte 8 8) lo) 33))
          (unless (= (ldb (byte 8 8) lo) 32)
-           (gx-write-sgpr x (ldb (byte 7 16) lo) (gx-c x (wrap 32 (+ at (* 4 (gcn-insn-dwords lo))))))
+           (gx-write-sgpr x (ldb (byte 7 16) lo) (gx-c x (wrap 32 (+ at (* 4 (amd-dwords isa lo hi))))))
            (gx-write-sgpr x (+ 1 (ldb (byte 7 16) lo)) (gx-c x 0))))
         ((= f (gfmt exp)) (gx-export x))
         ((= f (gfmt vintrp)) (gx-interp x))
@@ -1279,7 +1368,7 @@
          (when (= (gx-lds x) 0) (setf (gx-failed x) (+ op 1))))
         ((= f (gfmt mimg))
          (when (= (gx-image x w slot) 0) (setf (gx-failed x) (+ op 1))))
-        ((= (gcnspv-lane x op) 0)
+        ((= (amdspv-lane x op) 0)
          (when (= (gx-failed x) 0) (setf (gx-failed x) (+ op 1)))))))
   ;; what is still open ends with the program (a loop cannot: its latch is in the trace)
   (loop while (> (gx-depth x) 0)
@@ -1291,11 +1380,15 @@
   1)
 
 (defun gx-vertex-start (x index)
-  "a vertex program's start: the user SGPRs, EXEC (this lane), v0 := INDEX (a u32 id)"
+  "a vertex program's start: the user SGPRs, EXEC (this lane), v0 := INDEX (a u32 id); RDNA's NGG
+   stage's (rdnaspv.lisp)"
   (declare (type gcn-xl x) (type u32 index))
-  (dotimes (i 16) (gx-write-sgpr x i (gx-table x i)))
-  (gx-write-sgpr x 126 (gx-c x 1))
-  (gx-write-vgpr x 0 index)
+  (amd-isa-case (gx-isa x)
+                (progn
+                  (dotimes (i 16) (gx-write-sgpr x i (gx-table x i)))
+                  (gx-write-sgpr x 126 (gx-c x 1))
+                  (gx-write-vgpr x 0 index))
+                (rdna-ngg-start x index 32))
   nil)
 
 ;;; ---- rectangles ---------------------------------------------------------------------------------------
@@ -1390,7 +1483,7 @@
         (isa.spirv::sps-begin sh (if frag (gfx-code shade-stage fragment) (gfx-code shade-stage vertex))))
     (dotimes (i 128) (setf (aref (gx-sgpr-var x) i) 0))
     (dotimes (i 256) (setf (aref (gx-vgpr-var x) i) 0))
-    (setf (gx-scc-id x) 0 (gx-data-var x) 0 (gx-failed x) 0 (gx-stage x) (gw-stage w)
+    (setf (gx-scc-id x) 0 (gx-data-var x) 0 (gx-failed x) 0 (gx-stage x) (gw-stage w) (gx-isa x) (gw-isa w)
           (gx-p-priv-u32 x) (isa.spirv:spv-op (gx-m x) OpTypePointer :new 'Private (gx-tu x)))
     (cond
       (comp
