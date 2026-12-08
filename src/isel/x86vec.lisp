@@ -215,7 +215,9 @@
 
   (defun x86-dag-run (forms env)
     "ENV after the statements FORMS of a form's body (setq, let, if, when,
-     unless, cond, progn); throws NOT-LANES on any other"
+     unless, cond, progn); throws NOT-LANES on any other. A LET's
+     declarations are none: sdmgen declares a temporary wider than 64 bits at
+     its width for ctil's lowering, which SYMEXEC skips too"
     (dolist (f forms env)
       (unless (consp f) (throw 'not-lanes nil))
       (case (car f)
@@ -227,7 +229,7 @@
            (dolist (b (second f))
              (let ((v (if (consp b) (first b) b)) (e (if (consp b) (second b) nil)))
                (setq inner (acons v (x86-dag-expr e (if (eq (car f) 'let*) inner env)) inner))))
-           (setq inner (x86-dag-run (cddr f) inner))
+           (setq inner (x86-dag-run (remove-if #'declare-form-p (cddr f)) inner))
            ;; the let's own bindings go; what it set outside stays
            (dolist (b (second f))
              (let ((v (if (consp b) (first b) b)))

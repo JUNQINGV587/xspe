@@ -6,6 +6,19 @@
 ;; register it does not name: the one-operand IMUL writes RDX:RAX, not its r/m
 (format t "one-operand IMUL r/m64 as a tile: ~S~%"
         (and (find 'isa.x86::imul.r/m64 (x86-tiles) :key (lambda (tl) (getf tl :op))) t))
+;; a LET's declaration is no statement to the lane reading (sdmgen declares a temporary wider than 64 bits at its
+;; width): a lane map through a declared temporary, and the lanes of VPSRAW's and VPERMI2B's descriptions, whose
+;; temporaries are declared (vmulesb, vmulosb, vupkhsb and vupklsb shift with the one, vperm gathers with the other)
+(let ((*print-pretty* nil))
+  (format t "a lane map through a declared temporary: ~S~%"
+          (second (multiple-value-list
+                   (x86-lane-body (isa.x86:find-x86-form 'isa.x86::vpsraw.xmm.xmm.imm8) 16
+                                  '((let ((tmp 0))
+                                      (declare (type (unsigned-byte 128) tmp))
+                                      (setq tmp isa.x86::src1)
+                                      (setq isa.x86::dest (vmap 16 (lambda (a) (ash (sext 16 a) -3)) tmp))))))))
+  (dolist (op '(isa.x86::vpsraw.xmm.xmm.imm8 isa.x86::vpermi2b.xmm.xmm.xmm/m128))
+    (format t "~(~A~) lanes:~{ ~D~}~%" op (mapcar #'first (x86-form-lanes (isa.x86:find-x86-form op))))))
 ;; the state view reaches a register read in a lane map's LET bindings (vperm's vC), and state the pair names
 ;; no leaf for is found there too (FPSCR, which it leaves out)
 (let ((*print-pretty* nil)
