@@ -23,7 +23,8 @@
 ;;;;       machine's MACHINE-SUMMARY), however the run ended: the exit, a
 ;;;;       stop, or the kit's limit, a closed window or a signal while the
 ;;;;       threads ran on: the services the program asked for that the kit
-;;;;       does not serve (NOT-SERVED-SAY)
+;;;;       does not serve (NOT-SERVED-SAY), and the heap the program set
+;;;;       (VM-SAY-HEAP)
 ;;;;   (horizon-threads deterministic) the run's guest threads on the
 ;;;;       deterministic scheduler (DETERMINISTIC 1: the run's
 ;;;;       --deterministic, or a build without host threads), where the
@@ -151,15 +152,13 @@
   (setq *horizon-ran* (kernel-run max))
   (let ((stop *sched-stop*))
     (cond ((= stop sched-stop-max-steps) 0)
-          ((= stop sched-stop-exit) (say 1 "nx: the process exited")
-           (vm-say-heap)
-           1)
-          (t (horizon-say-stop stop)
-             (vm-say-heap)
-             2))))
+          ((= stop sched-stop-exit) (say 1 "nx: the process exited") 1)
+          (t (horizon-say-stop stop) 2))))
 
 (defun horizon-summary ()
-  "the kernel's lines in the summary of a run, whatever ended it: the services the kit does not serve"
-  (sys.horizon.ipc:not-served-say))
+  "the kernel's lines in the summary of a run, whatever ended it: the services the kit does not serve, the heap
+   the program set"
+  (sys.horizon.ipc:not-served-say)
+  (vm-say-heap))
 
 (defun horizon-clock () (clock-now))

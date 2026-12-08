@@ -405,18 +405,32 @@
 ;; less its images and the main stack), once as it starts: a heap at that
 ;; total is how each such program starts, and it does not mean memory that
 ;; ran out. So the line gives the heap and the total apart, and the room the
-;; tree leaves for the physical memory, and not one sum of what is "used"
-;; (USED-MEMORY counts the whole heap as used the moment it is set).
+;; total leaves for the physical memory, and not one sum of what is "used"
+;; (USED-MEMORY counts the whole heap as used the moment it is set). The
+;; kernel's HORIZON-SUMMARY says it in the machine's summary, however the run
+;; ended.
+(defun vm-say-size (n)
+  "N bytes, exact: the whole MiB, then the KiB and the bytes past them when there are any. An SDK program sets its
+   heap in steps of 2 MiB, so what it leaves is under 2 MiB, which whole MiB alone would write as 0 or 1"
+  (declare (type (unsigned-byte 64) n))
+  (let ((kib (ldb (byte 10 10) n)) (b (ldb (byte 10 0) n)))
+    (declare (type (unsigned-byte 32) kib b))
+    (host-write-udec (ash n -20))
+    (host-write-string " MiB")
+    (when (/= kib 0) (host-write-string " ") (host-write-udec kib) (host-write-string " KiB"))
+    (when (/= b 0) (host-write-string " ") (host-write-udec b) (host-write-string " bytes")))
+  nil)
+
 (defun vm-say-heap ()
   "the end of a run: the heap the program set, of the total it was told, then what is left for its physical memory, when it set one"
   (when (and (> *vm-heap* 0) (>= *fmt-verbose* 1))
     (host-write-string "nx: the heap the program set: ")
-    (host-write-udec (ash *vm-heap* -20))
-    (host-write-string " MiB of the ")
-    (host-write-udec (ash (vm-total) -20))
-    (host-write-string " MiB it was told; ")
-    (host-write-udec (ash (max 0 (- (vm-budget) *vm-heap* *vm-phys*)) -20))
-    (host-write-string " MiB of that total left for its physical memory")
+    (vm-say-size *vm-heap*)
+    (host-write-string " of the ")
+    (vm-say-size (vm-total))
+    (host-write-string " it was told; ")
+    (vm-say-size (max 0 (- (vm-budget) *vm-heap* *vm-phys*)))
+    (host-write-string " of that total left for its physical memory")
     (host-newline))
   nil)
 

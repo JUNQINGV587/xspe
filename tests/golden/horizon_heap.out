@@ -2,4 +2,7 @@ ConnectToNamedPort "sm:": 0, handle 8000
 ok: a heap of 64 MiB from the heap region's base
 nx: the heap the program set: 64 MiB of the 3285 MiB it was told; 3221 MiB of that total left for its physical memory
 ConnectToNamedPort "sm:": 0, handle 8000
+ConnectToNamedPort "sm:": 0, handle 8000
+ok: a heap of 3284 MiB beside 512 KiB of code, of 3285 MiB
+nx: the heap the program set: 3284 MiB of the 3285 MiB it was told; 0 MiB 512 KiB of that total left for its physical memory
 [exit 0]
