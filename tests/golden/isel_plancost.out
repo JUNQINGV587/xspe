@@ -1,10 +1,10 @@
 paddd, 10 levels: 1023 nodes as a tree; 2046 instructions, the tree copy's (T), fallbacks the same (T)
-paddd, 10 levels: forms lowered 2046 (the tree copy 2046), penalty 2046 the tree's (T) walking 10 forms (the tree copy 1023)
+paddd, 10 levels: forms lowered 20 (the tree copy 2046), penalty 2046 the tree's (T) walking 10 forms (the tree copy 1023)
 paddd, 10 levels: price 515612 the tree copy's (T), fallbacks the same (T)
 vpaddd under a static choice, 6 levels: 728 nodes as a tree; 63 instructions, the tree copy's (T), fallbacks the same (T)
-vpaddd under a static choice, 6 levels: forms lowered 240 (the tree copy 240), penalty 63 the tree's (T) walking 6 forms (the tree copy 364)
+vpaddd under a static choice, 6 levels: forms lowered 42 (the tree copy 240), penalty 63 the tree's (T) walking 6 forms (the tree copy 364)
 vpaddd under a static choice, 6 levels: price 15882 the tree copy's (T), fallbacks the same (T)
 add over cpuid, 8 levels: 767 nodes as a tree; 511 instructions, the tree copy's (T), fallbacks the same (T)
-add over cpuid, 8 levels: forms lowered 511 (the tree copy 511), penalty 0 the tree's (T) walking 10 forms (the tree copy 767)
+add over cpuid, 8 levels: forms lowered 9 (the tree copy 511), penalty 0 the tree's (T) walking 10 forms (the tree copy 767)
 add over cpuid, 8 levels: price 3205880 the tree copy's (T), fallbacks the same (T)
 [exit 0]
