@@ -3,7 +3,8 @@
 ;;;;
 ;;;; sceKernelIsTrinityMode, sceKernelGetOperationMode and sceKernelUuidCreate (two UUIDs, not the
 ;;;; same); sceKernelSyncOnAddressWait on an address whose value is no longer the expected one
-;;;; (it returns at once) and a wake with nobody waiting; then the CPU's CPUID answer for the leaves
+;;;; (it returns at once) and a wake with nobody waiting; sceKernelDlsym of handle 0 with no
+;;;; module loaded; then the CPU's CPUID answer for the leaves
 ;;;; Unity's start-up reads (src/sys/ps5/cpu.lisp) and XCR0. Each line: the call and RAX.
 
 (in-package :sys.orbis)
@@ -40,6 +41,9 @@
     (t-call "sceKernelSyncOnAddressWait value 5, expected 4" hle/scekernelsynconaddresswait a 4 0)
     (t-call "sceKernelSyncOnAddressWait64 value 5, expected 4" hle/scekernelsynconaddresswait64 a 4 0)
     (t-call "sceKernelSyncOnAddressWake" hle/scekernelsynconaddresswake a 1 0)
+    ;; handle 0, the executable's, with no module loaded: not found (it indexed module -1)
+    (put-literal u "scriptingGetMem") (mem-write 8 (+ u 15) 0)
+    (t-call "sceKernelDlsym handle 0, no module" hle/scekerneldlsym 0 u a)
     (t-cpuid 0)
     (t-cpuid 1)
     (t-cpuid 7)

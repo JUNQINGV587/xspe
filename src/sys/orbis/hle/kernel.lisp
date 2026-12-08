@@ -699,10 +699,12 @@
     (mem-write 64 count k :le)
     0))
 
-;; (handle symbol *addr): the address module HANDLE - 1 exports for SYMBOL's NID
+;; (handle symbol *addr): the address module HANDLE - 1 exports for SYMBOL's NID; handle 0 is the
+;; executable's, as module 1 (a Unity game asks the executable for its exports so: [KYTYPS5]
+;; src/libs/libKernel.cpp, KernelDlsym, has handle 0 for the program). No such module: ESRCH
 (defhle "libkernel" "sceKernelDlsym" (handle sym out)
-  (let ((m (- handle 1)) (nid (nid-of sym (cstr-len (wrap 32 sym) 240))) (r 0))
-    (declare (type u64 r))
+  (let ((m (if (= handle 0) 0 (- handle 1))) (nid (nid-of sym (cstr-len (wrap 32 sym) 240))) (r 0))
+    (declare (type u64 m r))
     (when (< m *mod-count*)
       (let ((mm (wrap 32 m)))
         (dotimes (i (floor (aref *mod-symsz* mm) (guest-sizeof oelf-sym)))
