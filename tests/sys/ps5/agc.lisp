@@ -1,0 +1,73 @@
+;;;; agc.lisp - libSceAgc's first calls (src/sys/ps5/hle/agc.lisp): init, a release-mem packet, a shader.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; AgcInit and AgcGetIsTrinityMode by their NIDs; RELEASE_MEM written into a command buffer and its
+;;;; cursor moved, then a buffer with no room; a made-up shader header (relative pointers, a pixel
+;;;; shader's program address registers) made into a shader at a code address, and one of a version
+;;;; it does not know. Each line: the call and RAX, then what it wrote.
+
+(in-package :sys.orbis)
+
+(defmacro t-call (label f a0 a1 a2 &optional (a3 0) (a4 0) (a5 0))
+  "run the HLE function F with RDI .. R9; say LABEL and RAX -> RAX"
+  `(let ((c *cpu*))
+     (setf (gpr 7) ,a0 (gpr 6) ,a1 (gpr 2) ,a2 (gpr 1) ,a3 (gpr 8) ,a4 (gpr 9) ,a5 (gpr 0) #xDEAD)
+     (,f c)
+     (say 0 ,label " " (hex (gpr 0) 1))
+     (gpr 0)))
+
+;; no guest code here to call (a command buffer's grow callback): GUEST-CALL says so and answers 0
+;; (the CPU's loop it runs reaches the presenter, whose host functions this lowering has not)
+(defun guest-call (addr a0 a1 a2)
+  (declare (type u64 addr a0 a1 a2) (ignorable a0 a1 a2))
+  (say 0 "  guest-call " (hex addr 1))
+  0)
+
+(defun t-dwords (p n)
+  (declare (type u64 p n))
+  (dotimes (i n) (say 0 "  " (hex (mem-read 32 (+ p (* 4 i)) :le) 8)))
+  nil)
+
+(define-entry main "main" ()
+  (stage-reset)
+  (let* ((m (stage-alloc #x1000)) (cb m) (buf (+ m #x100)) (h (+ m #x400)) (ud (+ h #x80)) (regs (+ h #xC0))
+         (dst (+ m #x300)) (out (+ m #x308)) (sp (+ m #xF00)))
+    (setf (gpr 4) sp)
+    (t-call "AgcInit" hle/nid-db72d1512bd8bb53 out 9 0)
+    (mem-write 8 out #xFF)
+    (t-call "AgcGetIsTrinityMode" hle/nid-05f0436466ed8bb0 out 0 0)
+    (say 0 "  trinity " (udec (mem-read 8 out :le)))
+    ;; a buffer of 64 dwords, its cursors at its ends
+    (mem-write 64 cb buf :le) (mem-write 64 (+ cb 8) (+ buf #x100) :le)
+    (mem-write 64 (+ cb #x10) buf :le) (mem-write 64 (+ cb #x18) (+ buf #x100) :le)
+    ;; data_sel 2, data, GDS 0 0, interrupt 0, context #x1234 on the stack
+    (mem-write 64 (+ sp 8) 2 :le) (mem-write 64 (+ sp 16) #xAABBCCDD11223344 :le)
+    (mem-write 64 (+ sp 24) 0 :le) (mem-write 64 (+ sp 32) 0 :le) (mem-write 64 (+ sp 40) 0 :le)
+    (mem-write 64 (+ sp 48) #x1234 :le)
+    (let ((p (t-call "sceAgcCbReleaseMem" hle/sceagccbreleasemem cb #x28 #x100 1 2 #x12345678)))
+      (say 0 "  at the buffer's start " (udec (if (= p buf) 1 0))))
+    (say 0 "  packet") (t-dwords buf 8)
+    (say 0 "  cursor up " (hex (- (mem-read 64 (+ cb #x10) :le) buf) 1))
+    (mem-write 64 (+ cb #x18) (+ (mem-read 64 (+ cb #x10) :le) 4) :le)
+    (mem-write 64 (+ cb #x20) #xCA11BAC0 :le)
+    (t-call "sceAgcCbReleaseMem, no room, its callback none" hle/sceagccbreleasemem cb #x28 0 0 0 0)
+    ;; the shader: its user data at +#x80, its 2 SH registers at +#xC0 (relative to their fields), a
+    ;; pixel shader (type 1); SPI_SHADER_PGM_LO_PS #x10 (#x1000 from the code), HI 0
+    (mem-write 32 h #x34333231 :le) (mem-write 32 (+ h 4) #x18 :le)
+    (mem-write 64 (+ h 8) (- ud (+ h 8)) :le)
+    (mem-write 64 (+ h #x20) (- regs (+ h #x20)) :le)
+    (mem-write 8 (+ h #x5A) 1) (mem-write 8 (+ h #x5C) 2)
+    (mem-write 64 ud #x20 :le)
+    (mem-write 32 regs 8 :le) (mem-write 32 (+ regs 4) #x10 :le)
+    (mem-write 32 (+ regs 8) 9 :le) (mem-write 32 (+ regs 12) #xAB00 :le)
+    (t-call "sceAgcCreateShader" hle/sceagccreateshader dst h #x100000)
+    (say 0 "  dst is the header " (udec (if (= (mem-read 64 dst :le) h) 1 0))
+         " code " (hex (mem-read 64 (+ h #x10) :le) 1)
+         " user data +" (hex (- (mem-read 64 (+ h 8) :le) h) 1)
+         " its first +" (hex (- (mem-read 64 ud :le) h) 1)
+         " registers +" (hex (- (mem-read 64 (+ h #x20) :le) h) 1))
+    (say 0 "  registers") (t-dwords regs 4)
+    (mem-write 32 (+ h 4) #x17 :le)
+    (t-call "sceAgcCreateShader, version #x17" hle/sceagccreateshader dst h #x100000))
+  nil)
+#-ctil (main)

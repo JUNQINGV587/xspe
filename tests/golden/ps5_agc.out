@@ -1,0 +1,27 @@
+AgcInit 0
+AgcGetIsTrinityMode 0
+  trinity 0
+sceAgcCbReleaseMem 60000100
+  at the buffer's start 1
+  packet
+  C0064900
+  04300528
+  40010000
+  12345678
+  00000000
+  11223344
+  AABBCCDD
+  00001234
+  cursor up 20
+  guest-call CA11BAC0
+agc: command buffer 60000000 has no room for 8 dwords
+sceAgcCbReleaseMem, no room, its callback none 0
+sceAgcCreateShader 0
+  dst is the header 1 code 100000 user data +80 its first +A0 registers +C0
+  registers
+  00000008
+  00001010
+  00000009
+  0000AB00
+agc: shader 60000400 not one this knows
+sceAgcCreateShader, version #x17 8A6C0035

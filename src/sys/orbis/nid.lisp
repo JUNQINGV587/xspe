@@ -38,6 +38,12 @@
       (setf (char s 10) (char *nid-alphabet* (* 4 (ldb (byte 4 0) nid))))
       s))
 
+  (defun nid-of-string (s)
+    "the NID whose eleven characters are S (NID-STRING's inverse): a function known only by its NID"
+    (let ((v 0))
+      (dotimes (i 10) (setq v (logior (ash v 6) (position (char s i) *nid-alphabet*))))
+      (logior (ash v 4) (floor (position (char s 10) *nid-alphabet*) 4))))
+
   (defun compute-lib-hash (name)
     (let ((h #xCBF29CE484222325))
       (loop for c across name

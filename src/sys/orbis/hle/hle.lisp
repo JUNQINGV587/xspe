@@ -31,9 +31,13 @@
   (defun hle-def-list () (reverse *hle-defs*))
 
   (defun register-hle (lib name todo)
-    (let* ((nid (compute-orbis-nid name))
+    ;; a NAME of "#" and eleven characters is the function's NID itself (a function whose name is
+    ;; not known; its symbol HLE/NID-<hex>)
+    (let* ((raw (and (= (length name) 12) (char= (char name 0) #\#)))
+           (nid (if raw (nid-of-string (subseq name 1)) (compute-orbis-nid name)))
            (old (find nid *hle-defs* :key #'hd-nid))
-           (sym (intern (format nil "HLE/~A" (string-upcase name)) :sys.orbis)))
+           (sym (intern (if raw (format nil "HLE/NID-~16,'0X" nid) (format nil "HLE/~A" (string-upcase name)))
+                        :sys.orbis)))
       (if old
           (progn (setf (hd-todo old) todo) old)
           (let ((d (make-hle-def :lib lib :name name :nid nid :sym sym :todo todo :index (length *hle-defs*))))
