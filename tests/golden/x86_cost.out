@@ -28,7 +28,7 @@ vpmaskmovd.m128.xmm.xmm vmaskst x: lat 1 rtp 6 uops 4 [AGU1 AGU2] u units 6001
 movbe.m64.r64 store x: lat 1 rtp 0.5 uops 1 [AGU1 AGU2] d units 501
 cpuid unpriced x: lat 18 rtp 12 uops 20 [ALU0 ALU1 ALU2 ALU3] e units 12018
 movsd unpriced x: lat 18 rtp 12 uops 20 [ALU0 ALU1 ALU2 ALU3] e units 12018
-coverage: 2038 of 2440 forms priced, 1813 of 1900 with semantics; 0 priced but lacking in znver4
+coverage: 2039 of 2441 forms priced, 1814 of 1901 with semantics; 0 priced but lacking in znver4
 alu: 225 forms, 31 mnemonics, added: bswap bt btc btr bts cbw cdq cdqe clc cmc cqo cwd cwde movsx movsxd movzx nop stc xchg
 lea: 3 forms, 1 mnemonics
 shift: 48 forms, 6 mnemonics, added: sal
@@ -62,7 +62,7 @@ valu01: 129 forms, 74 mnemonics, added: psubsb psubsw psubusb psubusw vpsubsb vp
 vshift: 71 forms, 45 mnemonics, added: vprold vprolq vprolvd vprolvq vprord vprorq vprorvd vprorvq vpshldd vpshldq vpshldvd vpshldvq vpshldvw vpshldw vpshrdd vpshrdq vpshrdvd vpshrdvq vpshrdvw vpshrdw
 vshiftx: 32 forms, 16 mnemonics
 vshuf: 173 forms, 78 mnemonics, added: movddup movhpd movhps movlhps movlpd movlps movsd movshdup movsldup movss pshufhw psrldq shufpd unpckhpd unpckhps unpcklpd vmovddup vmovhpd vmovhps vmovlhps vmovlpd vmovlps vmovsd vmovshdup vmovsldup vmovss vpermilpd vpermilps vpshufhw vpsrldq vshufpd vunpckhpd vunpckhps vunpcklpd
-vperm: 38 forms, 21 mnemonics, added: vbroadcastf128 vbroadcasti128 vbroadcastsd vbroadcastss vextractf128 vinsertf128 vpermi2b vpermpd vpermps
+vperm: 39 forms, 22 mnemonics, added: vbroadcastf128 vbroadcasti128 vbroadcastsd vbroadcastss vextractf128 vinsertf128 vperm2f128 vpermi2b vpermpd vpermps
 vblend: 8 forms, 5 mnemonics
 vblendv: 9 forms, 6 mnemonics
 vmul: 32 forms, 16 mnemonics
@@ -102,6 +102,6 @@ vload: 7 forms, 4 mnemonics, added: lddqu movntdqa vlddqu vmovntdqa
 vstore: 12 forms, 6 mnemonics, added: movntdq movntpd movntps vmovntdq vmovntpd vmovntps
 vmaskld: 4 forms, 2 mnemonics, added: vpmaskmovq
 vmaskst: 6 forms, 4 mnemonics, added: maskmovdqu vmaskmovdqu vpmaskmovq
-mnemonics: 592 named by ucas, 249 added
+mnemonics: 592 named by ucas, 250 added
 unpriced with semantics: clac cld cli clui cmpsb cmpsw cmpsd cmpsq cmpxchg8b.m64 cmpxchg16b.m128 emms endbr64 fnclex fninit fldcw.m2byte fnstcw.m2byte fnstsw.m2byte fnstsw.ax jecxz.rel8 jrcxz.rel8 ldmxcsr.m32 leave leave~2 lodsb lodsw lodsd lodsq mfence movsb movsw movsd movsq popf popfq prefetcht0.m8 prefetcht1.m8 prefetcht2.m8 prefetchnta.m8 prefetchit0.m8 prefetchit1.m8 prefetchw.m8 pushf pushfq scasb scasw scasd scasq sfence stac std sti stmxcsr.m32 stosb stosw stosd stosq stui ud01.r32.r/m32 ud1.r32.r/m32 ud2 udb wait fwait wrpkru dpps.xmm.xmm/m128.imm8 sha1msg1.xmm.xmm/m128 vdpps.xmm.xmm.xmm/m128.imm8 vdpps.ymm.ymm.ymm/m256.imm8 vldmxcsr.m32 vstmxcsr.m32 vzeroupper vcompresspd.xmm/m128.xmm vcompressps.xmm/m128.xmm vexpandpd.xmm.xmm/m128 vexpandps.xmm.xmm/m128 vpblendmb.xmm.xmm.xmm/m128 vpblendmw.xmm.xmm.xmm/m128 vpcompressb.m128.xmm vpcompressw.m128.xmm vpconflictd.xmm.xmm/m128 vpconflictq.xmm.xmm/m128 vpexpandb.xmm.m128 vpexpandb.xmm.xmm vpexpandw.xmm.m128 vpexpandw.xmm.xmm vpexpandd.xmm.xmm/m128 vpexpandq.xmm.xmm/m128
 [exit 0]

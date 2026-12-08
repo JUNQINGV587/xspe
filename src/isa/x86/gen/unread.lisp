@@ -1949,7 +1949,6 @@
     ("VPDPWUUD ymm1, ymm2, ymm3/m256" "a VEX field it can't read" "VEX.256.NP.0F38.W0 D2 /r")
     ("VPDPWUUDS xmm1, xmm2, xmm3/m128" "a VEX field it can't read" "VEX.128.NP.0F38.W0 D3 /r")
     ("VPDPWUUDS ymm1, ymm2, ymm3/m256" "a VEX field it can't read" "VEX.256.NP.0F38.W0 D3 /r")
-    ("VPERM2F128 ymm1, ymm2, ymm3/m256, imm8" "two operands in one encoding field (the Op/En table's error)" "VEX.256.66.0F3A.W0 06 /r ib")
     ("VPERMB ymm1 {k1}{z}, ymm2, ymm3/m256" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.66.0F38.W0 8D /r")
     ("VPERMB zmm1 {k1}{z}, zmm2, zmm3/m512" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F38.W0 8D /r")
     ("VPERMD ymm1 {k1}{z}, ymm2, ymm3/m256/m32bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.66.0F38.W0 36 /r")
@@ -2320,4 +2319,4 @@
     ("VSCATTERPF1QPS vm64z {k1}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F38.W0 C7 /6 /vsib")
     ("VSCATTERPF1DPD vm32y {k1}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F38.W1 C6 /6 /vsib")
     ("VSCATTERPF1QPD vm64z {k1}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F38.W1 C7 /6 /vsib")))
-;;; 1757 rows not read as forms
+;;; 1756 rows not read as forms

@@ -1,0 +1,30 @@
+# VPERM2F128—Permute Floating-Point Values -- override
+# Erratum L-78: pdftotext breaks the row's Op/En, RVMI, over two lines ('RV' then 'MI'), which reads as two operands
+# in one encoding field, so the row was left unread; and the Operation zeroes the high half for imm8[7] with
+# 'DEST[MAXVL-1:128] := 0', which reads as the bits above the vector length, where the 256-bit result's own high
+# half is meant (VPERM2I128's page writes it so). The row with its Op/En whole, as the operand encoding table beside
+# it gives it, and the Operation with DEST[255:128].
+@opcodes
+VEX.256.66.0F3A.W0 06 /r ib | VPERM2F128 ymm1, ymm2, ymm3/m256, imm8 | RVMI | Valid | Valid | AVX | Permute 128-bit floating-point fields in ymm2 and ymm3/mem using controls from imm8 and store result in ymm1.
+@encoding
+RVMI | ModRM:reg (w) | VEX.vvvv (r) | ModRM:r/m (r) | imm8
+@operation
+VPERM2F128
+CASE IMM8[1:0] of
+0: DEST[127:0] := SRC1[127:0]
+1: DEST[127:0] := SRC1[255:128]
+2: DEST[127:0] := SRC2[127:0]
+3: DEST[127:0] := SRC2[255:128]
+ESAC
+CASE IMM8[5:4] of
+0: DEST[255:128] := SRC1[127:0]
+1: DEST[255:128] := SRC1[255:128]
+2: DEST[255:128] := SRC2[127:0]
+3: DEST[255:128] := SRC2[255:128]
+ESAC
+IF (imm8[3])
+DEST[127:0] := 0
+FI
+IF (imm8[7])
+DEST[255:128] := 0
+FI
