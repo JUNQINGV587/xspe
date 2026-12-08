@@ -93,7 +93,7 @@ kit is organised by what things are, not by the PS3:
   may use (ELF, ISO 9660, AES, inflate, SHA-1); `src/dev` the devices
   machines share, each described once and instantiated by each machine
   (`src/dev/rcnt`, the root counters of the PS1 and of the PS2's IOP; `src/dev/ohci`, a USB host
-  controller, the PS2's IOP's; `src/dev/ehci`, a USB 2.0 one; `src/dev/xhci`, an xHCI one; `src/dev/ata`, an ATA channel with its disk, ATAPI drive and bus master DMA; `src/dev/pci`, a PCI function's interrupts (MSI, MSI-X, INTx) and the messages they send; `src/dev/blk`, the block medium over a host image that the SD card and the ATA devices read; `src/dev/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
+  controller, the PS2's IOP's; `src/dev/ehci`, a USB 2.0 one; `src/dev/xhci`, an xHCI one; `src/dev/ata`, an ATA channel with its disk, ATAPI drive and bus master DMA; `src/dev/pci`, a PCI function's interrupts (MSI, MSI-X, INTx) and the messages they send; `src/dev/nvme`, an NVM Express controller with its namespace; `src/dev/blk`, the block medium over a host image that the SD card, the ATA devices and the NVMe namespace read; `src/dev/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
   PS1 (`-DXSPE_MACHINE=ps1`, src/sys/ps1/README.md) the second: its
   `machine.cmake` routes the R3000A's memory accesses through its memory
   map (the `mips-bus` switch) and runs its guests interpreted (`interp`),
@@ -383,7 +383,7 @@ src/dev/xhci      an xHCI USB host controller on the baseline device (registers,
                   src/dev/ehci
 src/dev/blk       a block medium over a host image, raw or Android sparse, under a write overlay in the
                   wide space: every device over an image takes its blocks from it (src/dev/sdcard,
-                  src/dev/ata)
+                  src/dev/ata, src/dev/nvme)
 src/dev/ata       an ATA channel on the baseline device: its task file, an ATA disk over an image
                   file, an ATAPI DVD-ROM drive over an ISO, the PCI IDE bus master DMA; mapped by no
                   machine yet (the Xbox's IDE and the PS2's DEV9 disk would), as src/dev/ehci
@@ -397,6 +397,10 @@ src/dev/pci       a PCI function's interrupts, described once for every PCI devi
                   bit until they end. A message sent joins one queue for every function, with its
                   requester ID, address and data, which the machine drains and routes to its
                   interrupt controller (PCI-MSG-*); INTA# is the device's baseline line 0
+src/dev/nvme      an NVM Express controller on the baseline device: its PCI Express configuration
+                  space, registers, admin and I/O queues, PRP lists, MSI-X and INTx interrupts, the
+                  Admin command set, one namespace over src/dev/blk with Read, Write, Flush and Write
+                  Zeroes; mapped by no machine yet, as src/dev/ehci
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown
 src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue
