@@ -47,4 +47,4 @@
     #:svc-say-name #:svc-known-p #:svc-stub-p #:+svc-count+ #:*horizon-trace*
     #:*nvn-found* #:*nvn-zero* #:*nvn-said* #:nvn-lookups-say
     ;; a binary's launch on the kernel and its run, in a build with the kernel (kernel/boot.lisp)
-    #:horizon-boot #:horizon-run #:horizon-clock #:horizon-threads #:*horizon-ran*))
+    #:horizon-boot #:horizon-run #:horizon-clock #:horizon-threads #:horizon-summary #:*horizon-ran*))

@@ -220,8 +220,6 @@
 (declaim (notinline services-reset))
 (defun services-reset () nil)
 
-;; the services' timed work (hid's samples) at virtual time NOW, microseconds, which the kernel's run
-;; calls between its slices: the service area defines it again
 ;;; ---- the services that sm has no service for -------------------------------------------------
 
 ;; SM gives a program a stand-in for a service that the kit does not have
@@ -229,31 +227,44 @@
 ;; with success: the program runs on as if it had the service, and the fault
 ;; that comes is far from the ask (a run of a retail program ended at pc 0
 ;; with the one line about the service far up the log). SM records each name
-;; here, once, in the order the program asked for it, and the end of the run
-;; names them again (NOT-SERVED-SAY, called from the kernel's horizon-run).
+;; here, once, in the order the program asked for it, and the summary of the
+;; run names them again, however the run ended (NOT-SERVED-SAY, through the
+;; kernel's HORIZON-SUMMARY in the machine's MACHINE-SUMMARY).
 (defconstant not-served-max 8)                   ; names the end of a run lists
 (declaim (type (simple-array (unsigned-byte 64) (8)) *ipc-not-served*)
-         (type (unsigned-byte 32) *ipc-nns*))
+         (type (unsigned-byte 32) *ipc-nns*)
+         (type (unsigned-byte 64) *ipc-nns-past*))
 (defparameter *ipc-not-served* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *ipc-nns* 0)
+(defparameter *ipc-nns-past* 0)  ; asks for a name not on the list once it is full: the line counts them
 
 (defun ipc-not-served-record (w)
-  "record W, the name of a service that no service here serves, once, among the first NOT-SERVED-MAX"
+  "record W, the name of a service that no service here serves, once, among the first NOT-SERVED-MAX; an ask
+   for another name once they are kept is counted in *IPC-NNS-PAST*"
   (declare (type (unsigned-byte 64) w))
   (let ((seen nil))
     (dotimes (i *ipc-nns*)
       (when (= (aref *ipc-not-served* i) w) (setq seen t)))
-    (when (and (not seen) (< *ipc-nns* not-served-max))
-      (setf (aref *ipc-not-served* *ipc-nns*) w)
-      (setq *ipc-nns* (+ *ipc-nns* 1)))
+    (unless seen
+      (if (< *ipc-nns* not-served-max)
+          (progn (setf (aref *ipc-not-served* *ipc-nns*) w)
+                 (setq *ipc-nns* (+ *ipc-nns* 1)))
+          (setq *ipc-nns-past* (+ *ipc-nns-past* 1))))
     nil))
 
 (defun not-served-say-name (w)
-  "W's bytes as characters to the first NUL: a name as the program wrote it"
+  "W, a name as sm took it (1 to 8 bytes, NUL-padded): its characters when each is printable ASCII and no
+   space or comma, which would blur the list; else the word in hexadecimal, as sm's line at the ask has it"
   (declare (type (unsigned-byte 64) w))
-  (dotimes (i 8)
-    (let ((c (ldb (byte 8 (* 8 i)) w)))
-      (when (/= c 0) (host-write-char c))))
+  (let ((plain t))
+    (dotimes (i 8)
+      (let ((c (ldb (byte 8 (* 8 i)) w)))
+        (when (and (/= c 0) (or (< c #x21) (> c #x7E) (= c #x2C))) (setq plain nil))))
+    (if plain
+        (dotimes (i 8)
+          (let ((c (ldb (byte 8 (* 8 i)) w)))
+            (when (/= c 0) (host-write-char c))))
+        (progn (host-write-string "0x") (host-write-hex w 16))))
   nil)
 
 (defun not-served-say ()
@@ -266,9 +277,18 @@
     (dotimes (i *ipc-nns*)
       (when (> i 0) (host-write-string ", "))
       (not-served-say-name (aref *ipc-not-served* i)))
+    (when (> *ipc-nns-past* 0)
+      (host-write-string ", and ")
+      (host-write-udec *ipc-nns-past*)
+      (if (= *ipc-nns-past* 1) (host-write-string " more ask") (host-write-string " more asks"))
+      (host-write-string " for other services, past the ")
+      (host-write-udec not-served-max)
+      (host-write-string " this line names"))
     (host-newline))
   nil)
 
+;; the services' timed work (hid's samples) at virtual time NOW, microseconds, which the kernel's run
+;; calls between its slices: the service area defines it again
 (declaim (notinline services-tick))
 (defun services-tick (now)
   (declare (type (unsigned-byte 64) now) (ignorable now))
@@ -281,6 +301,6 @@
   (dotimes (i obj-max) (setf (aref *obj-refs* i) 0 (aref *obj-iface* i) 0 (aref *obj-name* i) 0 (aref *obj-data* i) 0))
   (dotimes (d dom-max) (setf (aref *dom-refs* d) 0 (aref *dom-n* d) 0))
   (dotimes (i ses-max) (setf (aref *ses-used* i) 0 (aref *ses-dom* i) 0 (aref *ses-closed* i) 0 (aref *ses-obj* i) 0))
-  (setq *ipc-todo* 0 *ipc-unknown* 0 *ipc-nns* 0)
+  (setq *ipc-todo* 0 *ipc-unknown* 0 *ipc-nns* 0 *ipc-nns-past* 0)
   (ipc-said-reset)
   (services-reset))
