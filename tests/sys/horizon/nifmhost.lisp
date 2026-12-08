@@ -23,7 +23,7 @@
 (setq lib::*net-mode* lib::+net-mode-host+)
 (defparameter *nifm* (open-service "nifm:u"))
 (defparameter *gen* (ask-h *nifm* 4 '() "CreateGeneralServiceOld"))
-(defparameter *calls* lib:*net-host-calls*)
+(defparameter *host-calls* lib:*net-host-calls*)
 
 (format t "~%---- the general service, online~%")
 (dolist (c '((17 "IsWirelessCommunicationEnabled") (20 "IsEthernetCommunicationEnabled")
@@ -96,10 +96,10 @@
 (request 4 17 '())
 (ask *gen* "IsWirelessCommunicationEnabled" 1)
 (check "offline" (ldb (byte 8 0) (reply32 0)) 0)
-(check "each ask a host call" (- lib:*net-host-calls* *calls*) 17)
+(check "each ask a host call" (- lib:*net-host-calls* *host-calls*) 17)
 
 (format t "~%---- loop: offline, with no host call~%")
-(setq *up* t lib::*net-mode* lib::+net-mode-loop+ *calls* lib:*net-host-calls*)
+(setq *up* t lib::*net-mode* lib::+net-mode-loop+ *host-calls* lib:*net-host-calls*)
 (request 4 12 '())
 (check "GetCurrentIpAddress: NoInternetConnection" (ask *gen* "GetCurrentIpAddress" 1) #x2586E)
-(check "no host call" (- lib:*net-host-calls* *calls*) 0)
+(check "no host call" (- lib:*net-host-calls* *host-calls*) 0)
