@@ -11,6 +11,7 @@
   * [Where a program runs](#where-a-program-runs)
 * [Several threads](#several-threads)
 * [Links between blocks](#links-between-blocks)
+  * [A guest through block.lisp's hooks](#a-guest-through-blocklisps-hooks)
 * [Running](#running)
 * [Coverage](#coverage)
 * [Tests](#tests)
