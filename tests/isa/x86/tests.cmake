@@ -96,3 +96,8 @@ foreach(m flat r4o28 xor alias hook)
     xspe_eval_test(x86_hostmap_${m} ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isa/x86/package.lisp ${x86_t}/map-${m}.lisp
         ${XSPE_X86} ${x86_t}/hostmap.lisp)
 endforeach()
+
+# the masked loads and stores (VMASKMOV.sdm, VPMASKMOV.sdm) on a memory whose page at #x30000 is not mapped
+# (map-pages.lisp): an element whose mask bit is 0 touches no memory; the last load reaches the page and stops
+xspe_eval_test(x86_maskmov ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isa/x86/package.lisp ${x86_t}/map-pages.lisp
+    ${XSPE_X86} ${x86_t}/maskmov.lisp)

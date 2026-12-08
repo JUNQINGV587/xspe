@@ -222,7 +222,7 @@ L-*n* found here.
 | L-6 | MOVLPD | VEX row B's destination `ModRM:r/m (r)` | `ModRM:reg (w)` | `MOVLPD.sdm` |
 | L-7 | BT/BTS/BTR/BTC | `Bit(BitBase, BitOffset)` | the offset MOD OperandSize (the Description; register bit bases) | `BT*.sdm` |
 | L-8 | PMINUB | the 128-bit section's `DEST[15:0] := SRC[7:0]` | `DEST[7:0]` | not mended: the form stays unread (the lane run differs) |
-| L-9 | VMASKMOVPS/PD, VPERM2F128 | two operands in one Op/En field | | rows unread |
+| L-9 | VMASKMOVPS/PD, VPERM2F128 | two operands in one Op/En field ((pdftotext) `RV` and `M`, `MV` and `R`, `RV` and `MI` on two lines) | `RVM`, `MVR`, `RVMI` | `VMASKMOV.sdm` (L-80), `VPERM2F128.sdm` (L-78) |
 | L-10 | CMP | `temp := SRC1 − SignExtend(SRC2)`, a variable of no width, then flags "as SUB" | the difference at the operand size: ZF, SF, PF of `temp` wrapped to it | `lisp.c` (a sum's temporary is read back wrapped) |
 | L-11 | HADDPD, HADDPS | the sums written high element + low element | the CPU takes the low element as the first source (the NaN it propagates; `x86_fpdiff`) | `HADDPD.sdm`, `HADDPS.sdm` |
 | L-12 | SQRTSS | the legacy version's `SQRT(SRC2[31:0])` | its source, `SRC` | `SQRTSS.sdm` |
@@ -291,6 +291,8 @@ L-*n* found here.
 | L-77 | PSADBW | the sums written `SUM(TEMP0:TEMP7)`, the middle differences left out; the VEX.256 version zeroes `DEST[223:208]` | every difference, each sum written out, each group's 48 high bits: `DEST[255:208]` | `PSADBW.sdm` |
 | L-78 | VPERM2F128 | (pdftotext) the row's Op/En, `RVMI`, broken over two lines; `IF (imm8[7]) DEST[MAXVL-1:128] := 0`, read as the bits past the vector length | the row whole; `DEST[255:128]` | `VPERM2F128.sdm` |
 | L-79 | VPMAXUQ | the register case compares `SRC1[i+31:i] > SRC2[i+31:i]`, the low dword of each quadword it moves whole | `SRC1[i+63:i] > SRC2[i+63:i]`, as its broadcast case and VPMINUQ compare | `PMAXUD_PMAXUQ.sdm` |
+| L-80 | VMASKMOVPS, VMASKMOVPD | the rows of L-9; VMASKMOVPS's 128-bit fourth element to `DEST[127:97]`, VMASKMOVPD's 128-bit second from `Load_64(mem + 16)`, its 256-bit third and fourth to `DEST[195:128]` and `DEST[255:196]`; the stores as assignments to slices of the memory destination, which read and write all of it | L-9's rows; each element's own bits and `mem + i/8`; each store an element's own (`MEM[mem + i/8] := SRC2[...]`): an element whose mask bit is 0 is neither read nor written | `VMASKMOV.sdm` |
+| L-81 | VPMASKMOVD, VPMASKMOVQ | VPMASKMOVD's 128-bit fourth element to `DEST[127:97]`, VPMASKMOVQ's 256-bit third and fourth to `DEST[195:128]` and `DEST[255:196]`; the stores as in L-80 | as L-80 | `VPMASKMOV.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
