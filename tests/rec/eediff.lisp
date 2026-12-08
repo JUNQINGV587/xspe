@@ -16,7 +16,10 @@
 ;; (r0 among them, and equal fields) of r1 to r25, random immediates. The registers start as random 64-bit values,
 ;; half of them sign-extended 32-bit ones, their high halves random. Then a program that rewrites an instruction
 ;; of its own loop each time round (a store into translated code: the block leaves, its line's blocks are dropped
-;; and made again from the new word), and an address error in the delay slot of a branch not taken, then taken.
+;; and made again from the new word), and an address error in the delay slot of a branch not taken, then taken,
+;; and a loop that rewrites a block that a block of another line goes on into (the blocks link: the cell that
+;; names the dropped block is emptied, or the old code runs). Each line says how many times blocks were entered
+;; from the run loop and how many of those runs went on into another block through a link.
 
 (in-package :rec)
 
@@ -122,16 +125,30 @@
                                      #x00903000)
             (isa.mips::mips-assemble :r5900 '(start (addiu 2 0 5) (beq 0 0 out) (lw 1 1 29) (addiu 3 0 7)
                                               out (j start) (sll 0 0 0))
-                                     #x00903100))))
+                                     #x00903100)))
+
+  ;; the self-modifying loop's rewrite, made by a block of the next line, FAR (00904100h, which a drop of LOOP's
+  ;; line keeps), whose second block goes on into LOOP through its cell
+  (defparameter *selfmod-far*
+    (isa.mips::mips-assemble
+     :r5900
+     (append '(start (lui 20 #x0090) (ori 20 20 #x4000) (lui 4 #x2401) (addu 3 0 0)
+               loop (addiu 1 0 0) (addu 6 6 1) (j far) (sll 0 0 0))
+             (loop repeat 56 collect 0)
+             '(far (addiu 3 3 1) (addu 5 4 3) (sw 5 #x10 20) (addu 7 7 6) (j loop) (sll 0 0 0)))
+     #x00904000)))
 
 (defmacro define-programs ()
-  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *slotexc*)))
+  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *slotexc* *selfmod-far*)))
     `(progn
        (defconstant +nprogs+ ,(length progs))
        (defconstant +selfmod-at+ ,(* +rlen+ (length progs)) "where the self-modifying loop's words are in *WORDS*")
        (defconstant +selfmod-len+ ,(length *selfmod*))
        (defconstant +slotexc-at+ ,(+ (* +rlen+ (length progs)) (length *selfmod*)) "the delay-slot programs' words")
        (defconstant +slotexc-len+ ,(floor (length *slotexc*) 2))
+       (defconstant +selfmod-far-at+ ,(+ (* +rlen+ (length progs)) (length *selfmod*) (length *slotexc*))
+         "the far self-modifying loop's words")
+       (defconstant +selfmod-far-len+ ,(length *selfmod-far*))
        (declaim (type (simple-array u32 (,(length words))) *words*)
                 (type (simple-array u64 (,(* 64 (length progs)))) *init*))
        (defparameter *words* (make-array ,(length words) :element-type '(unsigned-byte 32) :initial-contents ',words))
@@ -253,8 +270,8 @@
   (declare (type u32 pc from n) (type s32 k))
   (arm pc from n k 0)
   (dotimes (i +parts+) (setf (aref *was* i) (aref *got* i)))
-  (let ((e0 (rec-entered)) (same t))
-    (declare (type u64 e0))
+  (let ((e0 (rec-entered)) (l0 (rec-linked)) (same t))
+    (declare (type u64 e0 l0))
     (arm pc from n k 1)
     (dotimes (i +parts+) (unless (= (aref *was* i) (aref *got* i)) (setq same nil)))
     (host-write-string ": state ") (host-write-hex (parts-hash *was*) 16)
@@ -262,7 +279,8 @@
     (host-write-string ", ran ") (host-write-udec (aref *was* 45))
     (host-write-string ", exc ") (host-write-udec (aref *was* 43))
     (if same
-        (progn (host-write-string ": same, ") (host-write-udec (- (rec-entered) e0)) (host-write-string " blocks run"))
+        (progn (host-write-string ": same, entered ") (host-write-udec (- (rec-entered) e0))
+               (host-write-string " times, ") (host-write-udec (- (rec-linked) l0)) (host-write-string " through links"))
         (progn
           (host-write-string ": DIFFER")
           (dotimes (i +parts+)
@@ -281,12 +299,15 @@
   (compare #x00903000 +slotexc-at+ +slotexc-len+ -1)
   (host-write-string "address error in the slot of a branch taken")
   (compare #x00903100 (+ +slotexc-at+ +slotexc-len+) +slotexc-len+ -1)
+  (host-write-string "a loop rewritten from another line")
+  (compare #x00904000 +selfmod-far-at+ +selfmod-far-len+ -1)
   (host-write-string "blocks ") (host-write-udec *rec-blocks*)
   (host-write-string "; instructions native ") (host-write-udec *rec-native*)
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
   (host-write-string "; branches ") (host-write-udec *rec-branches*)
   (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
   (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
+  (host-write-string ", cells emptied for a dropped block ") (host-write-udec *rec-unlinked*)
   (host-newline))
 
 #-ctil (main)

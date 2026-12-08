@@ -1106,8 +1106,9 @@ interpreted one instruction for instruction.
 | branches as the VR4300's; a delay slot the interpreter runs gets bd the condition (the step leaves bd jmp: `rec-mips-bd-jmp-if`) | `rec-emit-one` |
 | loads from RAM: the address a plan, aligned, through the segments 00000000h and 20000000h (bits 31, 30 and 28 clear: any of RAM's mirrors there), a load from guest memory at the address AND 1FFFFFFh; the scratchpad, the registers and the other segments through the interpreter in the block | `mips-load-info`, ps2.lisp's `rec-mem-read` |
 | a block starts from RAM through 00000000h or kseg0, outside a delay slot, with no VU0 program waiting (VCALLMS: the next read of the bus runs it); an interpreted instruction that starts one leaves the block | `rec-phys`, `rec-may-run-p`, `rec-step` |
-| the clock in a slice: the step counts each instruction in `mips-retired`, which the machine's clock reads in the middle of a slice (a timer's register, COP0's Count); before each instruction the interpreter runs in a block, and at its end, the count is the block's start's plus the instructions before it | `rec-step`, `sys.ps2::cpu-steps` |
+| the clock in a slice: the step counts each instruction in `mips-retired`, which the machine's clock reads in the middle of a slice (a timer's register, COP0's Count); before each instruction the interpreter runs in a block, and at its end, the count is the run's start's plus the instructions the run ran before it, which the block hands the step (`rec-step-pos-p`) | `rec-step`, `sys.ps2::cpu-steps` |
 | the slice: a block runs only when its length fits in what is left, so the events, interrupts and the IOP come between the same two instructions | `sys.ps2::cpu-steps` (run.lisp, redefined by ps2.lisp) |
+| blocks link (above, "A guest through block.lisp's hooks") within what is left of the slice: a normal end leaves no delay slot, no VU0 program waiting and no store into code (an instruction that would leaves) | `sys.ps2::cpu-steps` |
 | code written in RAM drops the blocks that can hold it, per 256-byte line: every writer of guest memory in `sys.ps2` (its `mem-write`, `guest-move`, `guest-zero`, `iso-read-raw`, which shadow core's and lib's: the EE's stores, DMA, the IPU, the SIF, the IOP's modules, the kernel's calls, the disc); a block's store into one leaves it | `src/sys/ps2/mem.lisp` (`code-write`), `rec-code-check` |
 
 **Coverage** (`isel_r5900x86`, every plan proved by SAT): 38 of 42
@@ -1131,8 +1132,9 @@ LDR, LQ and SQ, the two multipliers, PADDW PCPYLD PCPYUD, MTSA and MFSA,
 MFC0 of Count (the clock read in the middle of a slice), overflows,
 forward branches and jumps, likely ones too), each run for 6000
 instructions or to its first exception by the machine's `cpu-steps`, a
-loop that rewrites its own code, and an address error in the delay slot
-of a branch not taken, then taken: the recompiled machine ends in the
+loop that rewrites its own code, an address error in the delay slot of a
+branch not taken, then taken, and a loop that rewrites a block that a block
+of the next line goes on into: the recompiled machine ends in the
 interpreted machine's state (the high halves, the second pipeline's HI
 and LO, SA, bd and the instructions retired included).
 
