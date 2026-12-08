@@ -5,3 +5,6 @@ counter 13
 tls 6
 thread tls 6 7
 tls again 7
+added 400000
+swapped 400000
+bits 15

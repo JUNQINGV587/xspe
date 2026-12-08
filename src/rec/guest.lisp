@@ -224,7 +224,8 @@
                   (setq *rec-native-before* (logcount mask))
                   ;; block.lisp's counts are the address guest's (the PPU's
                   ;; summary line); a local table counts its runs (lcode-count-run)
-                  (if (,native insn t)
+                  ;; an ahead-of-time block writes some instructions itself (rec-aot-own-p), through the fallback
+                  (if (and (not (and (= *rec-aot* 1) (rec-aot-own-p insn))) (,native insn t))
                       ,(if local
                            '(setq mask (logior mask (ash 1 i)))
                            '(setq *rec-native* (+ *rec-native* 1) mask (logior mask (ash 1 i))))

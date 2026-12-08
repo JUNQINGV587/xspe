@@ -269,6 +269,78 @@
         ((= r (aot-ch #\W)) (rec-x86 (rec-form mov.r32.r/m32) 0 0 0 0)))
   nil)
 
+;;; ---- the instructions the object writes itself ----------------------------------------------------
+;;; hcall, and the atomics: their plans are the one-thread values (src/isa/cbc/atomic.lisp), and the
+;;; threads of a host program share an image, so each is a locked instruction here
+
+(defun rec-aot-own-p (insn)
+  (declare (type u64 insn))
+  (let ((op (ldb (byte 8 56) insn)))
+    (or (= op #x37) (and (>= op #x24) (<= op #x2A)))))
+
+(defun rec-aot-own (pc i insn)
+  (declare (type u64 pc insn) (type u32 i))
+  (if (= (ldb (byte 8 56) insn) #x37)
+      (rec-aot-hcall pc i insn)
+      (rec-aot-atomic insn)))
+
+(defun aot-atomic-m (form reg)
+  "FORM with REG and the memory operand [membase + rdx]"
+  (declare (type u32 form) (type u8 reg))
+  (rec-emit-m form reg (rec-reg :membase) 2 1 0 0 0)
+  nil)
+
+;; cas, amoadd, amoand, amoor, amoxor, amoxchg (W bits, wc 0 to 3 for 8 to 64) and fence, seq_cst: the
+;; address in rdx, then lock cmpxchg (rax the value rd expects, rcx rb), lock xadd, xchg (locked by
+;; itself), a lock cmpxchg loop for AND, OR and XOR (rsi rb), or mfence; rd the old W bits, zero-extended.
+;; The state is exact around it (the flush, the aliases loaded again)
+(defun rec-aot-atomic (insn)
+  (declare (type u64 insn))
+  (let ((op (ldb (byte 8 56) insn)) (wc (ldb (byte 4 52) insn))
+        (rd (ldb (byte 8 32) insn)) (ra (ldb (byte 8 16) insn)) (rb (ldb (byte 8 0) insn)))
+    (declare (type u8 op wc rd ra rb))
+    (rec-flush-dirty)
+    (if (= op #x2A)
+        (rec-x86 (rec-form mfence) 0 0 0 0)
+        (progn
+          (rec-load-gpr 2 ra)
+          (cond ((= op #x24)
+                 (rec-load-gpr 0 rd) (rec-load-gpr 1 rb)
+                 (rec-x86 (rec-form lock) 0 0 0 0)
+                 (aot-atomic-m (case wc (0 (rec-form cmpxchg.r/m8.r8)) (1 (rec-form cmpxchg.r/m16.r16))
+                                 (2 (rec-form cmpxchg.r/m32.r32)) (t (rec-form cmpxchg.r/m64.r64))) 1))
+                ((= op #x25)
+                 (rec-load-gpr 0 rb)
+                 (rec-x86 (rec-form lock) 0 0 0 0)
+                 (aot-atomic-m (case wc (0 (rec-form xadd.r/m8.r8)) (1 (rec-form xadd.r/m16.r16))
+                                 (2 (rec-form xadd.r/m32.r32)) (t (rec-form xadd.r/m64.r64))) 0))
+                ((= op #x29)
+                 (rec-load-gpr 0 rb)
+                 (aot-atomic-m (case wc (0 (rec-form xchg.r/m8.r8)) (1 (rec-form xchg.r/m16.r16))
+                                 (2 (rec-form xchg.r/m32.r32)) (t (rec-form xchg.r/m64.r64))) 0))
+                (t
+                 (rec-load-gpr 6 rb)
+                 (aot-atomic-m (case wc (0 (rec-form movzx.r32.r/m8)) (1 (rec-form movzx.r32.r/m16))
+                                 (2 (rec-form mov.r32.r/m32)) (t (rec-form mov.r64.r/m64))) 0)
+                 (let ((again *rec-pos*))
+                   (declare (type u32 again))
+                   (rec-x86 (rec-form mov.r64.r/m64) 1 0 0 0)
+                   (rec-x86 (case op (#x26 (rec-form and.r/m64.r64)) (#x27 (rec-form or.r/m64.r64))
+                              (t (rec-form xor.r/m64.r64)))
+                            6 1 0 0)
+                   (rec-x86 (rec-form lock) 0 0 0 0)
+                   (aot-atomic-m (case wc (0 (rec-form cmpxchg.r/m8.r8)) (1 (rec-form cmpxchg.r/m16.r16))
+                                   (2 (rec-form cmpxchg.r/m32.r32)) (t (rec-form cmpxchg.r/m64.r64))) 1)
+                   (rec-x86 (rec-form jne.rel8) 0 0 0 0)
+                   (setf (aref *rec-code* (- *rec-pos* 1)) (ldb (byte 8 0) (- again *rec-pos*))))))
+          (case wc
+            (0 (rec-x86 (rec-form movzx.r32.r/m8) 0 0 0 0))
+            (1 (rec-x86 (rec-form movzx.r32.r/m16) 0 0 0 0))
+            (2 (rec-x86 (rec-form mov.r32.r/m32) 0 0 0 0)))
+          (rec-store-gpr rd 0)))
+    (rec-load-hot)
+    nil))
+
 ;; hcall K at PC: the arguments from r0 to r7 of the state (exact after the flush; the host registers that
 ;; hold aliases are not read, as an argument register may be one) into the SysV registers the signature
 ;; says, the call (a PLT32 relocation to the name), the result into r0, extended by its class. Context

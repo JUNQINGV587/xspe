@@ -11,6 +11,7 @@ int aot_square(int x);
 double aot_mix(double a, float b, int c);
 unsigned char aot_byte(unsigned v);
 int aot_tls_bump(void);
+void aot_count(int n, int bit);
 
 int host_twice(int x) { return 2 * x; }
 double host_scale(double x, float f) { return x * f + aot_mix(0.5, 2.0f, 1); }
@@ -25,6 +26,26 @@ thread_main(void *p)
 	(void)p;
 	printf("thread tls %d %d\n", a, b);
 	return NULL;
+}
+
+/* four threads at once on the image's atomics */
+static void *
+racer(void *p)
+{
+	aot_count(100000, (int)(long)p);
+	return NULL;
+}
+
+void
+host_race(void)
+{
+	pthread_t t[4];
+	long i;
+
+	for (i = 0; i < 4; i++)
+		pthread_create(&t[i], NULL, racer, (void *)i);
+	for (i = 0; i < 4; i++)
+		pthread_join(t[i], NULL);
 }
 
 void
