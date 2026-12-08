@@ -55,6 +55,14 @@ set(XSPE_PREFIX kit CACHE STRING "the C prefix of the generated code and the res
 # memory: a worker of the AArch32 search grows to about 1.2 GiB
 cmake_host_system_information(RESULT xspe_cores QUERY NUMBER_OF_PHYSICAL_CORES)
 cmake_host_system_information(RESULT xspe_mem_mib QUERY TOTAL_PHYSICAL_MEMORY)
+# CMake has no memory query on FreeBSD (it answers 0, which left every search on one worker): hw.physmem there
+if(xspe_mem_mib EQUAL 0 AND CMAKE_HOST_SYSTEM_NAME STREQUAL "FreeBSD")
+    execute_process(COMMAND sysctl -n hw.physmem OUTPUT_VARIABLE xspe_physmem OUTPUT_STRIP_TRAILING_WHITESPACE
+                    RESULT_VARIABLE xspe_sysctl_rc)
+    if(xspe_sysctl_rc EQUAL 0 AND xspe_physmem MATCHES "^[0-9]+$")
+        math(EXPR xspe_mem_mib "${xspe_physmem} / 1048576")
+    endif()
+endif()
 math(EXPR xspe_mem_workers "${xspe_mem_mib} / 2048")
 if(xspe_mem_workers LESS xspe_cores)
     set(xspe_cores ${xspe_mem_workers})
