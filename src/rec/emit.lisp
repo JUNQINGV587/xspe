@@ -1090,10 +1090,11 @@
     (t (rec-store-pc (rec-pc-off) pc)
        (rec-store-pc (rec-npc-off) pc)
        (rec-npc-sync pc)))
-  (if (= *rec-chain* 1)
-      (rec-emit-link n cost)
-      (progn (rec-x86 (rec-form mov.r32.imm32) 0 0 0 n)
-             (rec-emit-epilogue)))
+  (cond ((= *rec-chain* 1) (rec-emit-link n cost))
+        ;; an ahead-of-time block goes straight on to the block its next pc names (aot.lisp)
+        ((= *rec-aot* 1) (rec-aot-end pc n))
+        (t (rec-x86 (rec-form mov.r32.imm32) 0 0 0 n)
+           (rec-emit-epilogue)))
   ;; the block's 128-bit constants, after its last instruction (vec.lisp)
   (rec-pool-flush))
 
@@ -1246,6 +1247,14 @@
              (rec-aot-note addr kind))
       (progn (rec-x86 (rec-form mov.r64.imm64) 0 0 0 addr)
              (rec-x86 (rec-form call.r/m64) 0 0 0 0)))
+  nil)
+
+;; an ahead-of-time block's end, its pc stored (and in rax after a branch): aot.lisp redefines it; here, a return
+(declaim (notinline rec-aot-end))
+(defun rec-aot-end (pc n)
+  (declare (type u64 pc) (type u32 n) (ignore pc))
+  (rec-x86 (rec-form mov.r32.imm32) 0 0 0 n)
+  (rec-emit-epilogue)
   nil)
 
 ;; the instructions an ahead-of-time block writes itself, instead of a plan or the interpreter (aot.lisp

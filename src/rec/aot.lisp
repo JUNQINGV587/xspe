@@ -55,6 +55,9 @@
 (defparameter *aot-nsyms* 0)
 (defparameter *aot-table-off* 0 "cbc_aot_table's place in .data")
 (defparameter *aot-step-sym* 0 "kit_rec_step's symbol")
+(declaim (type u32 *aot-table-sym* *aot-text-sym*))
+(defparameter *aot-table-sym* 0 "cbc_aot_table's symbol")
+(defparameter *aot-text-sym* 0 "cbc_aot_text's symbol")
 (defparameter *aot-blocks* 0)
 (defparameter *aot-bad* 0 "1 once something was refused (said then): no object is written")
 
@@ -223,17 +226,25 @@
   (let ((at elfout:*elf-ntext*))
     (declare (type u32 at))
     (dotimes (i *rec-pos*) (elfout:elf-text-byte (aref *rec-code* i)))
-    ;; each a call's rel32: the step (kind 0), a host function (2, its symbol noted); a call effect's entry
-    ;; (1) has no name in the object
+    ;; each a rel32: a call of the step (kind 0) or a host function (2, its symbol noted), a relocation;
+    ;; a jump to another block (3, its pc noted), patched once every block has its place (aot-link-all);
+    ;; the address of cbc_aot_table or cbc_aot_text (4, its symbol noted), a PC32 relocation;
+    ;; a call effect's entry (1) has no name in the object
     (dotimes (k *rec-aot-nrel*)
       (let ((kind (aref *rec-aot-rel-kind* k)))
-        (if (= kind 1)
-            (progn (aot-refuse-start) (host-write-string "the block at ") (host-write-hex key 8)
-                   (host-write-string " calls a call effect's entry, which the object has no name for")
-                   (host-newline))
-            (elfout:elf-reloc elfout:+elf-text+ (+ at (aref *rec-aot-rel-pos* k))
-                              (if (= kind 0) *aot-step-sym* (wrap 32 (aref *rec-aot-rel-addr* k)))
-                              elfout:+r-x86-64-plt32+ (ldb (byte 64 0) -4)))))
+        (cond ((= kind 1)
+               (aot-refuse-start) (host-write-string "the block at ") (host-write-hex key 8)
+               (host-write-string " calls a call effect's entry, which the object has no name for")
+               (host-newline))
+              ((= kind 3)
+               (aot-fix (+ at (aref *rec-aot-rel-pos* k)) (aref *rec-aot-rel-addr* k)))
+              ((= kind 4)
+               (elfout:elf-reloc elfout:+elf-text+ (+ at (aref *rec-aot-rel-pos* k)) (wrap 32 (aref *rec-aot-rel-addr* k))
+                                 elfout:+r-x86-64-pc32+ (ldb (byte 64 0) -4)))
+              (t
+               (elfout:elf-reloc elfout:+elf-text+ (+ at (aref *rec-aot-rel-pos* k))
+                                 (if (= kind 0) *aot-step-sym* (wrap 32 (aref *rec-aot-rel-addr* k)))
+                                 elfout:+r-x86-64-plt32+ (ldb (byte 64 0) -4))))))
     (aot-table-set key (+ at entry))
     ;; the word after it starts a block too: a conditional branch's fallthrough, a block cut at its length,
     ;; the return of an hcall (aot-run goes on to it, a later address)
@@ -270,6 +281,122 @@
         ((= r (aot-ch #\H)) (rec-x86 (rec-form movzx.r32.r/m16) 0 0 0 0))
         ((= r (aot-ch #\w)) (rec-x86 (rec-form movsxd.r64.r/m32) 0 0 0 0))
         ((= r (aot-ch #\W)) (rec-x86 (rec-form mov.r32.r/m32) 0 0 0 0)))
+  nil)
+
+;;; ---- blocks that go on to each other ------------------------------------------------------------
+;;; A block's end goes straight on to the block its next pc names where that pc is known here: the word
+;;; after it, or a branch's target and fallthrough, against the pc the branch stored (rax); else (a jump or
+;;; a call through a register: a return) the block cbc_aot_table names at that pc, looked up inline. The jump is
+;;; the JIT's link (emit.lisp, rec-emit-link): the next block's entry takes the state and memory where a
+;;; call passes them, this block's frame undone first, so a run of blocks keeps one frame. A pc where no
+;;; block starts (out of the code: a thunk's halt) returns to the runtime's loop.
+
+(defconstant +aot-max-fixes+ (ash 1 21))
+(declaim (type u32 *aot-nfix*)
+         (type (simple-array u32 (2097152)) *aot-fix-at*) (type (simple-array u64 (2097152)) *aot-fix-pc*))
+(defparameter *aot-nfix* 0)
+(defparameter *aot-fix-at* (make-array 2097152 :element-type '(unsigned-byte 32) :initial-element 0)
+  "each jump's rel32, its place in .text")
+(defparameter *aot-fix-pc* (make-array 2097152 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the pc of the block it goes to")
+
+(defun aot-fix (at pc)
+  "the rel32 at AT of .text goes to the block at PC (aot-link-all)"
+  (declare (type u32 at) (type u64 pc))
+  (if (>= *aot-nfix* +aot-max-fixes+)
+      (progn (when (= *aot-nfix* +aot-max-fixes+)
+               (aot-refuse-start) (host-write-string "more than ") (host-write-udec +aot-max-fixes+)
+               (host-write-string " jumps between blocks") (host-newline))
+             (setq *aot-nfix* (+ +aot-max-fixes+ 1)))
+      (setf (aref *aot-fix-at* *aot-nfix*) at
+            (aref *aot-fix-pc* *aot-nfix*) pc
+            *aot-nfix* (+ *aot-nfix* 1)))
+  nil)
+
+(defun aot-link (pc)
+  "the jump to the block at PC: its entry takes the state in rdi and the memory in rsi, this frame undone"
+  (declare (type u64 pc))
+  (rec-mov 7 (rec-reg :context))
+  (rec-mov 6 (rec-reg :membase))
+  (rec-emit-pops)
+  (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
+  (rec-aot-note pc 3)
+  nil)
+
+(defun aot-link-if (pc)
+  "the jump to the block at PC when the stored next pc (rax) is PC"
+  (declare (type u64 pc))
+  (rec-x86 (rec-form cmp.r/m64.imm32) 0 0 0 pc)
+  (rec-x86 (rec-form jne.rel8) 0 0 0 0)
+  (let ((skip *rec-pos*))
+    (declare (type u32 skip))
+    (aot-link pc)
+    (setf (aref *rec-code* (- skip 1)) (- *rec-pos* skip)))
+  nil)
+
+(defun aot-link-indirect ()
+  "the jump to the block cbc_aot_table names at the stored next pc (rax), when one starts there: rcx the
+   word's index, ecx its entry (its offset in .text + 1), rdx the block; past the code or 0: on to what
+   follows (the return)"
+  (rec-x86 (rec-form mov.r64.r/m64) 1 0 0 0)
+  (rec-x86 (rec-form sub.r/m64.imm32) 0 1 0 *aot-base*)
+  (rec-x86 (rec-form cmp.r/m64.imm32) 0 1 0 (* 8 *aot-ncode*))
+  (rec-x86 (rec-form jae.rel32) 0 0 0 0)
+  (let ((past *rec-pos*) (none 0))
+    (declare (type u32 past none))
+    (rec-x86 (rec-form shr.r/m64.imm8) 0 1 0 3)
+    (rec-emit-m (rec-form lea.r64.m) 2 16 (rec-no-index) 1 0 0 0)
+    (rec-aot-note *aot-table-sym* 4)
+    (rec-emit-m (rec-form mov.r32.r/m32) 1 2 1 4 0 0 0)
+    (rec-x86 (rec-form test.r/m32.r32) 1 1 0 0)
+    (rec-x86 (rec-form je.rel32) 0 0 0 0)
+    (setq none *rec-pos*)
+    (rec-emit-m (rec-form lea.r64.m) 2 16 (rec-no-index) 1 0 0 0)
+    (rec-aot-note *aot-text-sym* 4)
+    (rec-emit-m (rec-form lea.r64.m) 2 2 1 1 -1 0 0)
+    (rec-mov 7 (rec-reg :context))
+    (rec-mov 6 (rec-reg :membase))
+    (rec-emit-pops)
+    (rec-x86 (rec-form jmp.r/m64) 0 2 0 0)
+    (rec-patch-rel32 past)
+    (rec-patch-rel32 none))
+  nil)
+
+(defun rec-aot-end (pc n)
+  (declare (type u64 pc) (type u32 n))
+  (if (= *rec-npc-set* 0)
+      (if (aot-code-p pc)
+          (aot-link pc)
+          (progn (rec-x86 (rec-form mov.r32.imm32) 0 0 0 n) (rec-emit-epilogue)))
+      (let* ((w *rec-insn-word*) (at *rec-insn-pc*) (op (ldb (byte 8 56) w))
+             (target (wrap 64 (+ at (sext 32 (ldb (byte 32 0) w))))))
+        (declare (type u64 w at target) (type u8 op))
+        ;; br bnz bz call: the target; bnz bz: the fallthrough too
+        (when (and (>= op #x30) (<= op #x33) (aot-code-p target))
+          (aot-link-if target))
+        (when (and (or (= op #x31) (= op #x32)) (aot-code-p (+ at 8)))
+          (aot-link-if (+ at 8)))
+        (when (or (= op #x34) (= op #x35))
+          (aot-link-indirect))
+        (rec-x86 (rec-form mov.r32.imm32) 0 0 0 n)
+        (rec-emit-epilogue)))
+  nil)
+
+(defun aot-link-all ()
+  "each jump between blocks to its block's entry, once every block has its place in .text"
+  (dotimes (k (min *aot-nfix* +aot-max-fixes+))
+    (let* ((at (aref *aot-fix-at* k)) (pc (aref *aot-fix-pc* k))
+           (p (+ +aot-data+ *aot-table-off* (* 4 (floor (- pc *aot-base*) 8))))
+           (e (logior (mem-read 8 p) (ash (mem-read 8 (+ p 1)) 8) (ash (mem-read 8 (+ p 2)) 16)
+                      (ash (mem-read 8 (+ p 3)) 24))))
+      (declare (type u32 at e) (type u64 pc p))
+      (if (= e 0)
+          (progn (aot-refuse-start) (host-write-string "a jump at .text+") (host-write-hex at 8)
+                 (host-write-string " to pc ") (host-write-hex pc 8)
+                 (host-write-string ", where no block starts") (host-newline))
+          (let ((rel (wrap 32 (- (- e 1) (+ at 4)))))
+            (declare (type u32 rel))
+            (dotimes (i 4) (mem-write 8 (+ +aot-text+ at i) (ldb (byte 8 (* 8 i)) rel)))))))
   nil)
 
 ;;; ---- the instructions the object writes itself ----------------------------------------------------
@@ -499,10 +626,10 @@
       (aot-data-word *aot-base*) (aot-data-word *aot-entry*) (aot-data-word *aot-words*)
       (aot-data-word *aot-ncode*) (aot-data-word *aot-bss*) (aot-data-word *aot-tls-size*)
       (aot-data-word *aot-tls-init*) (aot-data-word *aot-tls-init-size*)
-      (aot-symbol "cbc_aot_table" elfout:+elf-data+ 0 (* 4 *aot-ncode*) elfout:+elf-object+ 1)
+      (setq *aot-table-sym* (aot-symbol "cbc_aot_table" elfout:+elf-data+ 0 (* 4 *aot-ncode*) elfout:+elf-object+ 1))
       (aot-symbol "cbc_aot_image" elfout:+elf-data+ image (* 8 *aot-words*) elfout:+elf-object+ 1)
       (aot-symbol "cbc_aot_desc" elfout:+elf-data+ desc 64 elfout:+elf-object+ 1)
-      (aot-symbol "cbc_aot_text" elfout:+elf-text+ 0 0 elfout:+elf-func+ 1)
+      (setq *aot-text-sym* (aot-symbol "cbc_aot_text" elfout:+elf-text+ 0 0 elfout:+elf-func+ 1))
       (aot-host-objects image)))
   (aot-mark-all)
   (setq *rec-aot* 1 *rec-chain* 0)
@@ -510,6 +637,7 @@
     (when (= (mem-read 8 (+ +aot-mark+ i)) 1)
       (rec-translate (+ *aot-base* (* 8 i)))))
   (setq *rec-aot* 0)
+  (aot-link-all)
   (when (= *aot-entry* 0)
     (aot-thunks))
   (if (= *aot-bad* 1)
