@@ -5,7 +5,7 @@
 (in-package :isel)
 
 (defparameter *chan-names* '(isa.spu::rdch isa.spu::wrch isa.spu::rchcnt))
-(defparameter *chan-tilings* (spu-x86-tilings-of *chan-names*))
+(defparameter *chan-tilings* (spu-x86-search *chan-names*))
 
 (let ((*print-pretty* nil))
   (print-spu-x86 32 *chan-names*)
