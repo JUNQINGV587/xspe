@@ -213,6 +213,7 @@
   (declare (type u64 real-us) (ignorable real-us))
   (build-case (:boot-direct (nx-direct-summary)))
   (nvn-lookups-say)                                     ; at --log 4, when no frame was shown
+  (build-case (:services (horizon-summary)))
   (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec (nx-frames)))
   (rec-say-summary))
 

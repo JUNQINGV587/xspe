@@ -11,4 +11,36 @@ nx: the kit does not serve 2 of the services the program asked for: audout:u, sn
 ConnectToNamedPort "sm:": 0, handle 8000
 sm GetServiceHandle set:sys: 0
 ok: another launch names nothing to keep
+ConnectToNamedPort "sm:": 0, handle 8000
+sm: the service 0x00000000303A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:0: 0
+sm: the service 0x00000000313A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:1: 0
+sm: the service 0x00000000323A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:2: 0
+sm: the service 0x00000000333A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:3: 0
+sm: the service 0x00000000343A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:4: 0
+sm: the service 0x00000000353A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:5: 0
+sm: the service 0x00000000363A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:6: 0
+sm: the service 0x00000000373A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:7: 0
+sm: the service 0x00000000383A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:8: 0
+sm: the service 0x00000000393A686E is not here: a stand-in answers its commands
+sm GetServiceHandle nh:9: 0
+sm GetServiceHandle nh:9: 0
+ok: ten names, the tenth twice: the first 8 kept
+ok: the asks past the 8: the ninth name once, the tenth twice
+nx: the kit does not serve 8 of the services the program asked for: nh:0, nh:1, nh:2, nh:3, nh:4, nh:5, nh:6, nh:7, and 3 more asks for other services, past the 8 this line names
+ConnectToNamedPort "sm:": 0, handle 8000
+sm: the service 0x0000000000622061 is not here: a stand-in answers its commands
+sm GetServiceHandle a b: 0
+sm: the service 0x0000000000622C61 is not here: a stand-in answers its commands
+sm GetServiceHandle a,b: 0
+ok: two names, each kept
+nx: the kit does not serve 2 of the services the program asked for: 0x0000000000622061, 0x0000000000622C61
 [exit 0]

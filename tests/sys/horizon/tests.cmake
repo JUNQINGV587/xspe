@@ -66,6 +66,12 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
             --fs-root ${hz_out}/kitfs ${hz_out}/viframe.nro)
         set_tests_properties(kit_nx_vi_frames PROPERTIES FIXTURES_REQUIRED horizon_fix
             PASS_REGULAR_EXPRESSION "nx: the process exited.*run: instructions [0-9]+, frames 3\n")
+        # the services the kit does not serve are named in the run's summary however the run ended:
+        # nothere.s asks for one and never exits, so the run ends at --insns, and the line comes before the summary's
+        add_test(NAME kit_nx_nothere COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic
+            --insns 3M --fs-root ${hz_out}/kitfs ${hz_out}/nothere.nro)
+        set_tests_properties(kit_nx_nothere PROPERTIES FIXTURES_REQUIRED horizon_fix TIMEOUT 300 PASS_REGULAR_EXPRESSION
+            "\nnx: the kit does not serve this service the program asked for: audout:u\nrun: instructions [0-9]+, frames 0\n")
     endif()
     # the step that boots the kernel mounts the game folder's RomFS and empties
     # the temporary storage (kitgame.cmake)

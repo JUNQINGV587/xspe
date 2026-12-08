@@ -13,7 +13,7 @@ Switchbrew's "IPC Marshalling" ([SWITCHBREW]).
 | File | What |
 |---|---|
 | `package.lisp` | `SYS.HORIZON.IPC` |
-| `object.lisp` | the results of sf; service objects, domains, sessions on the kernel's handle table (kind `handle-session`), freed when their handle closes; a number for each object that its service keeps (`*obj-data*`); the names of the services that sm has no service for (`ipc-not-served-record`, and the end of the run lists them: `not-served-say`), and the hooks `services-reset` and `obj-freed` that the service area defines again |
+| `object.lisp` | the results of sf; service objects, domains, sessions on the kernel's handle table (kind `handle-session`), freed when their handle closes; a number for each object that its service keeps (`*obj-data*`); the names of the services that sm has no service for (`ipc-not-served-record`: the first 8, and a count of the asks for others past them; the run's summary lists them: `not-served-say`), and the hooks `services-reset` and `obj-freed` that the service area defines again |
 | `hipc.lisp` | the request's state; the HIPC headers and descriptors with the kernel's refusals; the reply written over the request |
 | `cmif.lisp` | the CMIF headers and domain messages with sf's refusals; the control requests; the request served (`ipc-request`) |
 | `iface.lisp` | `defipc-interface` (the table's forms) and `defservice` (a service's command bodies) |
