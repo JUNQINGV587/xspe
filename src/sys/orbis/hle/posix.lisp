@@ -107,6 +107,12 @@
 (defhle "libkernel" "getpid" () 1)
 (defhle "libkernel" "_getpid" () 1)
 
+;; _exit: the process ends with STATUS, as the C library's exit leaves it after its atexit functions
+(defhle "libkernel" "_exit" (status)
+  (say 1 "kernel: _exit (" (udec (wrap 32 status)) ")")
+  (setq *cpu-stopped* 1 *exit-code* (wrap 32 status))
+  0)
+
 ;; cpuset_getaffinity (level, which, id, size, *mask): the CPUs a game's process runs on, the APU's
 ;; first six (the system keeps the other two; its seventh, which a game may ask for since 2015, as
 ;; sceKernelGetCpumode says, is not given here: it answers 0, six cores), in FreeBSD 9's cpuset_t of
