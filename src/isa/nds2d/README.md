@@ -27,7 +27,7 @@ Package `ISA.NDS2D` (uses `CL` and `CORE`). Pair name: `nds2d`.
 | `state.lisp` | the engine (`e2d`): its registers, BG2's and BG3's reference points, the main memory display's frame; the hooks; `e2d-io-read`, `e2d-io-write`, `e2d-frame-start` |
 | `obj.lisp` | the objects of a line: normal, affine and double-size, 16 and 256 colours (extended palettes), bitmap objects, the object window, mosaic |
 | `cap.lisp` | engine A's display capture: its graphics or the 3D picture, VRAM or the main memory display, or the two blended, into an LCDC bank |
-| `line.lisp` | `e2d-line`: the backgrounds (text, affine, extended map and bitmap, large), the 3D BG0, priorities, windows, the blends, BLDCNT's effects, the display modes, the master brightness |
+| `line.lisp` | `e2d-line`: each shown background's line made once (text, affine, extended map and bitmap, large, the 3D BG0), the windows' masks once a line, then at each pixel the two front layers by priority, the blends and BLDCNT's effects; the display modes, the master brightness |
 
 ## The interface for the machine
 
