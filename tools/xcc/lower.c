@@ -164,6 +164,7 @@ static struct {
 	uint8_t *tls;
 	uint32_t ntinit, ntls, tlsalign;
 	int in_tls;			/* init_data writes to tls */
+	uint32_t host_const;		/* a host object whose address was asked as a constant */
 	uint32_t tls_const;		/* a thread-local whose address was asked
 					 * for as a constant (lvalue_addr) */
 	/* the constructors, in the order they run (ctor_order), and the place
@@ -859,6 +860,9 @@ data_addr(uint32_t s)
 	return L.base + 8ull * L.codewords + L.symoff[s];
 }
 
+static int host_object_p(uint32_t s);
+static uint32_t host_object(uint32_t s);
+
 /* the place of the thread-local s in each thread's block (laid out by
  * tls_layout before the code), its unit's or the one of the unit that
  * defines it; 0 for a name no unit defines, with -k */
@@ -876,6 +880,8 @@ tls_off(uint32_t s)
 		return off;
 	}
 	if (L.symoff[s] == NOOFF) {
+		if (host_object_p(s))
+			(void)host_object(s);	/* refused, by name */
 		if (!L.keep_going)
 			refuse("the thread-local object %s, which no file defines", sym_str(S_.name[s]));
 		undefined(S_.name[s]);
@@ -951,6 +957,51 @@ host_index(uint32_t s, uint32_t ft)
 	return L.nhost++;
 }
 
+/* an object no unit defines, with --native: the host's */
+static int
+host_object_p(uint32_t s)
+{
+	return L.host && S_.kind[s] == CS_GLOBAL && S_.stclass[s] != 's' && L.units[L.cur].def[s] == 0 &&
+	    strcmp(sym_str(S_.name[s]), "__xcc_ctors") != 0;
+}
+
+/* the host table's entry of the object s, made at its first use: its signature "*", its third word the
+ * object's address, which an ahead-of-time object's link fills; the code reads the address there */
+static uint32_t
+host_object(uint32_t s)
+{
+	uint32_t i, name = S_.name[s];
+
+	if (S_.tls[s])
+		refuse("the host's thread-local object %s: each host thread has its own, and the image reaches a "
+		    "host object through one word of its host table", sym_str(name));
+	for (i = 0; i < L.nhost; i++)
+		if (L.hostname[i] == name) {
+			if (strcmp(L.hostsig[i], "*") != 0)
+				refuse("the host name %s, a function called as %s, used as an object", sym_str(name),
+				    L.hostsig[i]);
+			return i;
+		}
+	if (L.hostoff != NOOFF)
+		refuse("the host object %s, first used in the second pass", sym_str(name));
+	if (L.nhost == L.chost) {
+		L.chost = newcap(L.chost, L.nhost + 1);
+		L.hostname = xrealloc(L.hostname, L.chost * sizeof *L.hostname);
+		L.hostsig = xrealloc(L.hostsig, L.chost * sizeof *L.hostsig);
+	}
+	L.hostname[L.nhost] = name;
+	L.hostsig[L.nhost] = xstrdup("*");
+	return L.nhost++;
+}
+
+/* the address of the word of host entry k that holds a host object's address (the base in the first pass,
+ * before the table has its place) */
+static uint64_t
+host_slot(uint32_t k)
+{
+	return L.hostoff == NOOFF ? L.base : L.base + 8ull * L.codewords + L.hostoff + 24ull * k + 16;
+}
+
 /* the host table in the data, at the end of the first pass: the entries,
  * then each name's and signature's bytes, which the entries point at once
  * the code's size is known (host_fill) */
@@ -1019,6 +1070,10 @@ lvalue_addr(uint32_t n, uint64_t *v)
 		s = (uint32_t)A_.iv[n];
 		if (S_.kind[s] == CS_GLOBAL && S_.tls[s]) {
 			L.tls_const = s;	/* each thread's own: not a constant */
+			return 0;
+		}
+		if (S_.kind[s] == CS_GLOBAL && host_object_p(s)) {
+			L.host_const = s;	/* known when the program runs */
 			return 0;
 		}
 		if (S_.kind[s] == CS_GLOBAL) {
@@ -1327,7 +1382,11 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 		uint64_t a;
 
 		L.tls_const = 0;
+		L.host_const = 0;
 		if ((!isptr(t) && tw(t, NULL) != wcode(L.tg->size_ptr)) || !const_addr(n, &a)) {
+			if (L.host_const)
+				refuse("an initialiser of a static object with the address of the host object %s, "
+				    "which is known only when the program runs", sym_str(S_.name[L.host_const]));
 			if (L.tls_const)
 				refuse("an initialiser of a static object with the address of the "
 				    "thread-local %s, which each thread has its own of",
@@ -1737,6 +1796,11 @@ addr(uint32_t n, int d)
 					konst(R(d), (uint64_t)off);
 					word(O_ADD, wcode(L.tg->size_ptr), R(d), R(d), R_TP);
 				}
+				return;
+			}
+			if (host_object_p(s)) {
+				address(R(d), host_slot(host_object(s)));
+				mem(O_LD, wcode(L.tg->size_ptr), R(d), R(d), 0);
 				return;
 			}
 			address(R(d), data_addr(s));
