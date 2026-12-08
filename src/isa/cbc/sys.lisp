@@ -5,7 +5,7 @@
 ;;;; #214): system call K, the bitcode's own number below, the same on every
 ;;;; host, its arguments in r0 to r5 and its result in r0: a value, or minus
 ;;;; an error number of tools/xcc's <errno.h> (ENOENT 2, EBADF 9, ENOMEM 12,
-;;;; EACCES 13, EEXIST 17, EINVAL 22, ENOSYS 38...). Each host's resolute
+;;;; EACCES 13, EFAULT 14, EEXIST 17, EINVAL 22, ENOSYS 38...). Each host's resolute
 ;;;; answers it (HOST-CBC-SYS: tools/ctil/resolute/<host>), turning the
 ;;;; numbers into its own; a host that needs more (DOS) does so in its
 ;;;; resolute, never in the bitcode or a pair. Pointers are guest addresses.
@@ -26,7 +26,10 @@
 ;;;;  11 unmap (addr n)             -> 0; map never gives those pages again
 ;;;;  12 arg (i buf max)            -> the length of the program's argument I
 ;;;;                                   (0 its name), its bytes and a zero at buf
-;;;;                                   when they fit max; -ENOENT past the last
+;;;;                                   when they fit max; -ENOENT past the last.
+;;;;                                   Where they are on the kit's command line
+;;;;                                   is the machine's: *CBC-ARG-NAME* and
+;;;;                                   *CBC-ARG-REST* (below)
 ;;;;  13 env (name buf max)         -> the length of the environment's NAME, its
 ;;;;                                   bytes and a zero at buf when they fit max;
 ;;;;                                   -ENOENT where it has none
@@ -52,6 +55,21 @@
 (defconstant +sys-enoent+ 2)
 (defconstant +sys-ebadf+ 9)
 (defconstant +sys-enosys+ 38)
+
+;; where the program's arguments are on the kit's command line, as host-arg's indices (the arguments
+;; after the kit's name): its argument 0 at *CBC-ARG-NAME*, 1 and on from *CBC-ARG-REST* (#xFFFFFFFF:
+;; it has none). A machine sets them (src/sys/cbc/main.lisp: IMAGE, and what follows --); the bare
+;; command line's order without one
+(declaim (type u32 *cbc-arg-name* *cbc-arg-rest*))
+(defparameter *cbc-arg-name* 0)
+(defparameter *cbc-arg-rest* 1)
+
+(defun cbc-arg-index (i)
+  "the host-arg index of the program's argument I, #xFFFFFFFF past the last"
+  (declare (type u64 i))
+  (cond ((= i 0) *cbc-arg-name*)
+        ((or (= *cbc-arg-rest* #xFFFFFFFF) (> i #xFFFF)) #xFFFFFFFF)
+        (t (wrap 32 (+ *cbc-arg-rest* (- i 1))))))
 
 ;; the reference (what the evaluator and ECL run): write to fds 1 and 2, getpid, map from a bump
 ;; pointer at 1 GiB, and no argument and no environment; every other call -ENOSYS, said each time
@@ -89,7 +107,8 @@
    :flags nil
    :end-block t
    :doc "System call K of the bitcode (src/isa/cbc/sys.lisp), answered by the host's resolute")
-  (wrap 64 (host-cbc-sys k (aref (cbc-r cpu) 0) (aref (cbc-r cpu) 1) (aref (cbc-r cpu) 2)
+  (wrap 64 (host-cbc-sys k (if (= k +sys-arg+) (cbc-arg-index (aref (cbc-r cpu) 0)) (aref (cbc-r cpu) 0))
+                         (aref (cbc-r cpu) 1) (aref (cbc-r cpu) 2)
                          (aref (cbc-r cpu) 3) (aref (cbc-r cpu) 4) (aref (cbc-r cpu) 5))))
 
 (defcbc sys #x36 :i (:asm "sys" (simm imm)) (:doc "System call K: r0 to r5 its arguments, r0 its result")

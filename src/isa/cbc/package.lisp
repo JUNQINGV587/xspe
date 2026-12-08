@@ -7,7 +7,9 @@
     ;; the state (state.lisp)
     #:cbc #:make-cbc #:cbc-p #:copy-cbc #:cbc-r #:cbc-pc #:cbc-npc #:cbc-exc
     #:+exc-none+ #:+exc-illegal+ #:+exc-divide+ #:+exc-halt+
-    #:+reg-sp+ #:+reg-lr+ #:+reg-fp+
+    #:+reg-sp+ #:+reg-lr+ #:+reg-fp+ #:+reg-tp+
     ;; the guest role (exec.lisp, asm.lisp)
     #:cbc-execute #:cbc-decode #:cbc-step #:cbc-run #:cbc-fetch
-    #:cbc-assemble #:cbc-load-program))
+    #:cbc-assemble #:cbc-load-program
+    ;; code outside an instruction (loaders: src/sys/cbc), and where a program's arguments are (sys.lisp)
+    #:cbc-load #:cbc-store #:*cbc-arg-name* #:*cbc-arg-rest*))

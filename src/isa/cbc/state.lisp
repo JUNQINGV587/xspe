@@ -9,9 +9,11 @@
 ;;;; State: 256 registers of 64 bits, the pc, and a pending exception. A
 ;;;; register that holds a W-bit value holds it zero-extended: every
 ;;;; instruction of width W reads the low W bits of its sources and writes
-;;;; a result below 2^W. Three registers have a use the instructions know
-;;;; (flow.lisp): r254 takes the return address of a call. The stack and
-;;;; frame pointers (r255, r253) are tools/xcc's convention only.
+;;;; a result below 2^W. One register has a use the instructions know
+;;;; (flow.lisp): r254 takes the return address of a call. r252 is the thread
+;;;; pointer: the host sets it for each thread to the thread's TLS block (the
+;;;; image's, src/sys/cbc), and no instruction writes it. The stack and frame
+;;;; pointers (r255, r253) are tools/xcc's convention only.
 ;;;;
 ;;;; An instruction is one 64-bit little-endian word, MSB first:
 ;;;;
@@ -43,6 +45,7 @@
 (defconstant +exc-halt+ 3)              ; the halt instruction: the program is done
 
 ;;; the registers with a use
+(defconstant +reg-tp+ 252)              ; the thread pointer: the host's, per thread
 (defconstant +reg-fp+ 253)
 (defconstant +reg-lr+ 254)
 (defconstant +reg-sp+ 255)
