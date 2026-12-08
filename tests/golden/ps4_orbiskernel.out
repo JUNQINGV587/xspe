@@ -1,0 +1,10 @@
+ioctl 1 TIOCGWINSZ FFFFFFFFFFFFFFFF errno 25
+ioctl 40 (no descriptor) FFFFFFFFFFFFFFFF errno 9
+fcntl 1 F_GETFD 0
+fcntl 1 F_SETFD FD_CLOEXEC 0
+fcntl 0 F_GETFL 0
+fcntl 2 F_GETFL 1
+fcntl 1 F_SETFL O_NONBLOCK 0
+kernel: fcntl 1 command 0 has no HLE: EINVAL
+fcntl 1 F_DUPFD (no HLE) FFFFFFFFFFFFFFFF errno 22
+fcntl 40 F_GETFD (no descriptor) FFFFFFFFFFFFFFFF errno 9
