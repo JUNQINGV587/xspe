@@ -584,6 +584,17 @@
           (if (= (pr-pass-depth p) 0) 0 (present-surface-mtl-format (gfx-ref g depth-target format)))
           (gfx-ref cg depth-target stencil-format)
           (if (= (pr-pass-depth p) 0) 0 (present-surface-mtl-format (gfx-ref g depth-target stencil-format))))
+    ;; a guest's vertex formats as Metal reads them; one with no Metal vertex format, or whose bytes would need a
+    ;; transform, refuses the draw (reason 3), as the Vulkan presenter's present-draw-state does
+    (dotimes (i 16)
+      (when (= (gfx-ref g vertex-attribute i enable) 1)
+        (let* ((code (gfx-ref g vertex-attribute i format))
+               (v (mtl-vertex-format-of (mtl-format-of code :vertex))))
+          (declare (type u32 code v))
+          (when (or (= v 0) (/= (mtl-format-transform code :vertex) 0))
+            (present-skip p 3)
+            (return-from present-draw 0))
+          (setf (gfx-ref cg vertex-attribute i format) v))))
     (when (= (gfx-ref cg program (gfx-code shade-stage vertex) identity) 0)
       (setf (gfx-ref cg program (gfx-code shade-stage vertex) identity) (pr-vs-fn p)))
     (when (= (gfx-ref cg program (gfx-code shade-stage fragment) identity) 0)

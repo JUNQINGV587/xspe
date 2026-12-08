@@ -41,11 +41,11 @@
             (gfx-ref g vertex-buffer 0 buffer) (pr-upload-buffer p)
             (gfx-ref g vertex-attribute 0 enable) 1
             (gfx-ref g vertex-attribute 0 binding) 0
-            (gfx-ref g vertex-attribute 0 format) (mtl-value MTLVertexFormatFloat4)
+            (gfx-ref g vertex-attribute 0 format) (texfmt-code core::test-vtx-f32x4-le)
             (gfx-ref g vertex-attribute 0 offset) 0
             (gfx-ref g vertex-attribute 1 enable) 1
             (gfx-ref g vertex-attribute 1 binding) 0
-            (gfx-ref g vertex-attribute 1 format) (mtl-value MTLVertexFormatFloat4)
+            (gfx-ref g vertex-attribute 1 format) (texfmt-code core::test-vtx-f32x4-le)
             (gfx-ref g vertex-attribute 1 offset) 16
             (gfx-ref g clear aspects) 1
             (gfx-ref g clear attachment) 0
@@ -70,6 +70,13 @@
             (unmutated (and (= (gfx-ref g program (gfx-code shade-stage vertex) identity) 0)
                             (= (gfx-ref g program (gfx-code shade-stage fragment) identity) 0))))
         (declare (type u64 k1 k2))
+        ;; the guest's vertex format as Metal reads it; one whose bytes need a swap refuses the draw (reason 3)
+        (let ((vfmt (gfx-ref *present-clear-gfx* vertex-attribute 0 format)) (be 0))
+          (setf (gfx-ref g vertex-attribute 1 format) (texfmt-code core::test-vtx-f32x4-be))
+          (setq be (present-draw p g 3 1 0 0 0 0 0 0 0 0))
+          (setf (gfx-ref g vertex-attribute 1 format) (texfmt-code core::test-vtx-f32x4-le))
+          (format t "vertex: f32x4-le as ~D (MTLVertexFormatFloat4 ~D), f32x4-be drawn ~D, skipped for vertex input ~D~%"
+                  vfmt (mtl-value MTLVertexFormatFloat4) be (aref (pr-skip-why p) 3)))
         (let ((img (present-target p #x10000000 64 64 (mtl-value MTLPixelFormatRGBA8Unorm))))
           (present-frame-end p img))
         ;; frame 2: CPU-drawn picture
