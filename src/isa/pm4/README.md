@@ -1,4 +1,4 @@
-# src/isa/pm4: the PS4 GPU's command processor (Liverpool, gfx7)
+# src/isa/pm4: the command processor of the PS4's GPU (Liverpool, gfx7) and the PS5's (gfx10)
 
 Package `ISA.PM4`. The command processor of the PS4's GPU reads PM4
 packets from command buffers in the guest's memory and writes the GPU's
@@ -14,7 +14,9 @@ own libSceGnmDriver would write the same packets.
 | `regs.lisp` | the register spaces (config, sh, context, uconfig) and the registers named so far |
 | `state.lisp` | the machine `lvp` (`*lvp*`): every register of the 64 Ki dword space, the abstract graphics state, the draw state no register holds, pending interrupts, counters; `pm4-event`, the hook a consumer defines again |
 | `tile.lisp` | memory layouts: `tile-offset` (where texel (x, y) of a surface of a tile mode is: linear, 1D and 2D/3D/PRT macro tiling after AMD's addrlib), `tile-pitch-align`, `tile-height-align`; the PS4's tile mode and macro tile mode tables |
-| `packet.lisp` | `defpm4` (a type-3 opcode's semantics), the packets, `pm4-run` (a buffer, its indirect buffers) |
+| `packet.lisp` | `defpm4` (a type-3 opcode's semantics), the packets |
+| `gfx10.lisp` | gfx10's packets (the PS5's): SET_UCONFIG_REG_INDEX, WAIT_REG_MEM_64, and the indirect register sets of the PS5's libSceAgc (*unverified*, [KYTYPS5]) |
+| `run.lisp` | the dispatch of the opcodes, `pm4-run` (a buffer, its indirect buffers) |
 
 ## The processor
 
@@ -36,6 +38,9 @@ opcode is counted (`lvp-unknown`) and skipped.
   64 bits, or the GPU's clock `lvp-clock`, set by the machine) and, with
   an interrupt select, set `+irq-eop+` in `lvp-irq`; the machine takes
   it (`src/sys/ps4/gpu.lisp`) and its libraries turn it into events.
+* **User data.** A write of SQ_THREAD_TRACE_USERDATA_2 (UCONFIG #x342), the
+  register the PS5's libSceAgc writes its markers to (a flip among them), is
+  the event `+pm4-event-userdata+`.
 * **Events.** Each draw and dispatch calls `(pm4-event lvp kind)` while
   the registers are those of the draw. It does nothing here; the
   presenter's pair (to come: `src/isel/pm4vk*.lisp`) defines it again.

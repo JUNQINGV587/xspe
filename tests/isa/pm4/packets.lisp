@@ -79,3 +79,19 @@
           (gs attachment 0 address) (gs attachment 0 pitch) (gs color-target 0 format) (gs color-target count)
           (gs primitive topology) (gs program (gfx-code shade-stage vertex) identity) (gs program (gfx-code shade-stage fragment) identity) (gs index address) (gs index type)
           (gs draw serial)))
+;; gfx10's packets (gfx10.lisp): VGT_INDEX_TYPE by SET_UCONFIG_REG_INDEX, two context registers from a
+;; list by SET_CONTEXT_REG_INDIRECT, a 64-bit wait that holds and one that does not, the user-data
+;; register by SET_UCONFIG_REG
+(load-words (+ +mem+ #x600) (list #x08E #xC #x08F #x33))
+(mem-write 64 (+ +mem+ #x700) #x123456789 :le)
+(setq *words* nil)
+(t3 #x7A (logior #x20000000 #x243) #x401)                       ; SET_UCONFIG_REG_INDEX: 16-bit indices
+(t3 #x9F (+ +mem+ #x600) 0 #x80000000 2)                        ; SET_CONTEXT_REG_INDIRECT, 2 registers
+(t3 #x93 #x13 (+ +mem+ #x700) 0 #x23456789 1 #xFFFFFFFF #xFFFFFFFF 10)   ; = #x123456789: holds
+(t3 #x93 #x13 (+ +mem+ #x700) 0 0 0 #xFFFFFFFF #xFFFFFFFF 10)            ; = 0: does not hold
+(t3 #x79 #x342 #xC7010007)                                      ; SQ_THREAD_TRACE_USERDATA_2
+(defparameter *g10-dwords* (load-words +cb+ *words*))
+(let ((g (make-lvp)))
+  (format t "gfx10: status ~D unknown ~D, index type ~D, CB_TARGET_MASK ~X CB_SHADER_MASK ~X, waits failed ~D, user data ~X~%"
+          (pm4-run g +cb+ *g10-dwords*) (lvp-unknown g) (lvp-index-type g) (pm4-reg g #xA08E) (pm4-reg g #xA08F)
+          (lvp-waits-failed g) (pm4-reg g +reg-userdata-2+)))

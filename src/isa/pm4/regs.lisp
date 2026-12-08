@@ -80,4 +80,8 @@
 ;; uconfig
 (defconstant +vgt-primitive-type+ #xC242)
 (defconstant +vgt-index-type+ #xC243)
+;; SQ_THREAD_TRACE_USERDATA_2 and _3 (gfx10: Mesa's gfx103.json [MESAREGS], #x30D08 and #x30D0C)
+(defconstant +uconfig-userdata-2+ #x342)
+(defconstant +reg-userdata-2+ #xC342)
+(defconstant +reg-userdata-3+ #xC343)
 (defconstant +vgt-num-instances+ #xC24D)

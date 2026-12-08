@@ -28,6 +28,7 @@
 (defconstant +pm4-event-draw+ 1)
 (defconstant +pm4-event-dispatch+ 2)
 (defconstant +pm4-event-eop+ 3)
+(defconstant +pm4-event-userdata+ 4)    ; SQ_THREAD_TRACE_USERDATA_2 written (packet.lisp)
 
 (defconstant +irq-eop+ 1)              ; the graphics end-of-pipe interrupt (Gnm event #x40)
 (defconstant +irq-flip+ 2)
@@ -52,6 +53,10 @@
   (draw-first 0 :type u32)               ; its first index (DRAW_INDEX_OFFSET_2's offset)
   (dispatch-x 0 :type u32) (dispatch-y 0 :type u32) (dispatch-z 0 :type u32)
   (indirect-base 0 :type u64)            ; SET_BASE's (base index 1): DISPATCH_INDIRECT's arguments
+  ;; the 64 bits one WRITE_DATA last wrote to SQ_THREAD_TRACE_USERDATA_3 at one address (packet.lisp:
+  ;; the PS5's flip argument, whose register keeps only the second dword)
+  (userdata 0 :type u64)
+  (eop-context 0 :type u32)              ; the last RELEASE_MEM's interrupt context (gfx10's dword 7)
   ;; metadata surfaces (a depth buffer's HTILE) cleared: the addresses a DMA_DATA fill or a compute
   ;; program's buffer store wrote last (pm4-meta-cleared), taken by the next draw whose HTILE is there
   (meta (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)
@@ -155,6 +160,6 @@
 
 (declaim (notinline pm4-event))
 (defun pm4-event (lvp kind)
-  "a draw, dispatch or end-of-pipe event while the state is that of the event (a consumer defines it again)"
+  "a draw, dispatch, end-of-pipe or user-data event while the state is that of the event (a consumer defines it again)"
   (declare (type lvp lvp) (type u8 kind) (ignorable lvp kind))
   nil)

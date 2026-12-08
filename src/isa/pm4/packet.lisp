@@ -83,7 +83,13 @@
 (defpm4 set-config-reg #x68 (set-regs lvp +reg-config+ a n))
 (defpm4 set-context-reg #x69 (set-regs lvp +reg-context+ a n))
 (defpm4 set-sh-reg #x76 (set-regs lvp +reg-sh+ a n))
-(defpm4 set-uconfig-reg #x79 (set-regs lvp +reg-uconfig+ a n))
+;; SQ_THREAD_TRACE_USERDATA_2 (UCONFIG #x342, Mesa's gfx103.json [MESAREGS]): a register a driver writes
+;; its markers to (the PS5's libSceAgc its flips: gfx10.lisp); a write of it is an event
+(defpm4 set-uconfig-reg #x79
+  (set-regs lvp +reg-uconfig+ a n)
+  (let ((r (logand (arg 0) #xFFFF)))
+    (when (and (<= r +uconfig-userdata-2+) (< +uconfig-userdata-2+ (+ r n -1)))
+      (pm4-event lvp +pm4-event-userdata+))))
 (defpm4 clear-state #x12 (pm4-clear-state lvp))
 (defpm4 context-control #x28)
 
@@ -138,9 +144,12 @@
 (defpm4 write-data #x37
   (let* ((c (arg 0)) (dst (ldb (byte 4 8) c)) (one (ldb (byte 1 16) c)))
     (if (= dst 0)
-        (loop for i from 3 below n do
-          (let ((r (+ (logand (arg 1) #xFFFF) (if (= one 1) 0 (- i 3)))))
-            (when (< r 65536) (setf (aref (lvp-regs lvp) r) (arg i)))))
+        (progn
+          (loop for i from 3 below n do
+            (let ((r (+ (logand (arg 1) #xFFFF) (if (= one 1) 0 (- i 3)))))
+              (when (< r 65536) (setf (aref (lvp-regs lvp) r) (arg i)))))
+          (when (and (= one 1) (= n 5) (= (logand (arg 1) #xFFFF) +reg-userdata-3+))
+            (setf (lvp-userdata lvp) (logior (arg 3) (ash (arg 4) 32)))))
         (let ((at (addr64 (arg 1) (arg 2))))
           (loop for i from 3 below n do
             (gpu-write (if (= one 1) at (wrap 32 (+ at (* 4 (- i 3))))) (arg i) 4))))))
@@ -165,6 +174,8 @@
 
 ;; event, (dst_sel [17:16], int_sel [26:24], data_sel [31:29]), address lo, hi, data lo, hi
 (defpm4 release-mem #x49
+  ;; gfx10's has a seventh dword, the interrupt's context (the PS5's: KytyPS5's agc.cpp [KYTYPS5])
+  (when (>= n 7) (setf (lvp-eop-context lvp) (arg 6)))
   (let ((c (arg 1)))
     (eop-signal lvp (addr64 (arg 2) (arg 3)) (ldb (byte 3 29) c) (ldb (byte 3 24) c)
                 (logior (arg 4) (ash (arg 5) 32)))))
@@ -194,64 +205,3 @@
 (defpm4 pfp-sync-me #x42)
 (defpm4 nop #x10)
 
-;;; ---- the processor ------------------------------------------------------------------------
-
-(defmacro define-pm4-dispatch ()
-  (let ((ops (reverse *pm4-ops*)))
-    `(progn
-       (defun pm4-op (lvp op a n)
-         "run type-3 opcode OP -> 1, or 0 when the processor does not have it"
-         (declare (type lvp lvp) (type u32 op a n))
-         (case op
-           ,@(mapcar (lambda (o) `(,(second o) (,(third o) lvp a n) 1)) ops)
-           (otherwise 0)))
-       (defun pm4-op-name (op)
-         (declare (type u32 op))
-         (case op
-           ,@(mapcar (lambda (o) `(,(second o) (host-write-string ,(string-downcase (symbol-name (first o))))))
-                     ops)
-           (otherwise (host-write-string "op ") (host-write-hex op 2)))
-         nil))))
-(define-pm4-dispatch)
-
-(defun pm4-run (lvp addr dwords)
-  "run the command buffer of DWORDS dwords at ADDR, and the indirect buffers it calls -> +lvp-ok+ or +lvp-error+"
-  (declare (type lvp lvp) (type u32 addr dwords))
-  (let ((at-stack (lvp-ib-at lvp)) (end-stack (lvp-ib-end lvp))
-        (depth 0) (at addr) (end (wrap 32 (+ addr (* 4 dwords)))) (status +lvp-ok+))
-    (declare (type u32 depth at end) (type u8 status))
-    (loop
-      (when (>= at end)
-        (when (= depth 0) (return))
-        (setq depth (- depth 1) at (aref at-stack depth) end (aref end-stack depth)))
-      (when (< at end)
-        (let* ((h (mem-read 32 at :le)) (type (ldb (byte 2 30) h)))
-          (setf (lvp-packets lvp) (+ (lvp-packets lvp) 1))
-          (cond
-            ((= type 3)
-             (let* ((op (ldb (byte 8 8) h)) (count (ldb (byte 14 16) h))
-                    (n (if (and (= op #x10) (= count #x3FFF)) 0 (+ count 1)))
-                    (a (wrap 32 (+ at 4))))
-               (setf (lvp-last-op lvp) op)
-               (setq at (wrap 32 (+ a (* 4 n))))
-               (cond ((> at end) (setq status +lvp-error+ at end))
-                     ((or (= op #x3F) (= op #x33))         ; INDIRECT_BUFFER (_CONST: the CE's, skipped)
-                      (when (and (= op #x3F) (< depth 4))
-                        (setf (aref at-stack depth) at (aref end-stack depth) end)
-                        (setq depth (+ depth 1))
-                        (let ((ib (addr64 (mem-read 32 a :le) (mem-read 32 (+ a 4) :le))))
-                          (setq at ib end (wrap 32 (+ ib (* 4 (ldb (byte 20 0) (mem-read 32 (+ a 8) :le)))))))))
-                     ((= (pm4-op lvp op a n) 0)
-                      (setf (lvp-unknown lvp) (+ (lvp-unknown lvp) 1))
-                      (when (>= *fmt-verbose* 2)
-                        (host-write-string "pm4: ") (pm4-op-name op) (host-write-string " skipped") (host-newline))))))
-            ((= type 0)
-             (let ((r (ldb (byte 16 0) h)) (n (+ (ldb (byte 14 16) h) 1)))
-               (dotimes (i n)
-                 (when (< (+ r i) 65536)
-                   (setf (aref (lvp-regs lvp) (+ r i)) (mem-read 32 (wrap 32 (+ at 4 (* 4 i))) :le))))
-               (setq at (wrap 32 (+ at 4 (* 4 n))))))
-            ((= type 2) (setq at (wrap 32 (+ at 4))))
-            (t (setq status +lvp-error+ at end))))))
-    (setf (lvp-status lvp) status)
-    status))
