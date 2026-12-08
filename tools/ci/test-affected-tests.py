@@ -27,6 +27,7 @@ add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/gen.txt
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/gen.in ${CMAKE_BINARY_DIR}/gen.txt
     DEPENDS ${CMAKE_SOURCE_DIR}/gen.in)
 add_custom_target(gen ALL DEPENDS ${CMAKE_BINARY_DIR}/gen.txt)
+configure_file(${CMAKE_SOURCE_DIR}/prelude.lisp ${CMAKE_BINARY_DIR}/prelude.lisp COPYONLY)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/runme
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/runme.in ${CMAKE_BINARY_DIR}/runme
     DEPENDS ${CMAKE_SOURCE_DIR}/runme.in)
@@ -34,14 +35,15 @@ add_custom_target(make_runme ALL DEPENDS ${CMAKE_BINARY_DIR}/runme)
 option(FAKE_X "the test t_x" OFF)
 include(tests.cmake)
 ''',
-    'tests.cmake': '''# two Lisp files and a golden; a file the build makes (a fixture's setup); one Lisp file (it requires the
-# fixture); a program the build makes, not built yet (ctest's own list leaves its command out)
+    'tests.cmake': '''# two Lisp files and a golden; a file the build makes (a fixture's setup); one Lisp file (it
+# requires the fixture); a program the build makes, not built yet (ctest's own list leaves its command out)
 add_test(NAME t_lisp COMMAND ${CMAKE_COMMAND} "-DINPUT=${CMAKE_SOURCE_DIR}/a.lisp;${CMAKE_SOURCE_DIR}/b.lisp"
     -DEXPECTED=${CMAKE_SOURCE_DIR}/golden/t_lisp.out -DSRC=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/run.cmake)
 add_test(NAME t_gen COMMAND ${CMAKE_COMMAND} -DGEN=${CMAKE_BINARY_DIR}/gen.txt -DDATA=${CMAKE_SOURCE_DIR}/data
     -P ${CMAKE_SOURCE_DIR}/check.cmake)
 set_tests_properties(t_gen PROPERTIES FIXTURES_SETUP g)
-add_test(NAME t_use COMMAND ${CMAKE_COMMAND} -DINPUT=${CMAKE_SOURCE_DIR}/c.lisp -DSRC=${CMAKE_SOURCE_DIR}
+add_test(NAME t_use COMMAND ${CMAKE_COMMAND} "-DINPUT=${CMAKE_SOURCE_DIR}/prelude.lisp;${CMAKE_SOURCE_DIR}/c.lisp"
+    -DSRC=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_SOURCE_DIR}/run.cmake)
 set_tests_properties(t_use PROPERTIES FIXTURES_REQUIRED g)
 add_test(NAME t_run COMMAND ${CMAKE_BINARY_DIR}/runme ${CMAKE_SOURCE_DIR}/e.lisp)
@@ -61,7 +63,7 @@ message("${shown}")
     'data/one.txt': '1\n', 'data/two.txt': '2\n',
     'tools/fakegen/CMakeLists.txt': 'add_executable(fakegen main.c)\n',
     'tools/fakegen/main.c': 'int main(void) { return 0; }\n',
-    'runme.in': '#!/bin/sh\n', 'e.lisp': '(e)\n',
+    'runme.in': '#!/bin/sh\n', 'e.lisp': '(e)\n', 'prelude.lisp': '(defconstant +k+ #x10)\n',
     'a.lisp': '(a)\n', 'b.lisp': '(b)\n', 'c.lisp': '(c)\n', 'gen.in': 'g\n', 'golden/t_lisp.out': 'a b\n',
     'README.md': 'fake\n',
 }
@@ -203,11 +205,17 @@ with tempfile.TemporaryDirectory() as tmp:
         bad += 1
         print('FAIL comments only: a base tree was made')
 
+    # a Lisp file the configure step copies: a change after its '#' is no CMake comment; its test, and the base tree
+    commit(repo, 'prelude', prelude_dot_lisp='(defconstant +k+ #x20)\n')
+    configure(repo, build)
+    case('configure input not CMake', tool('--build', build, 'HEAD~1..HEAD'),
+         has=["-R '^(t_use)$'", '  t_use: prelude.lisp\n', 'configure: prelude.lisp changed; base tree configured'],
+         hasnot=['comments only'])
     # a change the configure step runs: an option's default (declared in the changed file: the base tree takes
     # its own, so t_x, registered under it in both, is new), a command that grows, a test added; t_x and t_py read
     # the whole tree (a script that hands the source root on to another configure, a script run by its interpreter)
     lists = FILES['CMakeLists.txt'].replace('"the test t_x" OFF', '"the test t_x" ON')
-    tests = FILES['tests.cmake'].replace('-DINPUT=${CMAKE_SOURCE_DIR}/c.lisp', '"-DINPUT=${CMAKE_SOURCE_DIR}/c.lisp;'
+    tests = FILES['tests.cmake'].replace('${CMAKE_SOURCE_DIR}/c.lisp"', '${CMAKE_SOURCE_DIR}/c.lisp;'
                                          '${CMAKE_SOURCE_DIR}/a.lisp"')
     tests += 'add_test(NAME t_py COMMAND python3 ${CMAKE_SOURCE_DIR}/check.py)\n'
     commit(repo, 'configure', CMakeLists_dot_txt=lists, tests_dot_cmake=tests,

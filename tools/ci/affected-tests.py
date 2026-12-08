@@ -612,6 +612,26 @@ def compare(head, base):
 
 # --- a file nothing reads: the tests other configurations register for its folder
 
+_registrations = {}
+
+
+def registrations(src):
+    """every add_test() of the source tree's cmake files, whatever the configuration: (file, line, arguments, the
+    enclosing if() conditions)"""
+    if src not in _registrations:
+        out = []
+        for root, dirs, files in os.walk(src):
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d != BASE_DIR)
+            for f in sorted(files):
+                if f.endswith('.cmake') or f == 'CMakeLists.txt':
+                    fp = os.path.join(root, f)
+                    for name, line, args, conds in cmake_commands(open(fp, encoding='utf-8', errors='replace').read()):
+                        if name == 'add_test':
+                            out.append((fp, line, args, conds))
+        _registrations[src] = out
+    return _registrations[src]
+
+
 def other_configurations(src, path):
     """for a changed file of a folder that builds a target (tools/<x>/): the tests registered for that target
     in another configuration, as [(name or file:line, condition)]"""
@@ -626,25 +646,15 @@ def other_configurations(src, path):
             if name == 'add_executable' and args:
                 targets.add(unquote(args[0]))
     targets.add(parts[1])
-    found = []
     pat = re.compile(r'TARGET_FILE:(%s)>|\bTARGET\s+(%s)\b' % ('|'.join(map(re.escape, targets)),
                                                                 '|'.join(map(re.escape, targets))))
-    for root, dirs, files in os.walk(src):
-        dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d != BASE_DIR)
-        for f in sorted(files):
-            if not (f.endswith('.cmake') or f == 'CMakeLists.txt'):
-                continue
-            fp = os.path.join(root, f)
-            for name, line, args, conds in cmake_commands(open(fp, encoding='utf-8', errors='replace').read()):
-                if name != 'add_test':
-                    continue
-                joined = ' '.join(args)
-                if not (pat.search(joined) or any(pat.search(c) for c in conds)):
-                    continue
-                tname = unquote(args[1]) if len(args) > 1 and args[0] == 'NAME' else ''
-                if not tname or '${' in tname:
-                    tname = '%s:%d' % (os.path.relpath(fp, src), line)
-                found.append((tname, ' and '.join('if(%s)' % c for c in conds) or 'no condition'))
+    found = []
+    for fp, line, args, conds in registrations(src):
+        if pat.search(' '.join(args)) or any(pat.search(c) for c in conds):
+            tname = unquote(args[1]) if len(args) > 1 and args[0] == 'NAME' else ''
+            if not tname or '${' in tname:
+                tname = '%s:%d' % (os.path.relpath(fp, src), line)
+            found.append((tname, ' and '.join('if(%s)' % c for c in conds) or 'no condition'))
     return found
 
 
@@ -696,11 +706,15 @@ def answer(a):
         is_cfg = path in configure or (st == 'D' and (path.endswith('.cmake') or path.endswith('CMakeLists.txt')))
         if is_cfg:
             old, new = rng.text(rng.base, path), rng.text(rng.b, path)
-            if code_of(old) == code_of(new):
+            # only CMake's own language has comments this script knows: a template, a Lisp file or JSON the
+            # configure step copies or reads changes whatever changed in it
+            cmake_lang = path.endswith('.cmake') or os.path.basename(path) == 'CMakeLists.txt'
+            if cmake_lang and code_of(old) == code_of(new):
                 comments.append(path)
                 continue
             cfg_changed.append(path)
-            declared |= cache_keys_declared(old) | cache_keys_declared(new)
+            if cmake_lang:
+                declared |= cache_keys_declared(old) | cache_keys_declared(new)
         hit = broad = False
         for n in names:
             r = head.tests[n]
@@ -776,8 +790,8 @@ def answer(a):
             why = 'no test of this tree reads it'
         if others:
             regen = any('XSPE_REGEN' in c for _, c in others)
-            why += '; %s: %s' % ('XSPE_REGEN=ON runs the regen' if regen else 'another configuration runs it',
-                                 ', '.join('%s (under %s)' % o for o in others[:6]) + (' ...' if len(others) > 6 else ''))
+            named = ', '.join('%s (under %s)' % o for o in others[:6]) + (' ...' if len(others) > 6 else '')
+            why += '; %s: %s' % ('XSPE_REGEN=ON runs the regen' if regen else 'another configuration runs it', named)
         else:
             why += ', nor its configure step'
             if HEADER.search(path) and unbuilt:

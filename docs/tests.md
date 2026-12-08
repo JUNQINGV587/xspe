@@ -294,22 +294,24 @@ again), is refused, with both values. A test reaches a changed file when it read
   and a script run by its interpreter (Python, sh) read the whole tree;
 * for a file the build makes (ctil, the kit, the tiles and plans): what ninja reads to make it (`ninja -t
   inputs`), the source files its objects' compile definitions name (ctil's `prelude.lisp` and `clsyms.lisp`) and
-  the headers each object was compiled with (`ninja -t deps`; in a tree not built yet, the object's source and
-  `-I` folders);
+  the headers each object was compiled with (`ninja -t deps`; in a tree not built yet, the headers in the
+  object's source and `-I` folders);
 * what the setup tests of a fixture it requires read (`rec_diff` reads what `rec_search` reads).
 
-A file the configure step reads (`CMakeLists.txt`, a `.cmake` file, `cpmfile.json`) whose comments or layout alone
-changed reaches nothing. Any other change to one reaches the tests that are new, or whose command line, build
-inputs or configure-written files differ from a tree configured from the merge base, as `suite-set.py` compares
-them. The script makes that tree itself in `DIR/affected-base` (a detached worktree and a configure-only build
+A CMake file the configure step reads (`CMakeLists.txt`, a `.cmake` file) whose comments or layout alone changed
+reaches nothing. Any other change to a file the configure step reads (those, `cpmfile.json`, a file it copies)
+reaches the tests that are new, or whose command line, build inputs or configure-written files differ from a tree
+configured from the merge base, as `suite-set.py` compares them. The script makes that tree itself in `DIR/affected-base` (a detached worktree and a configure-only build
 with DIR's cache keys; a key declared in a changed file takes the base's own default, said with both values),
 says where and how long it took, and keeps it for the next run; `--base-build` names one instead. A changed file
 that no test reads, and that the configure step does not read, is said with the tests that run its folder's
 targets in another configuration (a generator's `*_regen` tests, under `-DXSPE_REGEN=ON`).
 
 The output is the `ctest -R '^(...)$'` command, then each test with the changed files that reach it, how many
-tests reach none, and each changed file that reaches no test, with why. `ci_affected_tests` runs it on a
-throwaway project: a git repository with three tests and ranges of one and two commits, and its refusals.
+tests reach none, each changed file that only the tests reading the whole tree read, and each changed file that
+reaches no test, with why. `ci_affected_tests` runs it on a
+throwaway project: a git repository with four tests (a fixture's setup, a test that requires it, one whose
+program the build makes), never built, ranges of one and two commits, and its refusals.
 
 ## The documentation's check
 
