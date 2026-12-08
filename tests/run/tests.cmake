@@ -83,6 +83,20 @@ if(TARGET ${XSPE_PREFIX} AND NOT XSPE_PLATFORM STREQUAL "dos")
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DMACHINE=${XSPE_MACHINE} -DMODE=${XSPE_MODE}
             "-DCPU=${kit_cpu}" "-DCPU_INTERP=${kit_cpu_interp}"
             "-DMODES=${XSPE_MACHINE_MODES}" -DCASES=${PROJECT_SOURCE_DIR}/tests/sys/${XSPE_MACHINE}/kitopts.txt
-            -P ${CMAKE_CURRENT_LIST_DIR}/kitopts.cmake)
+            -DEXPLORE=${XSPE_WITH_EXPLORE} -P ${CMAKE_CURRENT_LIST_DIR}/kitopts.cmake)
     set_tests_properties(kit_options PROPERTIES TIMEOUT 300)
+endif()
+
+# --explore (src/run/explore.lisp, docs/run.md "Explore"), in a kit with the explore switch: a program of the
+# machine's main CPU (tests/run/explore/<machine>.s, ours, its words checked with llvm-mc) through the kit's
+# recompiler, the host code it writes against a golden file (the host addresses a block holds, the interpreter's
+# entries and its link cells, masked: they move from run to run), then a line it does not take, refused with
+# FILE:LINE (explore.cmake)
+if(TARGET ${XSPE_PREFIX} AND XSPE_WITH_EXPLORE AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/explore/${XSPE_MACHINE}.s)
+    add_test(NAME kit_explore
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DPROGRAM=${CMAKE_CURRENT_LIST_DIR}/explore/${XSPE_MACHINE}.s
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/kit_explore_${XSPE_MACHINE}.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/kit_explore
+            ${xspe_golden_args} -P ${CMAKE_CURRENT_LIST_DIR}/explore.cmake)
+    set_tests_properties(kit_explore PROPERTIES TIMEOUT 300 LABELS golden)
 endif()

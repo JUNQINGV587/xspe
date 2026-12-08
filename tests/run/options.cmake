@@ -4,7 +4,8 @@
 # nobody declared (with the declared one it is near), a value that is
 # missing, not a number or outside the option's values, a second IMAGE, no
 # IMAGE, an option the machine refuses without another, --dump-frames with
-# --no-gpu and --control-log without --control; and a setting's file that
+# --no-gpu, --control-log without --control and --explore in a build without
+# the explore switch; and a setting's file that
 # does not open is said (the unix resolute). Each refusal is one line on
 # stderr, the only thing the binary writes (no usage text over it), and the
 # exit status is 2. --help lists the options in their groups with the
@@ -88,6 +89,10 @@ refuse("--net host in a build without the host's network"
 refuse("--net lan in a build without the host's network"
     "--net lan is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off"
     --no-gpu --net lan image)
+# --explore in a build without the explore switch (this binary has no build model): refused with the switch, and
+# --help does not name it (below), which is what the GUI's Explore tab reads
+refuse("--explore in a build without it"
+    "this kit was built without --explore (-DXSPE_WITH_EXPLORE=ON puts it in a build)" --explore prog.s)
 refuse("a control log and no control mode"
     "--control-log (KIT_CONTROL_LOG) logs the control mode's pad commands, and --control is not given: nothing would be logged"
     --no-gpu --control-log ${OUT}/control.log image)
@@ -151,6 +156,9 @@ foreach(want
 endforeach()
 if(NOT rc EQUAL 0 OR NOT err STREQUAL "")
     string(APPEND failed "\n  --help: exit ${rc} (wanted 0), stderr [${err}]")
+endif()
+if(out MATCHES "--explore")
+    string(APPEND failed "\n  --help names --explore, and this build has no explore switch")
 endif()
 if(failed)
     string(APPEND failed "\n  --help said:\n${out}")

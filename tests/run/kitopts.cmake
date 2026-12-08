@@ -8,6 +8,7 @@
 # the CPU (CPU; CPU_INTERP with --interp), the time and the scheduler (before
 # the image is read: none is needed), and the lines a machine's options add to
 # a run's start (its kitopts.txt's > lines) are there.
+# --explore is refused, naming its switch, in a kit built without it (EXPLORE OFF).
 # cmake -DKIT=<kit> -DMACHINE=ps3 -DMODE=hle "-DMODES=hle;mle;lle" "-DCPU=cpu recompiled (--interp: interpreted)"
 #     "-DCPU_INTERP=cpu interpreted (--interp)" [-DCASES=<file>] -P kitopts.cmake
 set(failed "")
@@ -29,6 +30,15 @@ foreach(case
     endif()
     message("${parts}: ${err}")
 endforeach()
+# a kit without the explore switch refuses --explore, naming the switch
+if(NOT EXPLORE)
+    execute_process(COMMAND ${KIT} --explore prog.s OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+    set(want "kit: this kit was built without --explore (-DXSPE_WITH_EXPLORE=ON puts it in a build)${tail}")
+    if(NOT rc EQUAL 2 OR NOT out STREQUAL "" OR NOT err STREQUAL "${want}")
+        string(APPEND failed "\n  --explore prog.s: exit ${rc} (wanted 2), stdout [${out}] (wanted none), stderr [${err}], wanted [${want}]")
+    endif()
+    message("--explore prog.s: ${err}")
+endif()
 
 # the machine's own, from its file of cases when it has one (tests/sys/<machine>/kitopts.txt): a line is the
 # arguments, a space between them, then | and the line wanted after "kit: "; a line that starts with > is a run's
