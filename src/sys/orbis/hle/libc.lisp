@@ -23,13 +23,33 @@
        (and (= ,len ,(length lit))
             ,@(loop for c across lit for i from 0 collect `(= (mem-read 8 (+ ,e ,i)) ,(char-code c)))))))
 
+(defun export-conflict-p (m s h)
+  "does another exported function of module M lie at symbol S's address that the HLE takes over with
+   a function other than H (sym-parse's *SYM-...* are left as they were)"
+  (declare (type u32 m) (type u64 s) (type (signed-byte 32) h))
+  (let ((v (guest-ref oelf-sym value s)) (r 0) (nid *sym-nid*) (lib *sym-lib*))
+    (declare (type u64 v nid) (type u8 r) (type (signed-byte 32) lib))
+    (dotimes (j (floor (aref *mod-symsz* m) (guest-sizeof oelf-sym)))
+      (let* ((o (module-sym m j)) (info (guest-ref oelf-sym info o)))
+        (when (and (= r 0) (/= o s) (= (guest-ref oelf-sym value o) v) (= (logand info 15) 2)
+                   (or (= (ash info -4) 1) (= (ash info -4) 2))
+                   (sym-parse m (+ (aref *mod-strtab* m) (guest-ref oelf-sym name o))))
+          (let ((g (hle-resolve (aref *lib-hash* *sym-lib*) *sym-nid*)))
+            (when (and (>= g 0) (/= g h) (not (hle-todo-p (wrap 32 g))))
+              (setq r 1))))))
+    (setq *sym-nid* nid *sym-lib* lib)
+    (= r 1)))
+
 (defun hle-patch-module (m)
   "when module M is libc.prx: each exported function (STT_FUNC, at least 5 bytes long) the HLE
-   defines (not a TODO) begins with JMP rel32 to its thunk"
+   defines (not a TODO) begins with JMP rel32 to its thunk. One whose address another exported
+   function shares, which the HLE takes over with another function, is left as it is (a jump stands
+   for one function; a PS5 game's libc.prx can be stubs that all share one address): imports of the
+   system's C library reach the HLE without it (link.lisp, bind-symbol)"
   (declare (type u32 m))
   (when (guest-str= (aref *mod-name* m) (aref *mod-namelen* m) "libc.prx")
-    (let ((k 0))
-      (declare (type u32 k))
+    (let ((k 0) (shared 0))
+      (declare (type u32 k shared))
       (dotimes (i (floor (aref *mod-symsz* m) (guest-sizeof oelf-sym)))
         (let* ((s (module-sym m i)) (info (guest-ref oelf-sym info s)) (bind (ash info -4)))
           (when (and (/= (guest-ref oelf-sym value s) 0) (or (= bind 1) (= bind 2)) (= (logand info 15) 2)
@@ -37,12 +57,17 @@
                      (sym-parse m (+ (aref *mod-strtab* m) (guest-ref oelf-sym name s))))
             (let ((h (hle-resolve (aref *lib-hash* *sym-lib*) *sym-nid*)))
               (when (and (>= h 0) (not (hle-todo-p (wrap 32 h))))
-                (let ((a (+ (aref *mod-base* m) (guest-ref oelf-sym value s))))
-                  (mem-write 8 a #xE9)
-                  (mem-write 32 (+ a 1) (wrap 32 (- (+ +thunk-base+ (* 16 h)) (+ a 5))) :le)
-                  (setq k (+ k 1))))))))
+                (if (export-conflict-p m s h)
+                    (setq shared (+ shared 1))
+                    (let ((a (+ (aref *mod-base* m) (guest-ref oelf-sym value s))))
+                      (mem-write 8 a #xE9)
+                      (mem-write 32 (+ a 1) (wrap 32 (- (+ +thunk-base+ (* 16 h)) (+ a 5))) :le)
+                      (setq k (+ k 1)))))))))
       (isa.x86:x86-cache-flush)
-      (say 1 "orbis: libc.prx: " (udec k) " functions taken over by the HLE"))))
+      (say 1 "orbis: libc.prx: " (udec k) " functions taken over by the HLE")
+      (when (> shared 0)
+        (say 1 "orbis: libc.prx: " (udec shared) " functions not taken over: another function the HLE has"
+             " shares their address")))))
 
 ;;; ---- start-up and C++ run time ------------------------------------------------------------------
 ;;; atexit handlers never run (the program's end is the run's); a static guard's first byte says

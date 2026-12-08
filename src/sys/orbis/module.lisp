@@ -17,6 +17,22 @@
 ;;;; versions). Tags and their meaning as shadPS4's src/core/module.cpp
 ;;;; (LoadModuleToMemory, LoadDynamicInfo) and loader/elf.h [SHADPS4];
 ;;;; relocation is link.lisp.
+;;;;
+;;;; The PS5's format. A PS5 module (and a PS5 executable) has no
+;;;; PT_SCE_DYNLIBDATA: its PT_DYNAMIC lies in a PT_LOAD segment (one with no
+;;;; access flags holds the tables), and its tables are named by the
+;;;; standard tags (DT_STRTAB, DT_SYMTAB, DT_RELA, DT_JMPREL ... [ELF]),
+;;;; whose values are addresses relative to the module's base, not offsets
+;;;; into the dynamic library data; its modules and libraries by tags of
+;;;; their own, with the same value layout as the PS4's (the name's offset
+;;;; in bits 0-31, the version in 32-47, the id in 48-63): NEEDED_MODULE_1
+;;;; #x61000045, MODULE_INFO_1 #x61000043, IMPORT_LIB_1 #x61000049,
+;;;; EXPORT_LIB_1 #x61000047 (KytyPS5's src/loader/elf.h and
+;;;; runtimeLinker.cpp, ParseProgramDynamicInfo, GetDynLibs [KYTYPS5]). The
+;;;; size of the symbol table stays DT_SCE_SYMTABSZ. Which format a module
+;;;; has is a property of its file (a PS5 runs both), so the loader reads
+;;;; both; the two sets of tags never meet in one file (KytyPS5 refuses
+;;;; such a file).
 
 (in-package :sys.orbis)
 
@@ -46,6 +62,19 @@
 (defconstant dt-sce-strsz #x61000037)
 (defconstant dt-sce-symtab #x61000039)
 (defconstant dt-sce-symtabsz #x6100003F)
+;; the PS5's format: the standard tags of the tables, the modules' and libraries' own
+(defconstant dt-pltrelsz #x02)
+(defconstant dt-pltgot #x03)
+(defconstant dt-strtab #x05)
+(defconstant dt-symtab #x06)
+(defconstant dt-rela #x07)
+(defconstant dt-relasz #x08)
+(defconstant dt-strsz #x0A)
+(defconstant dt-jmprel #x17)
+(defconstant dt-sce-module-info-1 #x61000043)
+(defconstant dt-sce-needed-module-1 #x61000045)
+(defconstant dt-sce-export-lib-1 #x61000047)
+(defconstant dt-sce-import-lib-1 #x61000049)
 
 ;; the module table: one row per module, a column per field (guest addresses
 ;; are absolute; the tables' are into the copied dynamic library data)
@@ -130,8 +159,9 @@
     found))
 
 (defun module-dynamic (m dyn data)
-  "read the dynamic entries at DYN (a copy in guest memory) into module M's row; DATA is
-   the address of its dynamic library data, which the tables' offsets are into"
+  "read the dynamic entries at DYN (in guest memory) into module M's row; DATA is the address
+   the tables' values are relative to: the dynamic library data (the PS4's format, DT_SCE_ tags),
+   or the module's base (the PS5's, standard tags)"
   (declare (type u32 m) (type u64 dyn data))
   (let ((first-lib *lib-count*) (stroff 0) (e dyn))
     (declare (type u64 stroff e))
@@ -144,19 +174,19 @@
               ((= tag dt-init-arraysz) (setf (aref *mod-init-arraysz* m) v))
               ((= tag dt-preinit-array) (setf (aref *mod-preinit-array* m) v))
               ((= tag dt-preinit-arraysz) (setf (aref *mod-preinit-arraysz* m) v))
-              ((= tag dt-sce-strtab) (setq stroff v))
-              ((= tag dt-sce-strsz) (setf (aref *mod-strsz* m) v))
-              ((= tag dt-sce-symtab) (setf (aref *mod-symtab* m) (+ data v)))
+              ((or (= tag dt-sce-strtab) (= tag dt-strtab)) (setq stroff v))
+              ((or (= tag dt-sce-strsz) (= tag dt-strsz)) (setf (aref *mod-strsz* m) v))
+              ((or (= tag dt-sce-symtab) (= tag dt-symtab)) (setf (aref *mod-symtab* m) (+ data v)))
               ((= tag dt-sce-symtabsz) (setf (aref *mod-symsz* m) v))
-              ((= tag dt-sce-rela) (setf (aref *mod-rela* m) (+ data v)))
-              ((= tag dt-sce-relasz) (setf (aref *mod-relasz* m) v))
-              ((= tag dt-sce-jmprel) (setf (aref *mod-jmprel* m) (+ data v)))
-              ((= tag dt-sce-pltrelsz) (setf (aref *mod-jmprelsz* m) v))
-              ((= tag dt-sce-pltgot) (setf (aref *mod-pltgot* m) v))
-              ((= tag dt-sce-import-lib) (lib-add m lib-import v))
-              ((= tag dt-sce-export-lib) (lib-add m lib-export v))
-              ((= tag dt-sce-needed-module) (lib-add m lib-needed-module v))
-              ((= tag dt-sce-module-info) (lib-add m lib-own-module v)))
+              ((or (= tag dt-sce-rela) (= tag dt-rela)) (setf (aref *mod-rela* m) (+ data v)))
+              ((or (= tag dt-sce-relasz) (= tag dt-relasz)) (setf (aref *mod-relasz* m) v))
+              ((or (= tag dt-sce-jmprel) (= tag dt-jmprel)) (setf (aref *mod-jmprel* m) (+ data v)))
+              ((or (= tag dt-sce-pltrelsz) (= tag dt-pltrelsz)) (setf (aref *mod-jmprelsz* m) v))
+              ((or (= tag dt-sce-pltgot) (= tag dt-pltgot)) (setf (aref *mod-pltgot* m) v))
+              ((or (= tag dt-sce-import-lib) (= tag dt-sce-import-lib-1)) (lib-add m lib-import v))
+              ((or (= tag dt-sce-export-lib) (= tag dt-sce-export-lib-1)) (lib-add m lib-export v))
+              ((or (= tag dt-sce-needed-module) (= tag dt-sce-needed-module-1)) (lib-add m lib-needed-module v))
+              ((or (= tag dt-sce-module-info) (= tag dt-sce-module-info-1)) (lib-add m lib-own-module v)))
         (setq e (+ e 16))))
     (let ((strtab (+ data stroff)))
       (setf (aref *mod-strtab* m) strtab)
@@ -169,8 +199,8 @@
 (defun module-place (m)
   "copy the image's segments to module M's base (set), its dynamic data after them -> FMT-OK or an error"
   (declare (type u32 m))
-  (let ((base (aref *mod-base* m)) (top 0) (dyn 0) (dynsz 0) (lib 0) (libsz 0) (r fmt-ok))
-    (declare (type u64 top dyn dynsz lib libsz) (type (signed-byte 32) r))
+  (let ((base (aref *mod-base* m)) (top 0) (dyn 0) (dynsz 0) (dynva 0) (lib 0) (libsz 0) (r fmt-ok))
+    (declare (type u64 top dyn dynsz dynva lib libsz) (type (signed-byte 32) r))
     ;; the image's extent
     (dotimes (i (img-phnum))
       (let* ((ph (img-phdr i)) (type (guest-ref oelf-phdr type ph)))
@@ -192,7 +222,7 @@
                           (guest-move (wrap 32 (+ base vaddr)) (wrap 32 data) filesz)
                           (say 2 "orbis: segment " (hex (+ base vaddr) 8) " size " (hex memsz 8)
                                " flags " (hex (guest-ref oelf-phdr flags ph) 1))))))
-              ((= type pt-dynamic) (setq dyn (img-segment-data i) dynsz filesz))
+              ((= type pt-dynamic) (setq dyn (img-segment-data i) dynsz filesz dynva vaddr))
               ((= type pt-sce-dynlibdata) (setq lib (img-segment-data i) libsz filesz))
               ((= type pt-tls)
                (setf (aref *mod-tls-image* m) (+ base vaddr) (aref *mod-tls-filesz* m) filesz
@@ -200,15 +230,22 @@
               ((= type pt-gnu-eh-frame) (setf (aref *mod-ehhdr* m) (+ base vaddr) (aref *mod-ehhdrsz* m) memsz))
               ((= type pt-sce-procparam) (setf (aref *mod-procparam* m) (+ base vaddr)))
               ((= type pt-sce-moduleparam) (setf (aref *mod-moduleparam* m) (+ base vaddr))))))
-    (when (and (= r fmt-ok) (or (<= dyn 1) (<= lib 1)))
+    (when (and (= r fmt-ok) (or (<= dyn 1) (= lib 1)))
+      (setq r fmt-e-format))
+    ;; the PS5's format (no dynamic library data): the dynamic section must lie in the loaded image
+    (when (and (= r fmt-ok) (= lib 0) (> (+ dynva dynsz) top))
       (setq r fmt-e-format))
     (when (= r fmt-ok)
-      ;; the dynamic section and the dynamic library data after the image
-      (let* ((dyn-ea (+ base top)) (lib-ea (page-up (+ dyn-ea dynsz) #x1000)))
-        (guest-move (wrap 32 dyn-ea) (wrap 32 dyn) dynsz)
-        (guest-move (wrap 32 lib-ea) (wrap 32 lib) libsz)
-        (setf (aref *mod-end* m) (page-up (+ lib-ea libsz) #x4000))
-        (module-dynamic m dyn-ea lib-ea)))
+      (if (= lib 0)
+          ;; the PS5's: the dynamic section where the image has it, the tables relative to the base
+          (progn (setf (aref *mod-end* m) (+ base top))
+                 (module-dynamic m (+ base dynva) base))
+          ;; the PS4's: the dynamic section and the dynamic library data after the image
+          (let* ((dyn-ea (+ base top)) (lib-ea (page-up (+ dyn-ea dynsz) #x1000)))
+            (guest-move (wrap 32 dyn-ea) (wrap 32 dyn) dynsz)
+            (guest-move (wrap 32 lib-ea) (wrap 32 lib) libsz)
+            (setf (aref *mod-end* m) (page-up (+ lib-ea libsz) #x4000))
+            (module-dynamic m dyn-ea lib-ea))))
     r))
 
 (defun module-load (path len)

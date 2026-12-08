@@ -44,11 +44,15 @@
 (defparameter *tls-static-align* 16)
 
 ;; the HLE's side (hle.lisp's DEFINE-ORBIS-DISPATCH defines them again)
-(declaim (notinline hle-resolve))
+(declaim (notinline hle-resolve hle-todo-p))
 (defun hle-resolve (lib nid)
   "the index of the HLE function of library LIB (a name hash) with NID, or -1"
   (declare (type u64 lib nid) (ignorable lib nid))
   -1)
+(defun hle-todo-p (index)
+  "is HLE function INDEX one known to have no body (defhle-todo)"
+  (declare (type u32 index) (ignorable index))
+  nil)
 
 (defun link-reset ()
   (dotimes (i +exp-slots+) (setf (aref *exp-nid* i) 0 (aref *exp-lib* i) 0 (aref *exp-addr* i) 0))
@@ -147,19 +151,21 @@
                   (text (wrap 32 (aref *mod-name* m)) (aref *mod-namelen* m))))
            (if (= (guest-ref oelf-sym value s) 0) 0 (+ (aref *mod-base* m) (guest-ref oelf-sym value s))))
           (t (let* ((lib (aref *lib-hash* *sym-lib*))
-                    ;; libSceLibcInternal is libc.prx's C library under another name (system modules
-                    ;; import fflush, _Stdout, gmtime from it): its exports for library libc
-                    (a (let ((x (export-find lib *sym-nid*)))
-                         (if (and (= x 0) (= lib (lib-hash "libSceLibcInternal")))
-                             (export-find (lib-hash "libc") *sym-nid*)
-                             x))))
-               (if (/= a 0)
-                   (progn (setq *link-lle* (+ *link-lle* 1)) a)
-                   (let ((h (hle-resolve lib *sym-nid*)))
-                     (if (>= h 0)
-                         (progn (setq *link-hle* (+ *link-hle* 1)) (+ +thunk-base+ (* 16 h)))
-                         (progn (setq *link-unknown* (+ *link-unknown* 1))
-                                (bind-unknown m lib *sym-nid* name))))))))))
+                    (a (export-find lib *sym-nid*))
+                    (h (if (= a 0) (hle-resolve lib *sym-nid*) -1))
+                    (body (if (and (>= h 0) (not (hle-todo-p (wrap 32 h)))) 1 0))
+                    ;; libSceLibcInternal is the system's C library, which no game ships; libc.prx's
+                    ;; library libc is the same C library under another name (system modules import
+                    ;; fflush, _Stdout, gmtime from it): its export, when the HLE has no function of
+                    ;; the NID (or only a TODO). The HLE first, as an import of the system's library:
+                    ;; a PS5 game's libc.prx can be stubs that all share one address (each returns 0)
+                    (b (if (and (= a 0) (= body 0) (= lib (lib-hash "libSceLibcInternal")))
+                           (export-find (lib-hash "libc") *sym-nid*)
+                           a)))
+               (cond ((/= b 0) (setq *link-lle* (+ *link-lle* 1)) b)
+                     ((>= h 0) (setq *link-hle* (+ *link-hle* 1)) (+ +thunk-base+ (* 16 h)))
+                     (t (setq *link-unknown* (+ *link-unknown* 1))
+                        (bind-unknown m lib *sym-nid* name))))))))
 
 (defun module-tls-static (m)
   "give module M (loaded at start-up) its TLS id and place in the static TLS block (variant II:

@@ -3618,6 +3618,23 @@ code is never translated or copied. Cite the file and the commit.
   the PS5's libraries and their NIDs (`core/libs/prx`), and its view of
   the GPU's ISA as gfx1013 (`tools/gfx1013_isa_forms.txt`,
   `tools/isa_profiles.py`).
+- **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
+  `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
+  a PS5 emulator, read for facts only, no code taken (src/sys/orbis,
+  src/sys/ps5, src/isa/rdna): the PS5's format of the dynamic section,
+  the standard tags of the tables relative to the base and the
+  `_1` module and library tags (`src/loader/elf.h`,
+  `src/loader/runtimeLinker.cpp`, ParseProgramDynamicInfo, GetDynLibs);
+  libSceVideoOut's version 2 buffer attribute and registration, their
+  arguments, checks and error codes, and the render-target tile mode of
+  every scan-out buffer (`src/graphics/presentation/videoOut.cpp`,
+  `src/libs/errno.h`); the scan-out pixel formats
+  (`src/graphics/host_gpu/renderer/image/imageInfo.h`,
+  VIDEO_OUT_FORMAT_POLICIES); the render-target tiling inside a 64 KiB
+  block and the block's size in elements
+  (`src/graphics/guest_gpu/tile.cpp`, Gen5RenderTargetOffsetInBlock,
+  LOG2_BLOCK_THIN_64KB; `gpu_defs.h`, kRenderTarget = #x1B); the NIDs of
+  the libraries' functions (`src/libs/*.cpp`, LIB_FUNC).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc
