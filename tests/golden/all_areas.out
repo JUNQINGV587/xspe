@@ -1,3 +1,6 @@
+rec spu fma: covered by isel, no variant fits an instruction's 96 pool reads (needs 118): interpreted
+rec spu fms: covered by isel, no variant fits an instruction's 96 pool reads (needs 120): interpreted
+rec spu fnms: covered by isel, no variant fits an instruction's 96 pool reads (needs 120): interpreted
 PPU 376 instructions
 SPU 194 instructions
 hle 1950777506
