@@ -1,6 +1,6 @@
 <src>/tests/xcc/atomic_bad.c: not lowered, in order: __atomic_load_n's memory order (argument 2) is not a constant
 <src>/tests/xcc/atomic_bad.c: not lowered, in released: __atomic_load_n takes no __ATOMIC_RELEASE
 <src>/tests/xcc/atomic_bad.c: not lowered, in floating: __atomic_load_n on a double: it takes an integer or a pointer of 1, 2, 4 or 8 bytes
-<src>/tests/xcc/atomic_bad.c: not lowered: an initialiser of a static object with the address of the thread-local mine, which each thread has its own of
+<src>/tests/xcc/atomic_bad.c: not lowered, in where: an initialiser of a static object with the address of the thread-local mine, which each thread has its own of
 0 of 3 functions lowered, 0 names undefined
 [exit 1]
