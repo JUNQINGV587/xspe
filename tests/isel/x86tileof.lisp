@@ -5,7 +5,7 @@
 ;;;; list (each operation's first tile), made when it meets a list it has no table of: the tile a search
 ;;;; of those lists finds, for every operation, as a copy (EQUAL, not the same object) too; NIL for an
 ;;;; operation no tile has; the same table while the list is the same, a new one for a list made again;
-;;;; the first of two tiles with one operation.
+;;;; the first of two tiles with one operation. The flag pairs' samples keep core's *UNDEFINED* as it was.
 (in-package :isel)
 (defun search-tile (op)
   (or (find op (x86-scalar-tiles) :key (lambda (x) (getf x :op)) :test #'equal)
@@ -41,3 +41,11 @@
                                                when (mentions-p (getf tl :body) (list (first o))) collect (first o)))
                                   (equal (getf tl :params) (second (first (getf tl :lanes)))))))
                 collect (getf tl :op)))
+;; BT leaves OF and SF undefined, so the samples of its pairs with SETL and the like make undefined values: core's
+;; *UNDEFINED*, which kit.c starts with, stays as the build had it, as it does when the pairs run in workers
+(let ((core:*undefined* 0)
+      (bt (find "BT.R/M64.R64" (isa.x86:x86-form-list) :key (lambda (f) (symbol-name (isa.x86:x86f-name f)))
+                :test #'string=))
+      (consumers (loop for f in (isa.x86:x86-form-list) for c = (x86-cc-condition f) when c collect (cons f c))))
+  (format t "BT r/m64, r64: ~D flag pair tiles, core's *undefined* after their samples: ~D~%"
+          (length (x86-cc-producer-tiles bt consumers)) core:*undefined*))

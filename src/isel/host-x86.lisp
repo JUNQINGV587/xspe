@@ -124,8 +124,11 @@
           (dolist (a xs)
             (dolist (b (cons a ys))
               (when (<= lo b hi) (push (cons a b) pairs)))))
-        ;; the composed condition's value on each pair, once
-        (let* ((fn (eval `(function (lambda (,x ,y) (if ,composed 1 0)))))
+        ;; the composed condition's value on each pair, once. A flag the producer leaves undefined (BT's OF and SF)
+        ;; sets core's *UNDEFINED*, whose value kit.c starts with: the samples keep it as the build had it, whether
+        ;; they run in ctil or in a worker
+        (let* ((core:*undefined* core:*undefined*)
+               (fn (eval `(function (lambda (,x ,y) (if ,composed 1 0)))))
                (want (mapcar (lambda (p) (funcall fn (car p) (cdr p))) pairs)))
           (dolist (c (x86-cc-candidates x y w) nil)
             (let ((g (eval `(function (lambda (,x ,y) (if ,c 1 0))))))
