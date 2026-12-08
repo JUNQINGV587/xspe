@@ -79,6 +79,7 @@ static const struct {
 #define R_OBJ 80			/* the first register of an object */
 #define R_OBJ_END 252		/* one past the last */
 #define R_TP 252		/* the thread pointer: the host sets it per thread */
+#define R_SCR 253		/* a big frame's offsets, past 16 bits */
 #define MAXARG 8
 #define NOOFF 0xffffffffu
 
@@ -145,6 +146,11 @@ static struct {
 	uint32_t ctoroff;
 	/* the function being lowered */
 	uint32_t fi, floc, fsave, *locs, *saves, cfn;
+	/* a function whose frame is above 32752 bytes: each place in it
+	 * reached with a constant in R_SCR, the same words in every pass;
+	 * big_new, one found in this pass 1, which then runs again */
+	uint8_t *big;
+	int big_new;
 	uint32_t fty, retlab;
 	uint32_t fres, fva;		/* the frame slots of R_RES and R_VA */
 	uint32_t *gname, *glab, ngoto, cgoto;	/* the function's labels */
@@ -332,8 +338,25 @@ branch(int op, uint32_t r, uint32_t l)
 static void
 mem(int op, int w, uint32_t r, uint32_t base, int64_t off)
 {
-	if (off < -32768 || off > 32767)
-		refuse("a frame or an offset above 32767 bytes");
+	if (base == R_SP && !L.big[L.fi] && L.pass == 1 && (off < -32768 || off > 32767)) {
+		L.big[L.fi] = 1;	/* pass 1 again, long from the start */
+		L.big_new = 1;
+	}
+	if (base == R_SP && L.big[L.fi]) {
+		/* both halves always, so a pass that does not know the
+		 * frame yet makes as many words as the last one */
+		imm32(O_LI, R_SCR, off);
+		imm32(O_LIH, R_SCR, off >> 32);
+		if (op == O_ADDI) {
+			word(O_ADD, 3, r, base, R_SCR);
+			return;
+		}
+		word(O_ADD, 3, R_SCR, base, R_SCR);
+		base = R_SCR;
+		off = 0;
+	} else if (off < -32768 || off > 32767) {
+		refuse("an offset of %lld bytes from r%u: past 16 bits", (long long)off, base);
+	}
 	if (op == O_ST)
 		word(O_ST, w, (uint32_t)off, base, r);
 	else
@@ -2936,8 +2959,6 @@ function(uint32_t fn)
 	L.ngoto = 0;
 	labels(A_.a[fn]);
 	frame = L.pass == 2 ? (8 + 8 * L.saves[L.fi] + L.locs[L.fi] + 15) / 16 * 16 : 16;
-	if (frame > 32752)
-		refuse("a frame above 32752 bytes");
 	if (L.pass == 2 && L.lst)
 		sb_printf(L.lst, "%s:\n", L.fname);
 	mem(O_ADDI, 0, R_SP, R_SP, -(int64_t)frame);
@@ -2979,6 +3000,10 @@ function(uint32_t fn)
 	if (L.pass == 1) {
 		L.locs[L.fi] = L.floc;
 		L.saves[L.fi] = L.fsave;
+		if ((8 + 8ull * L.fsave + L.floc + 15) / 16 * 16 > 32752 && !L.big[L.fi]) {
+			L.big[L.fi] = 1;
+			L.big_new = 1;
+		}
 	}
 	L.fi++;
 	L.fname = NULL;
@@ -3183,6 +3208,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	}
 	L.locs = xcalloc(nfn + 1, sizeof *L.locs);
 	L.saves = xcalloc(nfn + 1, sizeof *L.saves);
+	L.big = xcalloc(nfn + 1, 1);
 	L.fregs = xcalloc(nfn + 2, sizeof *L.fregs);
 	if (setjmp(L.jb))
 		return 0;
@@ -3212,6 +3238,12 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		if (L.nctor)
 			(void)ctors_off();
 		ctors_fill();
+		if (L.pass == 1 && L.big_new) {
+			/* pass 1 again, the big frames' words long from the start */
+			L.big_new = 0;
+			L.pass = 0;
+			continue;
+		}
 		if (L.pass == 1)
 			L.codewords = L.nw;
 	}
