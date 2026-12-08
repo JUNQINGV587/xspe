@@ -19,6 +19,7 @@
 * [Scripted input](#scripted-input)
 * [Save states](#save-states)
 * [Dumps for debugging](#dumps-for-debugging)
+* [Explore](#explore)
 * [Each machine's page](#each-machines-page)
 * [One machine interface](#one-machine-interface)
 * [The PS3](#the-ps3)
@@ -234,6 +235,7 @@ machine's own are in its page ("Each machine's page").
 | `--net MODE` | loop | the network the console has ("Network"): `loop`, its loopback alone; `off`, none; `lan` and `host`, the host's, in a build with it |
 | `--fullscreen` | off: a window the size of the console's mode | the window full screen, at the screen's resolution, the picture in its aspect; refused with `--headless` and `--no-gpu` |
 | `--help` | off | print the build's machine and mode, the options and the settings, and exit |
+| `--explore FILE` | none: a game runs | a kit built with `-DXSPE_WITH_EXPLORE=ON`: the main CPU's program in FILE through the kit's recompiler, the host code on stdout, no IMAGE ("Explore"); refused in a kit without it |
 
 Examples:
 
@@ -270,6 +272,8 @@ kit: --cpi takes 1 to 64, and was given 0; kit --help lists the options
 | no `IMAGE` | `no IMAGE given (kit [options] IMAGE)` |
 | an option that would do nothing | `--dump-frames (KIT_PRESENT_DUMP) writes the frames the presenter shows, and --no-gpu opens none: no frame would be written` |
 | options a machine does not take together | the machine's own line (its page) |
+| `--explore` in a kit built without it | `this kit was built without --explore (-DXSPE_WITH_EXPLORE=ON puts it in a build)` |
+| `--explore` in a kit whose CPU it cannot show | `--explore shows what the recompiler makes of the main CPU's code, and this kit has none: ...`, with the reason ([Explore](#explore)) |
 
 A value is never clamped or replaced: an option's values are declared with
 it (`:range`, `:one-of` in `define-options`), and the machines'
@@ -770,6 +774,70 @@ pad already), the rest as usual.
   the first frame shown, or at the exit when no frame was shown, and
   only when a lookup was made. The test `nx_nvn_trace` holds the lines.
   These lines also only read.
+
+## Explore
+
+A kit built with `-DXSPE_WITH_EXPLORE=ON` (cmake/switch.cmake; off by
+default) is also a compiler explorer: `--explore FILE` reads a program of
+the machine's main CPU from FILE, puts it through the kit's own recompiler,
+and writes the host code that the recompiler makes on stdout. It takes no
+IMAGE and runs no game. tools/gui's Explore tab runs it (tools/gui/README.md).
+
+```
+$ build-nx/kit.nx.a57.hle --explore tests/run/explore/nx.s
+; a64 on x86-64: 7 guest instructions from 0x00010000, through the kit's recompiler
+; block at 0x00010000: 6 instructions, 4 native, 2 interpreted; 439 bytes
+...
+; 00010000: 91048C41  [add-addsub-imm-64, native]
+0034: 4D 89 EB                       mov r11, r13
+0037: 49 81 C3 23 01 00 00           add r11, 0x123
+```
+
+FILE is text, at most 65536 bytes, one statement a line:
+
+- `name:` is a label. A label can come before a statement on the same line.
+- `.org ADDRESS` puts the program there (0x10000 by default), before its
+  first word.
+- `.word`, `.long`, `.inst` or `.4byte`, with one or more 32-bit values or
+  labels, gives the words.
+- Any other line is an instruction in the guest's assembler (below).
+  Operands are numbers (decimal, `0x` hexadecimal, negative), labels, or
+  registers (letters and then a number, such as `r3`; a `%` or `$` before
+  one is skipped). Commas and parentheses separate operands, so
+  `lwz r4, 8(r5)` has three.
+- A comment starts with `;` or `//`, or with `#` at the start of a line.
+
+The program is cut into blocks as the recompiler cuts a game's code (at
+most 64 instructions, up to a branch). For each block the output has:
+
+- a header line: the guest address, the instructions, how many are native
+  (translated) and how many interpreted (the block calls the interpreter
+  for them), and the size of the host code;
+- the exit sequence (the block leaves through it), then the entry;
+- for each guest instruction, a line `; ADDRESS: WORD  SOURCE  [name,
+  native|interpreted]` and the host instructions it became;
+- the end (the guest's pc and the instruction count stored, the link to the
+  next block), then the constant pool as `.quad` lines when the block has
+  one.
+
+Each host instruction is shown as its offset in the block, its bytes, and
+the instruction in Intel syntax ([SDM], docs/refs.md), decoded by the kit's x86 tables
+(src/isa/x86/dis.lisp, from the same forms that the recompiler emits). The
+host addresses in the code (the interpreter's entries, the link cells) are
+the kit's own and differ from build to build. An error stops the run with
+one line on stderr, `kit: FILE:LINE: what is wrong`, and exit status 1.
+
+| Machine | `--explore` |
+|---|---|
+| nx, ounce (A64) | yes, words only: xspe has no A64 assembler, so the program is `.word` lines |
+| ps3 (PPU), gc (Gekko) | yes, with the PPU assembler of src/isa/ppc/asm.lisp and its extended mnemonics (`li`, `mr`, `bne`, `blr`, ...); gc is not tested |
+| n64, ps1, ps2, psp (MIPS); ctr, gba, nds, vita (A32) | refused: their recompilers translate through block.lisp's hooks, which the explorer does not drive yet |
+| a build with `-DXSPE_MACHINE_INTERP=ON`, or a machine with no recompiler on the host | refused, with the reason |
+| an i386 host | the host code as bytes only (the disassembler is x86-64's) |
+
+The PPU's SPU blocks are not shown: `--explore` shows the main CPU. A build
+for MS-DOS refuses `-DXSPE_WITH_EXPLORE=ON` at configure time, because the
+dos resolute does not read FILE.
 
 ## Each machine's page
 

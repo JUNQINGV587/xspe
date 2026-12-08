@@ -94,6 +94,11 @@ if(XSPE_GPU STREQUAL "vk-rocm" OR XSPE_GPU STREQUAL "rocm")
     set(xspe_rocm_rt ON)
     string(APPEND xspe_gpu_resolutes ,hsa)
 endif()
+if(XSPE_PLATFORM STREQUAL "dos" AND XSPE_WITH_EXPLORE)
+    # --explore reads its FILE with the C library (host-arg-file-read), which the dos resolute has not
+    message(FATAL_ERROR "XSPE_WITH_EXPLORE=ON on MS-DOS: the dos resolute does not read --explore's FILE "
+        "(host-arg-file-read, src/run/explore.lisp); -DXSPE_WITH_EXPLORE=OFF")
+endif()
 if(XSPE_PLATFORM STREQUAL "dos")
     include(${PROJECT_SOURCE_DIR}/cmake/dosplat.cmake)
     set(xspe_resolutes dos${xspe_dos_gpu_resolutes})

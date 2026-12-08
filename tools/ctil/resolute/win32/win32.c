@@ -2012,6 +2012,27 @@ int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
 	return k < strlen(a) ? (int32_t)(unsigned char)a[k] : -1;
 }
 
+/* the file named by argument I read into BUF, at most MAX bytes (--explore FILE, src/run/explore.lisp) ->
+ * its length; -1 when it cannot be read, -2 when it is longer than MAX */
+int32_t CTIL_N(host_arg_file_read)(uint32_t i, uint8_t *buf, uint32_t max)
+{
+	FILE *f;
+	size_t n;
+	if ((int64_t)i + 1 >= CTIL_N(argc))
+		return -1;
+	f = fopen(CTIL_N(argv)[i + 1], "rb");
+	if (!f)
+		return -1;
+	n = fread(buf, 1, max, f);
+	if (ferror(f) || (n == max && fgetc(f) != EOF)) {
+		int longer = !ferror(f);
+		fclose(f);
+		return longer ? -2 : -1;
+	}
+	fclose(f);
+	return (int32_t)n;
+}
+
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 {
 	char var[256];

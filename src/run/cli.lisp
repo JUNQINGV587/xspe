@@ -37,6 +37,9 @@
 ;;;;                                            a line of the usage text only
 ;;;;   (:group "text")                          a line of the usage text: a title
 ;;;;                                            for the options after it
+;;;;   (:refuse "--name" "why")                 an option this build left out
+;;;;                                            (a switch off): refused with WHY,
+;;;;                                            and no line of the usage text
 ;;;;
 ;;;; Nothing wrong is taken silently: an option nobody declared, a value that
 ;;;; is missing, not a number or outside the option's values, and a second
@@ -222,7 +225,8 @@
                                         (usage-line (third o) nil
                                                     (if (or (null at) (= at (length name))) (subseq what (length name)) what))))
                                 (:env (usage-line (format nil "KIT_~A" (second o)) (third o) (fourth o)))
-                                (:group (format nil "~A~%" (second o)))))))
+                                (:group (format nil "~A~%" (second o)))
+                                (:refuse "")))))
     (let ((positional (find :arg options :key #'first)))
       `(progn
          (defun ,usage ()
@@ -309,6 +313,10 @@
                               (unless (= (host-arg-byte ,i 0) -2)
                                 (setq ,(third o) ,i))
                               (loop (when (= (host-arg-byte ,i 0) -2) (return)) (setq ,i (+ ,i 1)))))
+                           (:refuse
+                            `((arg-is ,i ,(second o))
+                              (option-error (host-write-string ,(third o)))
+                              (return -1)))
                            (:setting
                             `((arg-is ,i ,(second o))
                               (when (/= (host-arg-setting ,(third o) (+ ,i 1)) 0)

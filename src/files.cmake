@@ -278,3 +278,9 @@ endif()
 # the machine's entry for the emulator binary (src/CMakeLists.txt): loaded
 # after everything else, and only by the binary
 set(XSPE_MAIN ${XSPE_MACHINE_MAIN})
+# --explore's run (src/run/explore.lisp) after it, in a build with the explore switch and a recompiler (src/rec's
+# share of it, rec/explore.lisp, is loaded with the recompiler): the binary's alone, so that a test that loads
+# src/run reads none of src/rec
+if(XSPE_WITH_EXPLORE AND xspe_rec_pairs)
+    list(APPEND XSPE_MAIN ${CMAKE_CURRENT_LIST_DIR}/run/explore.lisp)
+endif()

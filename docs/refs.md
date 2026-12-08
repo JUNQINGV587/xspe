@@ -1924,6 +1924,13 @@ they belong to.
   errata R-2 (VINTRP's VOP3 opcodes from 200h) and R-3 (DS's GDS and OP
   one bit higher than Table 94 says).
 
+- **[LLVMMC-EXPLORE]** LLVM 19.1.7, `llvm-mc -show-encoding` with
+  `-triple=aarch64` and `-triple=powerpc64` (the FreeBSD package
+  `llvm19-19.1.7_4`, `/usr/local/bin/llvm-mc`): the words of the programs
+  tests/run/explore/nx.s and ps3.s (kit_explore), and the x86-64 encodings
+  of the explorer's output checked with `-triple=x86_64 --disassemble`
+  (src/isa/x86/dis.lisp).
+
 - **[LLVMAMDGPU]** LLVM 23, *User Guide for AMDGPU Backend*
   (`llvm/docs/AMDGPUUsage.rst`, https://llvm.org/docs/AMDGPUUsage.html),
   "ELF Code Object" and "Code Object V3 and above": the header's OS ABI,

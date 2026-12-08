@@ -84,6 +84,8 @@
 (defparameter *opt-video-aspect* 0)    ; the index of --video-aspect's word, in the machine's words (its first: the default)
 (declaim (type u64 *opt-interp*))
 (defparameter *opt-interp* 0)          ; --interp: the CPU interpreted in a build with its recompiler (CPU-RECOMPILED-P)
+(declaim (type u32 *opt-explore*))
+(defparameter *opt-explore* arg-none)  ; --explore FILE: the argument's index (a build with the explore switch)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *shared-options*
@@ -129,6 +131,13 @@
       (:env "INPUT" "none" "none: no SDL input, pad 0 connected with nothing pressed (default: the keyboard and the first gamepad)")
       (:env "PAD_LIVE" "FILE" "a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are (the tests' hand; default: none)"))
     "the settings every machine's binary reads")
+  ;; --explore (docs/run.md, "Explore"): in a build with the explore switch an option, else refused with the switch
+  ;; that puts it in a build (and no line of --help, which the GUI reads for it)
+  (defun explore-option ()
+    (if (member :explore (core::build-features))
+        '(:path "--explore" *opt-explore* "FILE"
+          "the main CPU's assembly in FILE (or its words, .word) through the kit's recompiler: the host code it makes, disassembled, on stdout; no IMAGE (docs/run.md, \"Explore\")")
+        '(:refuse "--explore" "this kit was built without --explore (-DXSPE_WITH_EXPLORE=ON puts it in a build)")))
   ;; the machine's recompiler (cmake/switch.cmake: XSPE_MACHINE_REC, the interp switch; docs/rec.md)
   (defun rec-pairs ()
     "the machine's recompiler pairs onto the CPU host (the build model's :rec), whether the interp switch leaves
@@ -157,6 +166,7 @@
        (:arg *opt-image* "IMAGE" ,image)
        (:group "options of every machine:")
        ,@*shared-options*
+       ,(explore-option)
        ,@(when own `((:group "options of this machine:") ,@own))
        (:group "settings with no option (environment variables; an option's is named in [ ]):")
        ,@*shared-settings* ,@settings)))
@@ -558,6 +568,24 @@
                      (say 0 "error: no trace on this machine"))))
             (otherwise (say 0 "error: not a command"))))))))
 
+(defmacro explore-refusal ()
+  "why this kit's --explore has nothing to show: it has no recompiler for the main CPU that the explorer drives"
+  `(option-error
+     (host-write-string
+       ,(format nil "--explore shows what the recompiler makes of the main CPU's code, and this kit has none: ~A"
+                (cond ((and (rec-pairs) (member :interp (core::build-features)))
+                       "it was built with -DXSPE_MACHINE_INTERP=ON")
+                      ((rec-pairs)
+                       "its recompiler translates through block.lisp's hooks, which the explorer does not drive yet (docs/run.md, \"Explore\")")
+                      (t "the machine's CPU is interpreted on this host"))))))
+
+(defun explore-main (arg)
+  "--explore FILE (argument ARG) -> the exit status. src/run/explore.lisp defines it again in a build whose main
+   CPU has the explorer; here it is refused (the command line's status)"
+  (declare (type u32 arg) (ignorable arg))
+  (explore-refusal)
+  2)
+
 (defun shared-options-check ()
   "the shared options that are given for nothing -> 0, or -1 after saying which"
   (cond ((and (= *opt-no-gpu* 1) (= (host-setting-given "PRESENT_DUMP") 1))
@@ -600,6 +628,13 @@
     (say-build)
     (usage)
     (return-from run-main 0))
+  (unless (= *opt-explore* arg-none)
+    (unless (= *opt-image* arg-none)
+      (option-error (host-write-string "--explore FILE runs no game, and was given the IMAGE '")
+                    (say-arg *opt-image*)
+                    (host-write-string "'"))
+      (return-from run-main 2))
+    (return-from run-main (explore-main *opt-explore*)))
   (when (= *opt-image* arg-none)
     (option-error (host-write-string "no IMAGE given (kit [options] IMAGE)"))
     (return-from run-main 2))

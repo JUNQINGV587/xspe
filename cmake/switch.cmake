@@ -327,6 +327,11 @@ xspe_switch(isel-superopt VAR XSPE_ISEL_SUPEROPT DEFAULT ON
     DOC "run the ported superoptimization engines (e-graph/fusion, SAT holes/snippet DB, STOKE MCMC) during isel plan search")
 xspe_switch(stoke-gpu VAR XSPE_STOKE_GPU DEFAULT OFF
     DOC "use Vulkan GPU-parallel chains in STOKE MCMC during isel plan search and register ctil_stoke_gpu")
+# The kit as a Compiler Explorer (tools/gui's Explore tab): --explore FILE puts the main CPU's code in FILE through
+# the kit's own recompiler and writes the host code it makes (docs/run.md, "Explore"). Off by default: the kit is
+# then without the guest's assembler tables and the host's disassembler, and refuses --explore with a message.
+xspe_switch(explore VAR XSPE_WITH_EXPLORE DEFAULT OFF
+    DOC "the kit's --explore FILE: the main CPU's assembly (or its words) through the kit's recompiler, the host code written disassembled (docs/run.md, \"Explore\"); off: --explore is refused")
 
 # ---- <build>/gen/build.lisp ----
 

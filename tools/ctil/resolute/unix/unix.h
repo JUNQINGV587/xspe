@@ -237,6 +237,8 @@ static inline void CTIL_N(host_rec_count_add)(uint32_t k, uint64_t n)
  * time, sleeping, the exit status main returns */
 int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k);
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i);
+/* the file argument I names read into BUF (--explore's, src/run/explore.lisp) */
+int32_t CTIL_N(host_arg_file_read)(uint32_t i, uint8_t *buf, uint32_t max);
 void CTIL_N(host_write_char)(uint32_t c);
 void CTIL_N(host_console_error)(uint8_t on);
 uint8_t CTIL_N(host_setting_given)(const char *name);
