@@ -151,6 +151,17 @@ an infinity = its magnitude's bits: (:proved)
 NaN bits, sampled by the run: 0 of 2000 differ
 a mode that is a value, as a choice of modes, sampled by the run: 0 of 1400 differ
 inexact as two directed results, sampled by the run: 0 of 3600 differ
+a fused multiply-add's invalid flag: (or (and (> (logand d 9223372036854775807) 9218868437227405312) (= (logand d 2251799813685248) 0)) (and (> (logand e 9223372036854775807) 9218868437227405312) (= (logand e 2251799813685248) 0)) (and (> (logand f 9223372036854775807) 9218868437227405312) (= (logand f 2251799813685248) 0)) (and (not (> (logand f 9223372036854775807) 9218868437227405312)) (or (and (= (logand d 9223372036854775807) 9218868437227405312) (= (logand e 9223372036854775807) 0)) (and (= (logand d 9223372036854775807) 0) (= (logand e 9223372036854775807) 9218868437227405312)))) (and (or (and (= (logand d 9223372036854775807) 9218868437227405312) (not (> (logand e 9223372036854775807) 9218868437227405312))) (and (= (logand e 9223372036854775807) 9218868437227405312) (not (> (logand d 9223372036854775807) 9218868437227405312)))) (= (logand f 9223372036854775807) 9218868437227405312) (/= (logand (logxor d e f) 9223372036854775808) 0)))
+a fused multiply-add's overflow flag: (and (= (logand (ffma :f64 :rne d e f) 9223372036854775807) 9218868437227405312) (not (= (logand d 9223372036854775807) 9218868437227405312)) (not (= (logand e 9223372036854775807) 9218868437227405312)) (not (= (logand f 9223372036854775807) 9218868437227405312)))
+a fused multiply-add's underflow flag: (and (not (= (ffma :f64 :rup d e f) (ffma :f64 :rdn d e f))) (not (and (= (logand (ffma :f64 :rup d e f) 9223372036854775807) 0) (= (logand (ffma :f64 :rdn d e f) 9223372036854775807) 0))) (or (= (logand (ffma :f64 :rup d e f) 9218868437227405312) 0) (= (logand (ffma :f64 :rdn d e f) 9218868437227405312) 0)))
+an overflow flag toward zero has no spelling: nil
+an underflow flag with tininess after rounding has none: nil
+invalid by the operands' classes, sampled by the run: 0 of 10800 differ
+overflow to nearest as an infinite result of finite operands, sampled by the run: 0 of 3600 differ
+underflow before rounding as an inexact directed result under the least normal, sampled by the run: 0 of 10800 differ
+  overflow as an infinite result alone: 196 of 3600 differ
+  underflow without the zero clause, on x + -x: 400 of 400 differ
+  invalid with no test of a NaN addend, on 0 * inf + a quiet NaN: 400 of 400 differ
 directed sums of singles: 5000 pairs, 298 NaN operands, 634 infinite sums
 sum in rtz = FDIR-SUM32: 0 of 5000 differ
   without the overflow case: 581 differ; the operands unordered: 658 differ

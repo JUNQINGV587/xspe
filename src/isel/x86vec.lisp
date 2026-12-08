@@ -899,13 +899,60 @@
                  (list `(vmap 64 (lambda (a b) (logior (ash a (- ,k)) (wrap 64 (ash b (- 64 ,k)))))
                               ,x (ash ,x -64)))))))))
 
+  (defun x86-flag-alternatives (expr kind)
+    "a choice on a guest's overflow (to nearest), underflow (tininess before rounding) or inexact flag of a
+     binary64 sum, difference, product or fused multiply-add, or of a binary64 rounded to binary32
+     (fexact.lisp's FEXACT-FLAG-TEST and FEXACT-INEXACT-TEST: the SPU's doubles with the FPSCR's flags
+     kept), as tests of x86's own exact values (X86-EXACT-BODY, X86-EXACT-CVT-BODY): the result in the
+     mode for an overflow, the two directed results for the others. Where the result is a NaN x86's value
+     is another NaN than the primitive's, the same one in every mode and neither an infinity nor under
+     the least normal, so each test reads the same on both; each one an equality of 64-bit values, which
+     a compare and a CMOV cover. The directed results are EVEX forms with embedded rounding: a build CPU
+     without AVX-512F has no tile for them"
+    (when (and (eq kind :i64) (consp expr) (eq (car expr) 'if) (= (length expr) 4))
+      (let ((parts (fexact-flag-parts (second expr))))
+        (when parts
+          (destructuring-bind (k op tiny negated) parts
+            (let* ((at (fexact-mode-position op))
+                   (cvt (and (eq (car op) 'fcvt) (eq (second op) :f32) (eq (third op) :f64)))
+                   (yes (if negated (fourth expr) (third expr)))
+                   (no (if negated (third expr) (fourth expr))))
+              (when (and at (keywordp (nth at op))
+                         (or cvt (and (member (car op) '(fadd fsub fmul ffma)) (eq (second op) :f64))))
+                (multiple-value-bind (mag inf) (if cvt (values #x7FFFFFFF #x7F800000)
+                                                   (values #x7FFFFFFFFFFFFFFF #x7FF0000000000000))
+                  (flet ((in-mode (m)
+                           (if cvt
+                               (x86-exact-cvt-body :f32 :f64 m (fifth op))
+                               (x86-exact-body op m))))
+                    (case k
+                      (4 (when (eq (nth at op) :rne)
+                           (let ((r (in-mode :rne)))
+                             (list `(if (= (logand ,r ,mag) ,inf)
+                                        ,(reduce (lambda (v rest) `(if (= (logand ,v #x7FFFFFFFFFFFFFFF) #x7FF0000000000000) ,no ,rest))
+                                                 (nthcdr (1+ at) op) :from-end t :initial-value yes)
+                                        ,no)))))
+                      ((8 16)
+                       (when (or (= k 16) (eq tiny :before))
+                         (let* ((u (in-mode :rup)) (d (in-mode :rdn))
+                                (tiny-test (if (= k 16)
+                                               yes
+                                               `(if (= (logand ,u ,inf) 0) ,yes (if (= (logand ,d ,inf) 0) ,yes ,no)))))
+                           (list `(if (= ,u ,d) ,no
+                                      (if (= (logand ,u ,mag) 0)
+                                          (if (= (logand ,d ,mag) 0) ,no ,tiny-test)
+                                          ,tiny-test))))))
+                      (t nil)))))))))))
+
   (defun x86-scalar-alternatives (expr kind)
     "the x86 host's alternatives for the scalar cover: the core's (VOCABULARY-ALTERNATIVES), a guest
      NaN rule as x86's (X86-NAN-RULE-ALTERNATIVES, X86-SINGLE-RULE-ALTERNATIVES,
-     X86-ROUND-SINGLE-ALTERNATIVES) and a 128-bit shift by under 64 bits in 64-bit lanes
+     X86-ROUND-SINGLE-ALTERNATIVES), a choice on a float flag as one on x86's exact values
+     (X86-FLAG-ALTERNATIVES) and a 128-bit shift by under 64 bits in 64-bit lanes
      (X86-FUNNEL-ALTERNATIVES)"
     (append (vocabulary-alternatives expr kind) (x86-nan-rule-alternatives expr kind)
             (x86-single-rule-alternatives expr kind) (x86-round-single-alternatives expr kind)
+            (x86-flag-alternatives expr kind)
             (x86-funnel-alternatives expr kind)))
 
   (defun x86-finite-p (x)

@@ -585,7 +585,57 @@
       (format t "  without its zero clause, on x + -x: ~D of ~D differ~%" (car r) (cdr r)))
     (dolist (name (list "NaN bits" *fexact-mode-case* *fexact-inexact-case*))
       (let ((c (assoc name (fexact-check) :test #'string=)))
-        (format t "~A, sampled by the run: ~D of ~D differ~%" (car c) (cadr c) (cddr c))))))
+        (format t "~A, sampled by the run: ~D of ~D differ~%" (car c) (cadr c) (cddr c))))
+    ;; the other flags by the operands' classes and the results (FEXACT-FLAG-TEST): each spelling, its samples
+    ;; of the run, and each clause shown needed on the same operands (a spelling without it differs)
+    (dolist (flag '((1 "invalid") (4 "overflow") (8 "underflow")))
+      (let ((sp (fexact-flag-test `(/= (logand (fflags ffma :f64 :rne d e f :tiny :before) ,(first flag)) 0))))
+        (format t "a fused multiply-add's ~A flag: ~(~S~)~%" (second flag) (first sp))))
+    (format t "an overflow flag toward zero has no spelling: ~(~S~)~%"
+            (fexact-flag-test '(/= (logand (fflags fmul :f64 :rtz d e) 4) 0)))
+    (format t "an underflow flag with tininess after rounding has none: ~(~S~)~%"
+            (fexact-flag-test '(/= (logand (fflags fmul :f64 :rne d e) 8) 0)))
+    (dolist (name (list *fexact-invalid-case* *fexact-overflow-case* *fexact-underflow-case*))
+      (let ((c (assoc name (fexact-check) :test #'string=)))
+        (format t "~A, sampled by the run: ~D of ~D differ~%" (car c) (cadr c) (cddr c))))
+    ;; each clause needed: the spelling without it differs, on operands that reach the clause. Samples of
+    ;; their own, so that the sections after these draw what they drew before
+    (let ((*seed* 20261208))
+      (flet ((wrong (what pairs change)
+               (let ((r (fexact-differences (mapcar (lambda (p) (list (first p) (funcall change (second p)))) pairs))))
+                 (format t "  ~A: ~D of ~D differ~%" what (car r) (cdr r))))
+             (pair (e k)
+               (let ((test `(/= (logand (fflags ,@e :tiny :before) ,k) 0)))
+                 (list `(b2i ,test) `(b2i ,(first (fexact-flag-test test)))))))
+        ;; an infinite operand's infinite result is no overflow
+        (wrong "overflow as an infinite result alone" (fexact-flag-pairs 4 '(:rne))
+               (lambda (x) (labels ((cut (y) (cond ((atom y) y)
+                                                   ((and (eq (car y) 'and) (> (length y) 2) (consp (third y))
+                                                         (eq (car (third y)) 'not))
+                                                    (list 'and (second y)))
+                                                   (t (mapcar #'cut y)))))
+                             (cut x))))
+        ;; x + -x, x finite and not zero, is an exact +0 upward and -0 downward: two results that differ, under
+        ;; the least normal, and no underflow
+        (let ((a '(logior (ash (bit-at x 31) 63) (ash (+ 1 (bit-field y 0 10)) 52) (ash (bit-field x 0 23) 29))))
+          (wrong "underflow without the zero clause, on x + -x" (list (pair `(fadd :f64 :rne ,a (fneg :f64 ,a)) 8)
+                                                                      (pair `(fadd :f64 :rup ,a (fneg :f64 ,a)) 8))
+                 (lambda (x) (labels ((cut (y) (cond ((atom y) y)
+                                                     ((and (eq (car y) 'and) (= (length y) 4) (consp (third y))
+                                                           (eq (car (third y)) 'not) (consp (second (third y)))
+                                                           (eq (car (second (third y))) 'and))
+                                                      (list 'and (second y) (fourth y)))
+                                                     (t (mapcar #'cut y)))))
+                               (cut x)))))
+        ;; a quiet NaN addend keeps a zero times an infinity quiet (src/core/float.lisp's IEEE-FMA)
+        (let ((zero '(ash (bit-at x 31) 63)) (inf '(logior (ash (bit-at y 31) 63) #x7FF0000000000000))
+              (qnan '(logior #x7FF8000000000000 (ash (bit-at z 31) 63) (bit-field z 0 23))))
+          (wrong "invalid with no test of a NaN addend, on 0 * inf + a quiet NaN"
+                 (list (pair `(ffma :f64 :rne ,zero ,inf ,qnan) 1) (pair `(ffma :f64 :rne ,inf ,zero ,qnan) 1))
+                 (lambda (x) (labels ((cut (y) (cond ((atom y) y)
+                                                     ((and (eq (car y) 'not) (consp (second y)) (eq (car (second y)) '>)) t)
+                                                     (t (mapcar #'cut y)))))
+                               (cut x)))))))))
 
 ;; 4. A sum of singles in a directed rounding as TwoSum's step for every operand
 ;; (FDIR-SUM32, step 9's G8: SM53's FADD .RM .RP .RZ on SPIR-V): the rule against

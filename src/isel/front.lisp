@@ -711,8 +711,8 @@
                                                          drop-flags fpr-compat)
     "-> GUEST-EFFECTS of INSN with the slots of SEEDS among SLOTS and their fields
      folded, and the seed guards the effects read; :fail when they read such a
-     slot otherwise than through a seed's field (or not at all: the plain
-     effects are the instruction's then)"
+     slot that is none of SLOTS otherwise than through a seed's field, or write
+     it (or read none: the plain effects are the instruction's then)"
     (let* ((extra (loop for sd in seeds
                         for sl = (find-if (lambda (s) (core::same-name-p (car s) (first sd))) (guest-slots isa))
                         when (and sl (not (assoc (car sl) slots))) collect sl))
@@ -727,7 +727,12 @@
                    (folded (mapcar (lambda (e) (cons (car e) (simp (static-fold (simp (cond-as-if (let-inline (seed-fold (cdr e) used))))))))
                                    effects)))
               (if (or (null used)
-                      (some (lambda (sd) (mentions-slot-p (mapcar #'cdr folded) (first sd))) used)
+                      ;; a slot the pair leaves out is no leaf of its plans: nothing may read it but through
+                      ;; the seed's field. One the pair holds (the SPU's FPSCR, whose flags its doubles or
+                      ;; into it) is read as any other slot; the field's guard is the variant's all the same
+                      (some (lambda (sd) (and (find-if (lambda (x) (core::same-name-p (car x) (first sd))) extra)
+                                              (mentions-slot-p (mapcar #'cdr folded) (first sd))))
+                            used)
                       (some (lambda (e) (and (eq (car (car e)) :slot)
                                              (some (lambda (x) (core::same-name-p (car x) (second (car e)))) extra)))
                             folded))

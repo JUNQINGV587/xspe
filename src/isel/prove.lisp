@@ -844,6 +844,11 @@
            ((and (member op '(= /=)) (fexact-inexact-test x))
             (pushnew *fexact-inexact-case* *prove-exact* :test #'string=)
             (blast-bool (fexact-inexact-test x) env))
+           ;; an overflow, underflow or invalid flag: its operands' classes and its results (fexact.lisp)
+           ((and (member op '(= /=)) (fexact-flag-test x))
+            (let ((spelled (fexact-flag-test x)))
+              (pushnew (second spelled) *prove-exact* :test #'string=)
+              (blast-bool (first spelled) env)))
            ((member op '(= /= < > <= >=))
             (let ((vs (blast-args args env nil)) (r 1))
               (loop for (a b) on vs while b

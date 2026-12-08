@@ -494,9 +494,10 @@
   (defun fexact-spell-test (test)
     "TEST with each float zero, NaN and infinity test, comparison and
      compared sign spelled by its bits (FBITS-ALTERNATIVES), a comparison's 1
-     or 0 read as the test, and a test of an inexact flag by the operation's
-     directed results (FEXACT-INEXACT-TEST); nil when none of them has such a
-     spelling"
+     or 0 read as the test, a test of an inexact flag by the operation's
+     directed results (FEXACT-INEXACT-TEST), and one of an overflow, underflow or
+     invalid flag by its operands and results (FEXACT-FLAG-TEST); nil when none
+     of them has such a spelling"
     (let ((changed nil))
       (labels ((spell (x)
                  (cond ((atom x) x)
@@ -514,6 +515,8 @@
                           (if alt (progn (setq changed t) alt) x)))
                        ;; an operation's inexact flag: its two directed results
                        ((fexact-inexact-test x) (setq changed t) (fexact-inexact-test x))
+                       ;; its overflow, underflow or invalid flag: its operands' classes and its results
+                       ((fexact-flag-test x) (setq changed t) (first (fexact-flag-test x)))
                        ;; (= (flt ...) 1) and (= (flt ...) 0), fle and feq alike
                        ((and (eq (car x) '=) (= (length x) 3) (member (third x) '(0 1))
                              (consp (second x)) (member (car (second x)) '(flt fle feq)))
@@ -738,6 +741,9 @@
   (defparameter *fexact-fdir32-case* "Fast2Sum step of a single"
     "the case the prover cites for FDIR-SUM32's spelling (prove.lisp, *PROVE-FDIR32*)")
   (defparameter *fexact-inexact-case* "inexact as two directed results")
+  (defparameter *fexact-overflow-case* "overflow to nearest as an infinite result of finite operands")
+  (defparameter *fexact-underflow-case* "underflow before rounding as an inexact directed result under the least normal")
+  (defparameter *fexact-invalid-case* "invalid by the operands' classes")
   (defparameter *fexact-f32-compare-case* "a single's comparison by its bits"
     "the case the prover cites for FEXACT-F32-COMPARE's spelling (prove.lisp, FLOAT-EXACT-SPELLING)")
 
@@ -850,6 +856,92 @@
                     inex
                     (if (and (consp inex) (eq (car inex) 'not)) (second inex) `(not ,inex))))))))))
 
+  (defun fexact-class-test (class fmt x)
+    "X, a binary32 or binary64 pattern, of CLASS (:nan, :snan, :inf, :zero, or :exp0: a zero or a denormal),
+     as a test of its bits"
+    (multiple-value-bind (mag inf quiet)
+        (ecase fmt
+          (:f64 (values #x7FFFFFFFFFFFFFFF #x7FF0000000000000 (ash 1 51)))
+          (:f32 (values #x7FFFFFFF #x7F800000 (ash 1 22))))
+      (ecase class
+        (:nan `(> (logand ,x ,mag) ,inf))
+        (:snan `(and (> (logand ,x ,mag) ,inf) (= (logand ,x ,quiet) 0)))
+        (:inf `(= (logand ,x ,mag) ,inf))
+        (:zero `(= (logand ,x ,mag) 0))
+        (:exp0 `(= (logand ,x ,inf) 0)))))
+
+  (defun fexact-flag-parts (test)
+    "TEST, (/= (logand (fflags OP . ARGS) K) 0) or the same with =, K a flag's bit -> (K, the operation
+     (OP . ARGS) without its :tiny tail, that tail's word (:after when none), whether the test is the
+     negation); nil for another test"
+    (when (and (consp test) (member (car test) '(= /=)) (= (length test) 3) (eql (third test) 0)
+               (consp (second test)) (eq (car (second test)) 'logand) (= (length (second test)) 3))
+      (let* ((fl (second (second test))) (k (third (second test)))
+             (kv (cond ((integerp k) k) ((and (symbolp k) (boundp k)) (symbol-value k)) (t nil))))
+        (when (and (member kv '(1 2 4 8 16)) (consp fl) (eq (car fl) 'fflags))
+          (let ((tail (member :tiny (cdr fl))))
+            (list kv (subseq (cdr fl) 0 (- (length (cdr fl)) (length tail))) (if tail (second tail) :after)
+                  (eq (car test) '=)))))))
+
+  (defun fexact-flag-test (test)
+    "TEST, (/= (logand (fflags OP . ARGS) K) 0) or the same with =, K the overflow, the underflow or the
+     invalid flag of a sum, difference, product, fused multiply-add or conversion in binary32 or binary64,
+     as tests of the operands' bits and of the operation's results (or its negation) -> (the spelling,
+     the name of its exact case); nil for another test.
+     Invalid (any mode): a signaling NaN operand, or with no NaN operand an infinity less itself, a zero
+     times an infinity (IEEE 754-2019 7.2; a fused multiply-add of them plus a quiet NaN raises none, as
+     the primitive: src/core/float.lisp's IEEE-FMA).
+     Overflow, to nearest: the result is an infinity and no operand is one (7.4: to nearest an overflow
+     gives an infinity, and a finite operation gives one no other way).
+     Underflow with tininess before rounding (any mode): the result is inexact (FEXACT-INEXACT-TEST) and
+     one of its two directed results is under the least normal: the exact result lies between them, so
+     it is under the least normal, a value the format holds, exactly when the one toward zero is"
+    (when (and (consp test) (member (car test) '(= /=)) (= (length test) 3) (eql (third test) 0)
+               (consp (second test)) (eq (car (second test)) 'logand) (= (length (second test)) 3))
+      (let* ((fl (second (second test))) (k (third (second test)))
+             (kv (cond ((integerp k) k) ((and (symbolp k) (boundp k)) (symbol-value k)) (t nil))))
+        (when (and (member kv '(1 4 8)) (consp fl) (eq (car fl) 'fflags))
+          (let* ((tail (member :tiny (cdr fl)))
+                 (op (subseq (cdr fl) 0 (- (length (cdr fl)) (length tail))))
+                 (at (fexact-mode-position op))
+                 (cvt (eq (car op) 'fcvt))
+                 (fmt (second op))
+                 (from (if cvt (third op) fmt))
+                 (args (and at (nthcdr (1+ at) op))))
+            (when (and at (member fmt '(:f32 :f64)) (member from '(:f32 :f64))
+                       (member (car op) '(fadd fsub fmul ffma fcvt))
+                       (= (length args) (case (car op) (ffma 3) (fcvt 1) (t 2))))
+              (flet ((is (class x) (fexact-class-test class from x))
+                     (sign-differs (&rest vs) `(/= (logand (logxor ,@vs) ,(if (eq from :f64) (ash 1 63) (ash 1 31))) 0)))
+                (let ((found
+                    (case kv
+                      (1 (list
+                          (destructuring-bind (a &optional b c) args
+                            `(or ,@(mapcar (lambda (v) (is :snan v)) args)
+                                 ,@(ecase (car op)
+                                     (fadd (list `(and ,(is :inf a) ,(is :inf b) ,(sign-differs a b))))
+                                     (fsub (list `(and ,(is :inf a) ,(is :inf b) (not ,(sign-differs a b)))))
+                                     (fmul (list `(and ,(is :inf a) ,(is :zero b)) `(and ,(is :zero a) ,(is :inf b))))
+                                     (ffma (list `(and (not ,(is :nan c))
+                                                       (or (and ,(is :inf a) ,(is :zero b)) (and ,(is :zero a) ,(is :inf b))))
+                                                 `(and (or (and ,(is :inf a) (not ,(is :nan b)))
+                                                           (and ,(is :inf b) (not ,(is :nan a))))
+                                                       ,(is :inf c) ,(sign-differs a b c))))
+                                     (fcvt nil))))
+                          *fexact-invalid-case*))
+                      (4 (when (member (nth at op) '(:rne :rna))
+                           (list `(and ,(fexact-class-test :inf fmt op)
+                                         ,@(mapcar (lambda (v) `(not ,(is :inf v))) args))
+                                   *fexact-overflow-case*)))
+                      (8 (when (eq (second tail) :before)
+                           (let ((up (fexact-in-mode op at :rup)) (down (fexact-in-mode op at :rdn)))
+                             (list `(and (not (= ,up ,down))
+                                           (not (and ,(fexact-class-test :zero fmt up) ,(fexact-class-test :zero fmt down)))
+                                           (or ,(fexact-class-test :exp0 fmt up) ,(fexact-class-test :exp0 fmt down)))
+                                     *fexact-underflow-case*)))))))
+                  (when found
+                    (list (if (eq (car test) '/=) (first found) `(not ,(first found))) (second found)))))))))))
+
     ;; ---- each exact case sampled in the run that trusts it ----------------------------
   ;; The prover reads a guest's float operation through these spellings without
   ;; proving them (it has no IEEE circuits), so a wrong spelling would make a
@@ -884,6 +976,24 @@
               (dolist (tp tuples)
                 (unless (eql (apply fa tp) (apply fb tp)) (incf n)))))
         (incf total (length tuples)))))
+
+  (defun fexact-flag-pairs (k modes)
+    "the pairs FEXACT-DIFFERENCES takes for the flag K (1 invalid, 4 overflow, 8 underflow) of each
+     operation FEXACT-FLAG-TEST spells, in each of MODES: the test and its negation against the spelling"
+    (flet ((dd (p q)
+             `(logior (ash (bit-at ,p 31) 63)
+                      (ash (nth (bit-field ,q 23 4) '(0 0 1 2 512 873 896 897 1022 1023 1024 1150 1151 2046 2047 2047)) 52)
+                      (ash (bit-field ,p 0 23) 29) (if (logbitp 30 ,p) (bit-field ,q 0 23) 0))))
+      (let ((a (dd 'x 'y)) (b (dd 'y 'z)) (c (dd 'z 'x)))
+        (loop for e in (append (loop for rm in modes
+                                     append (list `(fadd :f64 ,rm ,a ,b) `(fsub :f64 ,rm ,a ,b) `(fmul :f64 ,rm ,a ,b)
+                                                  `(ffma :f64 ,rm ,a ,b ,c) `(ffma :f64 ,rm ,a ,b (fneg :f64 ,c))
+                                                  `(fcvt :f32 :f64 ,rm ,a)))
+                               (list `(fcvt :f64 :f32 :rne x) `(fadd :f32 :rne x y) `(fmul :f32 :rne x y)))
+              append (loop for test in (list `(/= (logand (fflags ,@e :tiny :before) ,k) 0)
+                                             `(= (logand (fflags ,@e :tiny :before) ,k) 0))
+                           collect (let ((sp (fexact-flag-test test)))
+                                     (list `(b2i ,test) (and sp `(b2i ,(first sp))))))))))
 
   (defun fexact-check ()
     "-> *FEXACT-CHECKED*, sampling each case once per run (the generator's
@@ -957,6 +1067,14 @@
                                                                `(= (logand (fflags ,@e :tiny :before) 16) 0))
                                              collect (list `(b2i ,test)
                                                            (let ((sp (fexact-inexact-test test))) (and sp `(b2i ,sp)))))))))
+                 ;; each operation's invalid, overflow and underflow flag against its spelling, on doubles of
+                 ;; every class: the exponent one of sixteen (zeros and denormals, the least normals, pairs whose
+                 ;; product or whose single lies at the least normal, at the greatest and past it, infinities and
+                 ;; NaNs, quiet and signaling), the fraction x's and y's bits; and a single's flags, on singles of
+                 ;; every class. Overflow has a spelling to nearest alone
+                 (cons *fexact-invalid-case* (fexact-differences (fexact-flag-pairs 1 '(:rne :rtz :rup :rdn))))
+                 (cons *fexact-overflow-case* (fexact-differences (fexact-flag-pairs 4 '(:rne))))
+                 (cons *fexact-underflow-case* (fexact-differences (fexact-flag-pairs 8 '(:rne :rtz :rup :rdn))))
                  (cons "truncation by the magic number"
                        (fexact-differences
                         (loop for (lo hi) in '((#x-80000000 #x7FFFFFFF) (0 #xFFFFFFFF))
