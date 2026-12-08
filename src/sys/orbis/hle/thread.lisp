@@ -462,6 +462,7 @@
 (defhle "libkernel" "usleep" (usec) (thread-sleep usec))
 (defun timespec-usec (ts) (declare (type u64 ts)) (+ (* 1000000 (mem-read 64 ts :le)) (floor (mem-read 64 (+ ts 8) :le) 1000)))
 (defhle "libkernel" "nanosleep" (req rem) (thread-sleep (timespec-usec req)))
+(defhle "libkernel" "_nanosleep" (req rem) (thread-sleep (timespec-usec req)))
 (defhle "libkernel" "sceKernelNanosleep" (req rem) (thread-sleep (timespec-usec req)))
 (defhle "libkernel" "sceKernelSleep" (sec) (thread-sleep (* sec 1000000)))
 
