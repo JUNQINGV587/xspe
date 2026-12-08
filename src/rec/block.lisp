@@ -337,6 +337,7 @@
       (rec-commit-region key n entry mask cell)))
 
 ;; the ahead-of-time object's commit (aot.lisp redefines it): no object in a build without it
+(declaim (notinline rec-aot-commit))
 (defun rec-aot-commit (key n entry mask)
   (declare (type u64 key mask) (type u32 n entry) (ignore key n entry mask))
   +rec-no-room+)

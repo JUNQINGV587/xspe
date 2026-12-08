@@ -1251,6 +1251,7 @@
 ;; the instructions an ahead-of-time block writes itself, instead of a plan or the interpreter (aot.lisp
 ;; redefines both: the C bitcode's hcall, a host function by SysV, and its atomics, which threads share):
 ;; none in a build without it
+(declaim (notinline rec-aot-own-p rec-aot-own))
 (defun rec-aot-own-p (insn)
   (declare (type u64 insn) (ignore insn))
   nil)

@@ -61,6 +61,8 @@
 
 ;;; ---- the state and the step entry ----------------------------------------------------
 
+;; the ahead-of-time translator (aot.lisp) reads the image's words instead
+(declaim (notinline rec-fetch))
 (defun rec-fetch (addr)
   "the instruction word at ADDR: 64 bits, little-endian, as cbc-step fetches it"
   (declare (type u64 addr))
