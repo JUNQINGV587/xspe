@@ -29,6 +29,8 @@
     ;; the transcendental instructions on their values (x87.lisp)
     #:x87-trig #:x87-atan #:x87-exp2m1 #:x87-log2 #:x87-log2p1 #:x87-from-parts #:x87-from-wide #:x87-wide
     #:x87-reduce #:x87-trig-value #:+x87-pi66+
+    ;; the x87's register stack and forms (x87stack.lisp, x87forms.lisp)
+    #:define-x87-stack #:define-x87-forms
     ;; the operand classes of a form (defx86.lisp)
     #:gpr #:vec #:imm #:rel #:mem #:one #:sreg #:port #:fpr #:mm)
   (:export

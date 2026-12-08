@@ -57,6 +57,8 @@ list(APPEND XSPE_LISP
     ${xspe_i386_x86}/fp.lisp
     ${xspe_i386_x86}/x87.lisp
     ${xspe_i386_x86}/defx86.lisp
+    ${xspe_i386_x86}/x87stack.lisp
+    ${xspe_i386_x86}/x87forms.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model.lisp
     ${XSPE_I386_FEAT_LISP}
