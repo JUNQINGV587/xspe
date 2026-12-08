@@ -63,6 +63,8 @@ if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/sem-${xspe_rdna_opcodes}.lisp)
 endif()
 # the host layer's family (src/isel/files.cmake): the scalar GPU hosts share the guest view of src/isel/host-gpu.lisp
 set(XSPE_ISEL_FAMILY_rdna gpu)
+# its pairs' family as a guest: GCN's and RDNA's onto SPIR-V share src/isel/amdspv.lisp and amdspvt.lisp
+set(XSPE_ISEL_GUEST_FAMILY_rdna amd)
 # the cost model the ROCm host prices its tiles with (cost.lisp; cost/<vendor>/<family>/<chip>.lisp, by
 # tools/costgen from ucas: opcodes at their classes' prices). XSPE_RDNA_COST: the chip, navi22 (the RX 6700 XT)
 set(XSPE_RDNA_COST amd/rdna2/navi22 CACHE STRING "the RDNA cost model: src/isa/rdna/cost/<vendor>/<family>/<chip>.lisp")

@@ -3750,7 +3750,13 @@ code is never translated or copied. Cite the file and the commit.
   gfx10's resource descriptors by word and field: the V#'s FORMAT (word 3
   [18:12]), the T#'s BASE_ADDRESS, FORMAT, WIDTH, HEIGHT, DST_SEL,
   SW_MODE and TYPE, the S#'s words, and the GFX10_FORMAT enumeration
-  (src/isa/rdna/desc.lisp).
+  (src/isa/rdna/desc.lisp, src/isel/rdnaspv.lisp).
+- **[MESAARGS]** Mesa 26.3.1 (cpmfile `mesa`, the release tarball),
+  `src/amd/common/nir/ac_nir_lower_intrinsics_to_args.c` (SHA-256
+  `9a2bdbbe0b6515d6ed503fd88bf2a2c8640bc25d02cb0136caaddcd3e90ad5fe`), MIT:
+  the merged wave info SGPR of a merged (NGG) stage: load_num_subgroups
+  reads [31:28] (line 127), the second stage's thread count [15:8] (line
+  36). src/isel/rdnaspv.lisp's NGG start.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,
