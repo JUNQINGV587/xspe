@@ -81,3 +81,23 @@
   (format t "four that set FPSR.QC, into a V register: ~S~%"
           (first (third (canon '(set-reg isa.a64::vreg isa.a64::rd
                                  (vlanes-le 16 4 (i) (progn (set-reg-field isa.a64::fpsr isa.a64::qc 1) i))))))))
+
+;; 6. The lane alternatives of MAX, MIN, ABS and the negation (src/isel/x86vec.lisp, X86-LANE-ALTERNATIVES),
+;;    each an identity of a lane's bits, here at 8 bits; and one that is not.
+(show "a lane's signed maximum is the operand its comparison takes"
+      (prove-same '(wrap 8 (max (sext 8 (:reg a)) (sext 8 (:reg b))))
+                  '(wrap 8 (if (> (sext 8 (:reg a)) (sext 8 (:reg b))) (:reg a) (:reg b)))))
+(show "an unsigned minimum likewise"
+      (prove-same '(wrap 8 (min (wrap 8 (:reg a)) (wrap 8 (:reg b))))
+                  '(wrap 8 (if (< (wrap 8 (:reg a)) (wrap 8 (:reg b))) (:reg a) (:reg b)))))
+(show "a lane's absolute value is the greater of the lane and its negation, compared as lanes"
+      (prove-same '(wrap 8 (abs (sext 8 (:reg a))))
+                  '(wrap 8 (if (> (sext 8 (:reg a)) (sext 8 (wrap 8 (- 0 (:reg a))))) (:reg a) (- 0 (:reg a))))))
+(show "a signed absolute difference is the maximum less the minimum"
+      (prove-same '(wrap 8 (abs (- (sext 8 (:reg a)) (sext 8 (:reg b)))))
+                  '(wrap 8 (- (if (> (sext 8 (:reg a)) (sext 8 (:reg b))) (:reg a) (:reg b))
+                              (if (< (sext 8 (:reg a)) (sext 8 (:reg b))) (:reg a) (:reg b))))))
+(show "the negation of a sign-extended lane is 0 less the lane"
+      (prove-same '(wrap 8 (- (sext 8 (:reg a)))) '(wrap 8 (- 0 (:reg a)))))
+(show "the absolute value is not the lane where it is negative (false)"
+      (prove-same '(wrap 8 (abs (sext 8 (:reg a)))) '(wrap 8 (:reg a))))

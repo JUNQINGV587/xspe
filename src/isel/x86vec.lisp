@@ -1118,7 +1118,12 @@
        (sext k x) of a lane is x shifted left by w - k, then arithmetically
        right by as much;
        (rotl w x n) is (logior (ash x n) (ash x (- n w))) cut to the lane;
-       a rounded average is the sum and 1 halved, or the or less half the exclusive or"
+       a rounded average is the sum and 1 halved, or the or less half the exclusive or;
+       (max x y) and (min x y) are the operand their comparison takes;
+       (abs (sext w x)) is the greater of x and (- 0 x) compared as signed
+       lanes, (abs (- (sext w x) (sext w y))) the signed maximum of x and y
+       less their signed minimum, and (- (sext w x)) is (- 0 x): the lane
+       holds the same bits as its sign extension"
     (when (and (x86-lane-kind-width kind) (consp expr))
       (let* ((w (x86-lane-kind-width kind)) (top (ash 1 (1- w)))
              ;; the float exact cases (fexact.lisp)
@@ -1197,6 +1202,17 @@
           ;; a negation: a difference from 0
           (when (and (eq (car expr) '-) (= (length expr) 2))
             (push `(- 0 ,(second expr)) out))
+          ;; of a lane's bits, a value sign-extended from the lane's width is the lane: its negation
+          (let ((ng (if (and (eq (car expr) 'wrap) (eql (second expr) w)) (third expr) expr)))
+            (when (and (consp ng) (eq (car ng) '-) (= (length ng) 2) (consp (second ng))
+                       (eq (car (second ng)) 'sext) (eql (second (second ng)) w) (fits (third (second ng))))
+              (push `(wrap ,w (- 0 ,(third (second ng)))) out)))
+          ;; a maximum or a minimum of two values: the one its comparison takes
+          (let ((mm (if (and (eq (car expr) 'wrap) (eql (second expr) w)) (third expr) expr)))
+            (when (and (consp mm) (member (car mm) '(max min)) (= (length mm) 3))
+              (destructuring-bind (a b) (cdr mm)
+                (flet ((lane (v) (if (and (consp v) (eq (car v) 'sext) (eql (second v) w)) (third v) v)))
+                  (push `(if (,(if (eq (car mm) 'max) '> '<) ,a ,b) ,(lane a) ,(lane b)) out)))))
           ;; an associative operation of more than two operands: nested pairs
           (when (and (member (car expr) '(logand logior logxor + * -)) (> (length expr) 3))
             (push (reduce (lambda (a b) (list (car expr) a b)) (cdr expr)) out))
@@ -1239,6 +1255,21 @@
                 (push `(wrap ,w (ash (sext ,w (wrap ,w (ash ,x ,(- w k)))) (- ,(- w k)))) out)
                 (when (= w 64)
                   (push `(wrap ,w (- (logxor (logand ,x ,(1- (ash 1 k))) ,(ash 1 (1- k))) ,(ash 1 (1- k)))) out)))))
+          ;; the absolute value of a lane read as signed: the greater of the lane and its negation,
+          ;; compared as lanes (at the least value both are it); the absolute difference of two lanes
+          ;; read as signed: their maximum less their minimum
+          (let ((ab (if (and (eq (car expr) 'wrap) (eql (second expr) w)) (third expr) expr)))
+            (when (and (consp ab) (eq (car ab) 'abs) (= (length ab) 2) (consp (second ab)))
+              (let ((x (second ab)))
+                (when (and (eq (car x) 'sext) (eql (second x) w) (fits (third x)))
+                  (let* ((v (third x)) (neg `(wrap ,w (- 0 ,v))))
+                    (push `(if (> (sext ,w ,v) (sext ,w ,neg)) ,v ,neg) out)))
+                (when (and (eq (car x) '-) (= (length x) 3)
+                           (every (lambda (o) (and (consp o) (eq (car o) 'sext) (eql (second o) w) (fits (third o))))
+                                  (cdr x)))
+                  (let ((a (third (second x))) (b (third (third x))))
+                    (push `(wrap ,w (- (if (> (sext ,w ,a) (sext ,w ,b)) ,a ,b) (if (< (sext ,w ,a) (sext ,w ,b)) ,a ,b)))
+                          out))))))
           ;; absolute difference of two unsigned lanes: max - min (pmaxub/pminub + psubb)
           (when (and (eq (car expr) 'abs) (= (length expr) 2) (consp (second expr))
                      (eq (car (second expr)) '-) (= (length (second expr)) 3)
