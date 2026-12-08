@@ -456,6 +456,15 @@ add_test(NAME lower_gfill_c
         "-DMATCH=^static uint8_t g_core__Sgf_fillS\\[1048576\\]\\;$;^\tfor \\(size_t i = 0\\; i < 1048576\\; i\\+\\+\\)$;^\t\t\\(g_core__Sgf_fillS\\)\\[i\\] = UINT64_C\\(0xA5\\)\\;$;^\t\t\\(g_core__Sgf_tagsS\\)\\[i\\] = UINT64_C\\(0xFFFFFFFFFFFFFFFF\\)\\;$;^\t\t\\(g_core__Sgf_formS\\)\\[i\\] = INT64_C\\(-1\\)\\;$;^\t\t\\(g_core__Sgf_onS\\)\\[i\\] = 1\\;$;^\t\t\\(g_core__Sgf_halfS\\)\\[i\\] = 0\\.5f\\;$;^\t\t\\(g_core__Sgf_negzS\\)\\[i\\] = -0\\.0\\;$;^\t\tg_core__Sgf_boxS\\.f_core__tab\\[i\\] = UINT64_C\\(0x3\\)\\;$;^static uint16_t g_core__Sgf_runsS\\[70000\\]\\;$;^\tfor \\(size_t i = 5000\\; i < 5064\\; i\\+\\+\\)$;^\t\\(g_core__Sgf_runsS\\)\\[6062\\] = UINT64_C\\(0x77\\)\\;$;^static uint8_t g_core__Sgf_edgeS\\[70000\\]\\;$;^\tfor \\(size_t i = 60000\\; i < 70000\\; i\\+\\+\\)$;^static uint8_t g_core__Sgf_overS\\[70000\\] = "
         "-DNOMATCH=^static uint8_t g_core__Sgf_fillS\\[1048576\\] = ;UINT64_C\\(0xA5\\), ;^\t\\(g_core__Sgf_fillS\\)\\[;^\tfor \\(size_t i = 6000\\; ;^\t\\(g_core__Sgf_runsS\\)\\[(0|1000|1999)\\] = "
         -P ${xspe_tests}/cmatch.cmake)
+# the same for a large global given as a string: its bytes as the lowered program reads them (no evaluator twin:
+# the evaluator reads characters) and its C (lower_gfillstr_c)
+xspe_lower_run(lower_gfillstr gfillstr NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gfillstr.lisp)
+add_test(NAME lower_gfillstr_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=gfillstr_c
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/gfillstr.lisp"
+        "-DMATCH=^static uint8_t g_core__Sgf_textS\\[70000\\]\\;$;^\t\\(g_core__Sgf_textS\\)\\[4\\] = 65\\;$;^\t\\(g_core__Sgf_textS\\)\\[5\\] = 66\\;$;^\tfor \\(size_t i = 6\\; i < 1000\\; i\\+\\+\\)$;^\tfor \\(size_t i = 2000\\; i < 69999\\; i\\+\\+\\)$;^\t\t\\(g_core__Sgf_textS\\)\\[i\\] = 65\\;$;^\t\\(g_core__Sgf_textS\\)\\[69999\\] = 67\\;$"
+        "-DNOMATCH=^static uint8_t g_core__Sgf_textS\\[70000\\] = ;^\t\\(g_core__Sgf_textS\\)\\[(6|1000|1999)\\] = "
+        -P ${xspe_tests}/cmatch.cmake)
 # the same with every heap block the C library hands back filled with a pattern (glibc's
 # MALLOC_PERTURB_; the threshold keeps ctil's arena chunks off mmap's zeroed pages): ctil
 # reads no record field it did not set
