@@ -11,6 +11,8 @@
 
 (in-package :isa.rdp)
 
+;; the rdp cases' helpers (tests/isa/rdp/asm.lisp, draw.lisp) defined again for this pipeline
+(declaim (notinline run-list check check-at done))
 (defun run-list (rdp)
   "the list run and the pair's images written back"
   (declare (type rdp rdp))

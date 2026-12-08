@@ -35,7 +35,7 @@
   (format t "the same host operations: ~A~%" (if (equal a b) "yes" "no")))
 
 ;; the composition against the interpreter: R0 random, every written lane
-(defvar *seed* 20261203)
+;; *SEED* is tile.lisp's (isel, loaded first: a DEFVAR here never set it), so these samples continue its sequence
 (defun rnd-f32 ()
   (setq *seed* (ldb (byte 64 0) (+ (* *seed* 6364136223846793005) 1442695040888963407)))
   (f32-bits (/ (float (- (ldb (byte 16 40) *seed*) 32768) 1.0) 997.0)))

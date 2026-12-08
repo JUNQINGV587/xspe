@@ -125,7 +125,7 @@
 (format t "~%---- nvhost-as-gpu: the GPU addresses below the guest's end (test_gmmu_own_addresses)~%")
 (defparameter *as* (first (nv-open "/dev/nvhost-as-gpu")))
 (defparameter *nvmap* (first (nv-open "/dev/nvmap")))
-(defconstant +as-size+ (ash 1 sys.horizon:+aspace-bits+))
+;; +AS-SIZE+ is hipc.lisp's: (ash 1 +aspace-bits+)
 (defun as (cmd n) (io *as* (logior #xC0000000 (ash n 16) (ash #x41 8) cmd) n))
 (defun tr (gva) (isa.sm53:gmmu-translate gva))
 (defun nvmap (cmd n) (io *nvmap* (logior #xC0000000 (ash n 16) (ash 1 8) cmd) n))

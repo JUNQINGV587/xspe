@@ -13,13 +13,8 @@
 
 (in-package :isel)
 
-(defvar *seed* 20261130)
-(defun rnd (bits)
-  (let ((r 0))
-    (loop for i below (ceiling bits 31)
-          do (setq *seed* (mod (+ (* *seed* 1103515245) 12345) 2147483648)
-                   r (logior (ash r 31) *seed*)))
-    (ldb (byte bits 0) r)))
+;; *SEED* is tile.lisp's (isel, loaded first: a DEFVAR here never set it), so these samples continue its sequence
+;; RND is tile.lisp's
 (defun pick (list) (nth (mod (rnd 16) (length list)) list))
 (defun chance (percent) (< (mod (rnd 16) 100) percent))
 (defun rfloat (lo hi)

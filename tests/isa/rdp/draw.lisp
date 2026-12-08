@@ -623,6 +623,7 @@
   (run-list *r*)
   (done "fill-mode triangle rgba32" +fb+ (* 32 11 4)))
 
+(declaim (notinline main)) ; hle.lisp loads this file for its cases and has its own
 (define-entry main "main" ()
   (setq *bad* 0)
   (rdp-reset *r*)
