@@ -70,6 +70,25 @@
 (defposix ("ftruncate" "_ftruncate") (fd len) (fd-truncate fd len))
 (defhle "libkernel" "sceKernelFtruncate" (fd len) (fd-truncate fd len))
 
+;; ioctl: no descriptor here is a terminal or a device a request reaches, so every request on one
+;; is ENOTTY, as FreeBSD answers TIOCGWINSZ on a file or a pipe (the C library's stdio asks it of
+;; standard output to choose its buffering); one on no descriptor is EBADF
+(defposix ("ioctl" "_ioctl") (fd req arg)
+  (if (or (< fd 3) (fd-ok fd))
+      (progn (say 2 "kernel: ioctl " (udec fd) " request " (hex req 8) ": ENOTTY") (kerr -25))
+      (kerr -9)))
+
+;; fcntl: F_GETFD (1) and F_SETFD (2), the close-on-exec flag a program with no exec keeps nowhere;
+;; F_GETFL (3), the access mode of the descriptor's kind (O_RDONLY 0 for standard input and the game's
+;; files, O_WRONLY 1 for standard output and error, O_RDWR 2 for a writable mount's); F_SETFL (4),
+;; taken with no flag kept; any other command is EINVAL, said with its number
+(defposix ("fcntl" "_fcntl") (fd cmd arg)
+  (cond ((not (or (< fd 3) (fd-ok fd))) (kerr -9))
+        ((or (= cmd 1) (= cmd 2)) 0)
+        ((= cmd 3) (cond ((= fd 0) 0) ((< fd 3) 1) ((= (aref *fd-kind* fd) +fd-fs+) 2) (t 0)))
+        ((= cmd 4) (say 2 "kernel: fcntl " (udec fd) " F_SETFL " (hex arg 1) ": no flag kept") 0)
+        (t (say 1 "kernel: fcntl " (udec fd) " command " (udec cmd) " has no HLE: EINVAL") (kerr -22))))
+
 ;; (fd *iov count): struct iovec {base, len}
 (defun iov-each (fd iov count wr)
   (declare (type u64 fd iov count wr))
