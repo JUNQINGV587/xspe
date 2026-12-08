@@ -103,16 +103,6 @@
       (dotimes (b 8) (setq c (if (logbitp 0 c) (logxor (ash c -1) #xA001) (ash c -1)))))
     c))
 
-(defun crc32 (ea n)
-  "the CRC-32 (IEEE 802.3, reflected, EDB88320h) of the N guest bytes at EA"
-  (declare (type u32 ea n))
-  (let ((crc #xFFFFFFFF))
-    (declare (type u32 crc))
-    (dotimes (i n)
-      (setq crc (logxor crc (mem-read 8 (+ ea i))))
-      (dotimes (b 8) (setq crc (logxor (ash crc -1) (if (logbitp 0 crc) #xEDB88320 0)))))
-    (logxor crc #xFFFFFFFF)))
-
 ;;; ---- the backwards LZ of the SDK's programs and overlays -----------------------------------------
 
 (defun blz-size (b compressed)
