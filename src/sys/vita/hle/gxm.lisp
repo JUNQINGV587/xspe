@@ -442,7 +442,7 @@
                     (aref (sgx-stream-stride g) k) (ldb (byte 16 0) s) (aref (sgx-stream-source g) k) (ldb (byte 16 16) s))))
           1))))
 
-(defun gxm-draw (g type format indices count instances)
+(defun hle-gxm-draw (g type format indices count instances)
   (declare (type sgx g) (type u32 type format indices count instances))
   (cond ((= (sgx-in-scene g) 0) +gxm-not-within-scene+)
         ((= (gxm-program-state g) 0) +gxm-null-program+)
@@ -453,7 +453,7 @@
            0)))
 
 (defvhle "sceGxmDraw" (context type format indices count)
-  (if (ctx-ok context) (gxm-draw *sgx* type format indices count 1) +gxm-invalid-pointer+))
+  (if (ctx-ok context) (hle-gxm-draw *sgx* type format indices count 1) +gxm-invalid-pointer+))
 
 ;;; ---- precomputed draws and fragment states: their words (program, extra data, then a draw's type, index
 ;;; format, indices, count) in the game's memory; the extra data holds a draw's 16 streams or a state's 14
@@ -495,7 +495,7 @@
         (dotimes (i 16)
           (let ((s (mem-read 32 (+ extra (* 4 i)) :le)))
             (unless (= s 0) (setf (aref (sgx-stream-address *sgx*) i) s))))
-        (gxm-draw *sgx* (mem-read 32 (+ d 8) :le) (mem-read 32 (+ d 12) :le) (mem-read 32 (+ d 16) :le)
+        (hle-gxm-draw *sgx* (mem-read 32 (+ d 8) :le) (mem-read 32 (+ d 12) :le) (mem-read 32 (+ d 16) :le)
                   (mem-read 32 (+ d 20) :le) 1))))
 
 ;;; ---- the draw state -------------------------------------------------------------------------------------
