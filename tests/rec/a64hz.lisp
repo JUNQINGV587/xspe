@@ -12,6 +12,7 @@
 
 (in-package :sys.horizon.kernel)
 
+(declaim (notinline os-run))
 (defun os-run (cpu max)
   (declare (type a64 cpu) (type (unsigned-byte 32) max))
   (a64-run cpu 0 max))
