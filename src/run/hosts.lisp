@@ -77,11 +77,6 @@
 (defhost host-stop-requested () s32
   *ref-stop-signal*)
 
-;; write the character of code C to the console
-(defhost host-write-char ((c u32)) nil
-  (write-char (code-char c))
-  nil)
-
 ;; a newline unless the console's text (stdout's) ended its line: what a guest printed without one stays apart
 ;; from the control mode's answer after it
 (defhost host-fresh-line () nil

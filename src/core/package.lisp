@@ -41,7 +41,7 @@
     #:+pt-reserved+ #:+pt-size+
     ;; worker processes for a long search at build time (worker.lisp)
     #:worker-map #:worker-count #:*workers* #:*worker-counts*
-    #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:insn #:insn-asm #:insn-body
+    #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:host-write-char #:insn #:insn-asm #:insn-body
     #:insn-doc #:insn-encoding #:insn-fields #:insn-fn #:insn-fn-name #:insn-index #:insn-info
     #:insn-info-p #:insn-isa #:insn-mask #:insn-match #:insn-name #:isa-doc #:isa-encode
     #:isa-endian #:isa-fields-of #:isa-listing #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name

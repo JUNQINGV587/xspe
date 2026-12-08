@@ -16,5 +16,10 @@
 (defhost host-write-hex ((x (unsigned-byte 64)) (digits (unsigned-byte 8))) nil
   (format t "~v,'0X" digits x) nil)
 
+;; write the character of code C to the console (a name or text kept as bytes: the command line's, a
+;; disassembler's tables)
+(defhost host-write-char ((c (unsigned-byte 32))) nil
+  (write-char (code-char c)) nil)
+
 (defhost host-newline () nil
   (terpri) nil)
