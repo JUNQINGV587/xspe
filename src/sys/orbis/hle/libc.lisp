@@ -169,21 +169,83 @@
                (heap-free p))
              q))))
 
-(defhle "libc" "malloc" (n) (heap-alloc n 16))
-(defhle "libc" "free" (p) (heap-free p) 0)
+;;; ---- the game's own allocator ------------------------------------------------------------------
+;;; A program may bring its own malloc and operators new and delete: its process parameters
+;;; (PT_SCE_PROCPARAM: size u64 at 0, "ORBI" at 8) point at #x38 to the C library's, which point at
+;;; #x30 to the malloc replacement table (its size u64 at 0, a version at 8, initialise at #x10,
+;;; finalise at #x18, then from #x20 malloc, free, calloc, realloc, memalign, reallocalign,
+;;; posix_memalign, malloc_stats, malloc_stats_fast, malloc_usable_size) and at #x38 to the new
+;;; replacement table (from #x10: new, new nothrow, new[], new[] nothrow, delete, delete nothrow,
+;;; delete[], delete[] nothrow, sized delete, its nothrow, sized delete[], its nothrow); a null entry
+;;; is not replaced. The layout is [ANYPS5]'s core/libs/prx/libc/src/ApplicationHeap.cpp and
+;;; core/libs/SceTypes.hpp (MallocReplace, NewReplace); a Unity game's tables are of size #x78 and
+;;; #xC0 (the new table's entries past the twelfth *unverified*). libc.prx's own start calls the
+;;; initialise entry. With a replacement, these functions jump to the game's (its arguments
+;;; untouched, it returns to the caller): one heap, the game's, as on the console. A Unity game's
+;;; free aborts on a block of the HLE's heap. Read once, at the first call (after the relocations).
+
+(declaim (type (simple-array u64 (22)) *repl*) (type u8 *repl-read*))
+(defparameter *repl* (make-array 22 :element-type 'u64 :initial-element 0))
+(defparameter *repl-read* 0)
+
+(defun repl-table (tab first n at)
+  "the N entries from FIRST of the table at TAB (as many as its size word holds) into *REPL* from AT"
+  (declare (type u64 tab first n at))
+  (when (/= tab 0)
+    (let ((size (mem-read 64 tab :le)))
+      (dotimes (i n)
+        (when (<= (+ first (* 8 i) 8) size)
+          (setf (aref *repl* (+ at i)) (mem-read 64 (+ tab first (* 8 i)) :le)))))))
+
+(defun repl-load ()
+  (setq *repl-read* 1)
+  (let ((pp (if (> *mod-count* 0) (aref *mod-procparam* 0) 0)))
+    (when (and (/= pp 0) (>= (mem-read 64 pp :le) #x40) (= (mem-read 32 (+ pp 8) :le) #x4942524F))
+      (let ((lp (mem-read 64 (+ pp #x38) :le)))
+        (when (and (/= lp 0) (>= (mem-read 64 lp :le) #x38))
+          (repl-table (mem-read 64 (+ lp #x30) :le) #x20 10 0)
+          (when (>= (mem-read 64 lp :le) #x40)
+            (repl-table (mem-read 64 (+ lp #x38) :le) #x10 12 10)))))))
+
+(defun repl (i)
+  "the game's replacement of function I (0 to 9 the malloc table's, 10 to 21 the new table's), or 0"
+  (declare (type u32 i))
+  (when (= *repl-read* 0) (repl-load))
+  (aref *repl* i))
+
+;; (repl-or (i ...) body...): when the game replaces the first of the functions I, a jump to it;
+;; else BODY, the HLE's own
+(defmacro repl-or (is &body body)
+  (let ((g (gensym "G")))
+    `(let ((,g ,(reduce (lambda (i rest) `(let ((r (repl ,i))) (if (/= r 0) r ,rest))) is :from-end t
+                        :initial-value 0)))
+       (if (/= ,g 0)
+           (progn (setf (isa.x86:x86-rip cpu) ,g) (setq *cpu-rip-set* 1) 0)
+           (progn ,@body)))))
+
+(defun repl-malloc (n)
+  "N bytes from the game's malloc when it has one (a call of it), else the HLE's heap"
+  (declare (type u64 n))
+  (let ((g (repl 0)))
+    (if (= g 0) (heap-alloc n 16) (guest-call g n 0 0))))
+
+(defhle "libc" "malloc" (n) (repl-or (0) (heap-alloc n 16)))
+(defhle "libc" "free" (p) (repl-or (1) (heap-free p) 0))
 (defhle "libc" "calloc" (k n)
-  (let ((p (heap-alloc (* k n) 16)))
-    (when (/= p 0) (guest-zero (wrap 32 p) (* k n)))
-    p))
-(defhle "libc" "realloc" (p n) (heap-realloc p n))
-(defhle "libc" "memalign" (align n) (heap-alloc n (max 16 align)))
+  (repl-or (2)
+    (let ((p (heap-alloc (* k n) 16)))
+      (when (/= p 0) (guest-zero (wrap 32 p) (* k n)))
+      p)))
+(defhle "libc" "realloc" (p n) (repl-or (3) (heap-realloc p n)))
+(defhle "libc" "memalign" (align n) (repl-or (4) (heap-alloc n (max 16 align))))
 (defhle "libc" "reallocalign" (p n align)
-  (if (and (/= p 0) (= (logand p (- (max 16 align) 1)) 0)) (heap-realloc p n) (heap-alloc n (max 16 align))))
+  (repl-or (5) (if (and (/= p 0) (= (logand p (- (max 16 align) 1)) 0)) (heap-realloc p n) (heap-alloc n (max 16 align)))))
 (defhle "libc" "posix_memalign" (out align n)
-  (let ((p (heap-alloc n (max 16 align))))
-    (mem-write 64 out p :le)
-    (if (= p 0) 12 0)))
-(defhle "libc" "malloc_usable_size" (p) (if (= p 0) 0 (heap-size p)))
+  (repl-or (6)
+    (let ((p (heap-alloc n (max 16 align))))
+      (mem-write 64 out p :le)
+      (if (= p 0) 12 0))))
+(defhle "libc" "malloc_usable_size" (p) (repl-or (9) (if (= p 0) 0 (heap-size p))))
 ;; the mspaces (sceLibcMspace*: a heap of the game's own, over memory it gives) share the one heap, so
 ;; the memory given is not used: when it is the kernel range's latest, it is given back (a Unity game
 ;; maps 2 GiB for its heap and 2 GiB of graphics memory, which together don't fit the 4 GiB)
@@ -208,29 +270,37 @@
     (mem-write 64 out p :le)
     (if (= p 0) 12 0)))
 (defhle "libc" "sceLibcMspaceMallocUsableSize" (p) (if (= p 0) 0 (heap-size p)))
-(defhle "libc" "_Znwm" (n) (heap-alloc n 16))
-(defhle "libc" "_Znam" (n) (heap-alloc n 16))
-(defhle "libc" "_ZdlPv" (p) (heap-free p) 0)
-(defhle "libc" "_ZdaPv" (p) (heap-free p) 0)
+(defhle "libc" "_Znwm" (n) (repl-or (10) (heap-alloc n 16)))
+(defhle "libc" "_Znam" (n) (repl-or (12) (heap-alloc n 16)))
+(defhle "libc" "_ZdlPv" (p) (repl-or (14) (heap-free p) 0))
+(defhle "libc" "_ZdaPv" (p) (repl-or (16) (heap-free p) 0))
 ;; the other operators new and delete of the C++ library ([CXX17] 21.6.2): sized deletes (the size
 ;; unused), nothrow forms (no exception: null when there is no memory), the aligned forms (the
 ;; alignment, std::align_val_t, the argument after the size). Each must reach the one heap: a block
 ;; _Znwm gives that libc.prx's own _ZdlPvm frees goes to the game's replacement heap (a Unity game's
 ;; dlmalloc), which aborts on a block not its own
-(defhle "libc" "_ZdlPvm" (p n) (heap-free p) 0)
-(defhle "libc" "_ZdaPvm" (p n) (heap-free p) 0)
-(defhle "libc" "_ZnwmRKSt9nothrow_t" (n nt) (heap-alloc n 16))
-(defhle "libc" "_ZnamRKSt9nothrow_t" (n nt) (heap-alloc n 16))
-(defhle "libc" "_ZdlPvRKSt9nothrow_t" (p nt) (heap-free p) 0)
-(defhle "libc" "_ZdaPvRKSt9nothrow_t" (p nt) (heap-free p) 0)
-(defhle "libc" "_ZnwmSt11align_val_t" (n align) (heap-alloc n (max 16 align)))
-(defhle "libc" "_ZnamSt11align_val_t" (n align) (heap-alloc n (max 16 align)))
-(defhle "libc" "_ZnwmSt11align_val_tRKSt9nothrow_t" (n align nt) (heap-alloc n (max 16 align)))
-(defhle "libc" "_ZnamSt11align_val_tRKSt9nothrow_t" (n align nt) (heap-alloc n (max 16 align)))
-(defhle "libc" "_ZdlPvSt11align_val_t" (p align) (heap-free p) 0)
-(defhle "libc" "_ZdaPvSt11align_val_t" (p align) (heap-free p) 0)
-(defhle "libc" "_ZdlPvmSt11align_val_t" (p n align) (heap-free p) 0)
-(defhle "libc" "_ZdaPvmSt11align_val_t" (p n align) (heap-free p) 0)
+(defhle "libc" "_ZdlPvm" (p n) (repl-or (18 14) (heap-free p) 0))
+(defhle "libc" "_ZdaPvm" (p n) (repl-or (20 16) (heap-free p) 0))
+(defhle "libc" "_ZnwmRKSt9nothrow_t" (n nt) (repl-or (11) (heap-alloc n 16)))
+(defhle "libc" "_ZnamRKSt9nothrow_t" (n nt) (repl-or (13) (heap-alloc n 16)))
+(defhle "libc" "_ZdlPvRKSt9nothrow_t" (p nt) (repl-or (15) (heap-free p) 0))
+(defhle "libc" "_ZdaPvRKSt9nothrow_t" (p nt) (repl-or (17) (heap-free p) 0))
+(defhle "libc" "_ZnwmSt11align_val_t" (n align)
+  (when (/= (repl 4) 0) (setf (gpr 7) align (gpr 6) n))   ; memalign (align, n)
+  (repl-or (4) (heap-alloc n (max 16 align))))
+(defhle "libc" "_ZnamSt11align_val_t" (n align)
+  (when (/= (repl 4) 0) (setf (gpr 7) align (gpr 6) n))   ; memalign (align, n)
+  (repl-or (4) (heap-alloc n (max 16 align))))
+(defhle "libc" "_ZnwmSt11align_val_tRKSt9nothrow_t" (n align nt)
+  (when (/= (repl 4) 0) (setf (gpr 7) align (gpr 6) n))   ; memalign (align, n)
+  (repl-or (4) (heap-alloc n (max 16 align))))
+(defhle "libc" "_ZnamSt11align_val_tRKSt9nothrow_t" (n align nt)
+  (when (/= (repl 4) 0) (setf (gpr 7) align (gpr 6) n))   ; memalign (align, n)
+  (repl-or (4) (heap-alloc n (max 16 align))))
+(defhle "libc" "_ZdlPvSt11align_val_t" (p align) (repl-or (1) (heap-free p) 0))
+(defhle "libc" "_ZdaPvSt11align_val_t" (p align) (repl-or (1) (heap-free p) 0))
+(defhle "libc" "_ZdlPvmSt11align_val_t" (p n align) (repl-or (1) (heap-free p) 0))
+(defhle "libc" "_ZdaPvmSt11align_val_t" (p n align) (repl-or (1) (heap-free p) 0))
 
 ;;; ---- memory and strings ([C11] 7.24) ------------------------------------------------------------
 
@@ -324,7 +394,7 @@
               (when (and (= r 0) (= (c-strncmp (+ h i) n ln) 0)) (setq r (+ h i)))))
           r))))
 (defhle "libc" "strdup" (s)
-  (let* ((n (+ (c-strlen s) 1)) (p (heap-alloc n 16)))
+  (let* ((n (+ (c-strlen s) 1)) (p (repl-malloc n)))     ; the guest frees it
     (when (/= p 0) (guest-move (wrap 32 p) (wrap 32 s) n))
     p))
 (defhle "libc" "time" (out)

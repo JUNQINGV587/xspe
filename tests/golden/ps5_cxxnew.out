@@ -2,3 +2,7 @@ _Znwm 0x58: nonzero 1
 _ZdlPvm then _Znwm 0x58: the same block 1
 _ZnwmSt11align_val_t 0x40 0x100: aligned 1
 _ZnamRKSt9nothrow_t 0x20: nonzero 1
+malloc, replaced: rip 700000 jumps 1 rax DEAD
+_Znwm, replaced: rip 700100
+_ZdlPvm, its entry null: delete's, rip 700140 rdi 1234
+_ZnwmSt11align_val_t: memalign's, rip 700040 rdi 100 rsi 40
