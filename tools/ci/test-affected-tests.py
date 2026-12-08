@@ -214,18 +214,20 @@ with tempfile.TemporaryDirectory() as tmp:
     # a change the configure step runs: an option's default (declared in the changed file: the base tree takes
     # its own, so t_x, registered under it in both, is new), a command that grows, a test added; t_x and t_py read
     # the whole tree (a script that hands the source root on to another configure, a script run by its interpreter)
-    lists = FILES['CMakeLists.txt'].replace('"the test t_x" OFF', '"the test t_x" ON')
+    lists = FILES['CMakeLists.txt'].replace('"the test t_x" OFF', '"the test t_x" ON').replace(
+        'include(tests.cmake)', 'add_custom_target(faketool)\ninclude(tests.cmake)')
     tests = FILES['tests.cmake'].replace('${CMAKE_SOURCE_DIR}/c.lisp"', '${CMAKE_SOURCE_DIR}/c.lisp;'
                                          '${CMAKE_SOURCE_DIR}/a.lisp"')
     tests += 'add_test(NAME t_py COMMAND python3 ${CMAKE_SOURCE_DIR}/check.py)\n'
+    tests += 'if(TARGET faketool)\n    add_test(NAME t_tool COMMAND ${CMAKE_COMMAND} -E true)\nendif()\n'
     commit(repo, 'configure', CMakeLists_dot_txt=lists, tests_dot_cmake=tests,
            sub_dot_cmake='execute_process(COMMAND ${CMAKE_COMMAND} -S ${SRC}/sub -DXSPE_SRC=${SRC})\n',
-           check_dot_py='print(open("README.md").read())\n')
+           check_dot_py='print(open("README.md").read())\n', tools__faketool__notes_dot_txt='notes\n')
     configure(repo, build, '--fresh')  # a tree keeps an option's old default in its cache: a new tree takes ON
     mb = sh('git', '-C', repo, 'rev-parse', 'HEAD~1').strip()
     got = tool('--build', build, 'HEAD~1..HEAD')
     case('configure: base tree made', got,
-         has=["-R '^(t_py|t_use|t_x)$'", '  t_use: the configure step (CMakeLists.txt, tests.cmake): its command line '
+         has=["-R '^(t_py|t_tool|t_use|t_x)$'", '  t_use: the configure step (CMakeLists.txt, tests.cmake): its command line '
               'changed', '  t_x: the configure step (CMakeLists.txt, tests.cmake): new',
               'base tree configured in %s' % os.path.realpath(os.path.join(build, 'affected-base', 'build')),
               'note: FAKE_X is ON in the tree and OFF in the base tree, which takes its own default'],
@@ -245,6 +247,11 @@ with tempfile.TemporaryDirectory() as tmp:
               '  t_py: every changed file (it reads the whole source tree: check.py runs in its interpreter',
               'read only by the 2 tests that read the whole tree: README.md: no other test of this tree reads it, nor '
               'its configure step'])
+    # a file of a tools/ folder whose tests this tree registers: no other configuration is named for it
+    commit(repo, 'notes', tools__faketool__notes_dot_txt='notes 2\n')
+    case('tool folder registered here', tool('--build', build, 'HEAD~1..HEAD'),
+         has=['read only by the 2 tests that read the whole tree: tools/faketool/notes.txt: no other test of this tree '
+              'reads it, nor its configure step'], hasnot=['another configuration', 't_tool:'])
     sh('git', '-C', repo, 'worktree', 'remove', '--force', os.path.join(build, 'affected-base', 'src'))
 
 print('OK' if bad == 0 else '%d failed' % bad)

@@ -224,6 +224,11 @@ class Reads:
         self.configure, _ = self.configure_inputs()
         self._parse_ninja()
         j = json.loads(run([self.ctest_exe, '--test-dir', self.build, '--show-only=json-v1']))
+        # the cmake lines this tree's tests were registered from (every frame of their backtraces)
+        graph = j.get('backtraceGraph', {})
+        files = graph.get('files', [])
+        self.sites = {(os.path.realpath(files[n['file']]), n.get('line')) for n in graph.get('nodes', [])
+                      if 'file' in n and n['file'] < len(files)}
         self._built = {}
         tests, written = {}, None
         for t in j['tests']:
@@ -632,9 +637,11 @@ def registrations(src):
     return _registrations[src]
 
 
-def other_configurations(src, path):
+def other_configurations(tree, path):
     """for a changed file of a folder that builds a target (tools/<x>/): the tests registered for that target
-    in another configuration, as [(name or file:line, condition)]"""
+    in another configuration (a registration this tree's tests did not come from), as [(name or file:line,
+    condition)]"""
+    src = tree.src
     parts = path.split('/')
     if len(parts) < 3 or parts[0] != 'tools':
         return []
@@ -650,6 +657,8 @@ def other_configurations(src, path):
                                                                 '|'.join(map(re.escape, targets))))
     found = []
     for fp, line, args, conds in registrations(src):
+        if (os.path.realpath(fp), line) in tree.sites:
+            continue
         if pat.search(' '.join(args)) or any(pat.search(c) for c in conds):
             tname = unquote(args[1]) if len(args) > 1 and args[0] == 'NAME' else ''
             if not tname or '${' in tname:
@@ -781,7 +790,7 @@ def answer(a):
         unbuilt |= head.tests[n]['unbuilt']
     wholes = [n for n in names if head.tests[n]['whole']]
     for st, path, broad in unread:
-        others = other_configurations(head.src, path)
+        others = other_configurations(head, path)
         if broad:
             why = 'no other test of this tree reads it'
         elif st == 'D':
