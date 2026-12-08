@@ -13,13 +13,8 @@
 (in-package :isel)
 
 (defvar *pvt-dir* (if (boundp '*rsxgpu-dir*) (symbol-value '*rsxgpu-dir*) (symbol-value '*usseval-dir*)))
-(defvar *seed* 20261204)
-(defun rnd (bits)
-  (let ((r 0))
-    (loop for i below (ceiling bits 31)
-          do (setq *seed* (mod (+ (* *seed* 1103515245) 12345) 2147483648)
-                   r (logior (ash r 31) *seed*)))
-    (ldb (byte bits 0) r)))
+;; *SEED* is tile.lisp's (isel, loaded first: a DEFVAR here never set it), so these samples continue its sequence
+;; RND is tile.lisp's
 (defun rfloat (lo hi) (+ lo (/ (float (mod (rnd 16) (round (* 64 (- hi lo))))) 64.0)))
 
 (defconstant +n+ 64)

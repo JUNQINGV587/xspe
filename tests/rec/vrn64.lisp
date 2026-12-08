@@ -38,6 +38,7 @@
 (defmacro rsp-sync () nil)
 (defmacro rsp-side-p () nil)
 
+(declaim (notinline cpu-steps))
 (defun cpu-steps (cpu cpi)
   (declare (type mips cpu) (type u32 cpi) (ignore cpi))
   (vr4300-step cpu)

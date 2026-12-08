@@ -11,7 +11,7 @@
 (in-package :isel)
 
 (defvar *cpu* (isa.pica:make-pica))
-(defvar *seed* 20261205)
+;; *SEED* is tile.lisp's (isel, loaded first: a DEFVAR here never set it), so these samples continue its sequence
 (defun rnd32 ()
   (setq *seed* (mod (+ (* *seed* 1103515245) 12345) 2147483648))
   ;; a float of moderate size, both signs: exponent 120-135

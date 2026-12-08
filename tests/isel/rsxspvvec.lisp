@@ -8,7 +8,7 @@
 
 (setq *print-pretty* nil)
 
-(defvar *seed* 20261203)
+;; *SEED* is tile.lisp's (isel, loaded first: a DEFVAR here never set it), so these samples continue its sequence
 (defun rnd32 ()
   (setq *seed* (ldb (byte 64 0) (+ (* *seed* 6364136223846793005) 1442695040888963407)))
   (ldb (byte 32 16) *seed*))

@@ -4,4 +4,4 @@
 ;; BC decode in a device build give the same pixels (present_texbc_device)
 (in-package :rsxvk)
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *texgpu-bc* t))
+  (setf (symbol-value '*texgpu-bc*) t))     ; texgpu.lisp defines it (nil when alone)

@@ -55,6 +55,8 @@
           (setf (fifth st) (max (fifth st) (abs (- (z-decompress a) (z-decompress b))))))))
     (incf (sixth st))))
 
+;; the rdp cases' helpers (tests/isa/rdp/asm.lisp, draw.lisp) defined again for this pipeline
+(declaim (notinline run-list done check check-at setup))
 (defun run-list (rdp)
   "the list on both RDPs; the memory left as *R* drew it"
   (declare (ignore rdp))
