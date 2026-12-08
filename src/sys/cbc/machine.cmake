@@ -7,3 +7,8 @@ set(XSPE_GUESTS cbc)
 set(XSPE_MACHINE_MODES lle)
 set(XSPE_MACHINE_REC cbc)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# it runs an image in the bitcode's own memory (flags 0); the native one is an ahead-of-time object's
+if(XSPE_CBC_NATIVE)
+    message(FATAL_ERROR "XSPE_MACHINE=cbc with XSPE_CBC_NATIVE=ON: the machine runs an image in the bitcode's own "
+        "memory (src/sys/cbc/README.md); the native memory mode is an ahead-of-time object's: -DXSPE_CBC_NATIVE=OFF")
+endif()

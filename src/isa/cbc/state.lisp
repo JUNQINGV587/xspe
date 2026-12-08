@@ -55,7 +55,14 @@
   :kinds ((:illegal +exc-illegal+) (:divide-error +exc-divide+) (:breakpoint +exc-halt+)))
 (defregs cbc (gpr :count 256 :width 64 :role :gpr :slot cbc-r))
 (defcontrol cbc :pc (cbc-pc cpu) :npc (cbc-npc cpu) :addr-width 64 :insn-bytes 8 :rel-base :pc)
-(defmem cbc :order :le :addr-width 64)
+;; the bitcode's own memory, addresses taken mod 2^32 at the flat memory's base (the interpreter, the JIT,
+;; src/sys/cbc); with XSPE_CBC_NATIVE the host's own, the wide space whole at base 0, so that an address is
+;; a host pointer (Liz's C3 (a) on #214: the native memory mode of an ahead-of-time image)
+(defmacro define-cbc-mem ()
+  (if (member :cbc-native (core::build-features))
+      '(defmem cbc :order :le :addr-width 64 :space 64)
+      '(defmem cbc :order :le :addr-width 64)))
+(define-cbc-mem)
 
 ;; an N-bit access at address A for code outside an instruction (loaders, tests)
 (defmacro cbc-load (n a) `(with-isa (cbc) (mem ,n ,a)))

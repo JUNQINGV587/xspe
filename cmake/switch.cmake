@@ -153,6 +153,8 @@ if(NOT XSPE_MACHINE_INTERP AND NOT XSPE_MACHINE_REC_PAIRS)
     message(FATAL_ERROR "XSPE_MACHINE_INTERP=OFF (${XSPE_SWITCH_FROM_interp}): ${XSPE_MACHINE} has no recompiler onto "
         "XSPE_HOST=${XSPE_HOST}: ${xspe_rec_why}. Its guests run in their interpreters: -DXSPE_MACHINE_INTERP=ON")
 endif()
+xspe_switch(cbc-native VAR XSPE_CBC_NATIVE
+    DOC "the C bitcode's memory is the host's own, 64-bit addresses from 0 (the wide space at base 0): the native memory mode of an ahead-of-time image (xcc --native)")
 xspe_switch(mips-bus VAR XSPE_MIPS_BUS
     DOC "the MIPS models' loads, stores and fetches go through the machine's memory map (src/isa/mips/bus.lisp)")
 xspe_switch(a32-bus VAR XSPE_A32_BUS

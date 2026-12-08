@@ -16,7 +16,12 @@ without a toolchain for that CPU.
 * A register that holds a W-bit value holds it zero-extended. Each
   instruction of width W reads the low W bits of its sources and writes a
   result below 2^W.
-* Memory is little-endian.
+* Memory is little-endian. Its addresses are taken mod 2^32 at the flat
+  memory's base, the bitcode's own memory; in a build with
+  `XSPE_CBC_NATIVE` (`docs/design.md`, "Build switches") it is the host's
+  own: 64-bit addresses from 0, the wide space whole at base 0, so that an
+  address is a host pointer (the native memory mode of an ahead-of-time
+  image, Liz's C3 (a) on #214; `isel_cbcx86_native` proves its plans).
 * `r254` takes the return address of a call. `r252` is the thread pointer:
   the host sets it for each thread to the thread's TLS block (the image's,
   `src/sys/cbc`), and no instruction writes it. All other uses of registers
