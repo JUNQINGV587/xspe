@@ -846,7 +846,11 @@ Both hosts share the glue: `src/rec/mips.lisp`, every MIPS model's (the
 emitters made from the host's plans for the build's CPU model, blocks with
 a branch and its delay slot, loads), and `src/rec/n64.lisp`, the N64's
 (where code and RDRAM are, the step entry, the run loop, the code lines and
-the self-loop: the section above). A host's own part is its register map
+the self-loop: the section above). On both hosts the blocks link (above, "A
+guest through block.lisp's hooks") within the run loop's budget, as
+`rec-run-blocks` would run them one after another: a normal end leaves no
+instruction to step, no delay slot, no exception or interrupt to take; the
+loop runs a self-loop at once and never fills a cell with one. A host's own part is its register map
 and the `rec-host-case`s there: a register's offset, a branch's link (one
 register or two halves), and n64.lisp's load from RDRAM (its address test
 and doubleword read). The two isel pairs share their searches, proofs and

@@ -9,6 +9,14 @@
 ;;;; runs (REC-CODE-CHECK). The run loop (sys.n64's CPU-STEPS, redefined
 ;;;; here) steps the instructions no block holds, and one in a delay slot
 ;;;; when it starts there (bd), so Count is exact when an MFC0 reads it.
+;;;; The blocks link (block.lisp's header): a block's normal end goes on into
+;;;; the next within the run loop's budget, as REC-RUN-BLOCKS would run it,
+;;;; since a normal end leaves what it asks before the next block: no
+;;;; instruction to step (a device access leaves the block before it), no
+;;;; delay slot, no exception and no interrupt to take (an interpreted
+;;;; instruction that raises one leaves), RDRAM code (a linked block was made
+;;;; at the loop's pc). A self-loop's block is never gone on into: the loop
+;;;; runs it at once (REC-SELF-LOOP), and fills no cell at its pc.
 
 (in-package :rec)
 
@@ -133,6 +141,15 @@
 (defhost host-code-run ((entry u32) (cpu isa.mips::mips)) u32
   (rec-reference-run entry cpu))
 
+;; the blocks link (the header): the block at ENTRY and those its normal ends go on into, within LEFT
+;; instructions (hosts.lisp)
+(defun rec-links-p () t)
+
+(define-rec-reference-links isa.mips::mips (isa.mips::mips-pc cpu) (rec-step cpu 0) (= *rec-unrun* 1))
+
+(defhost host-code-run-chain ((entry u32) (cpu isa.mips::mips) (left u32)) u32
+  (rec-reference-links entry cpu left))
+
 (defun rec-reference-run (entry cpu)
   (let* ((slot (rec-slot (isa.mips::mips-pc cpu))) (len (aref *rec-len* slot)) (n 0))
     (unless (= (aref *rec-entry* slot) entry)
@@ -173,6 +190,7 @@
                (rec-drop (logior #xA0000000 a)))
       (setq *rec-dropped* (+ *rec-dropped* 1))))
   (setq sys.n64::*code-ndirty* 0)
+  (rec-unlink-dropped)
   nil)
 
 ;; The self-loop: a branch or jump to its own address (B ., J to itself, or
@@ -288,7 +306,10 @@
 ;; step (a device access, a delay slot, code outside RDRAM, a self-loop).
 ;; The RSP then runs after them all (as after one block, loop.lisp): what
 ;; the CPU sees of it comes through the devices, and each device access
-;; first returns to the loop.
+;; first returns to the loop. A block's normal end goes on into the next
+;; through its cell within the budget (the header), so a run here is
+;; often many blocks; the loop's pc is never a self-loop's, so its fills
+;; never name one.
 (defun rec-run-blocks (cpu budget)
   "run blocks from the pc (above) -> the instructions run (one stepped
    when no block fits)"
@@ -300,14 +321,15 @@
       (setq go nil)
       (rec-code-check)
       (let* ((pc (isa.mips::mips-pc cpu)) (slot (n64-rec-lookup pc)) (len (aref *rec-len* slot)))
+        (rec-link-after pc slot len)
         (when (and (> len 0) (<= len (- budget total)))
           (let ((n (progn (setq *rec-entered* (+ *rec-entered* 1))
-                          (host-code-run (aref *rec-entry* slot) cpu))))
+                          (host-code-run-chain (aref *rec-entry* slot) cpu (- budget total)))))
             (declare (type u32 n))
             (when (= *rec-unrun* 1)
               ;; it left before its last instruction, a device access
               (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
-            (rec-count-run slot n)
+            (rec-count-chain len n (isa.mips::mips-pc cpu))
             (setq total (+ total n))
             (if (/= (isa.mips::mips-exc cpu) 0)
                 (sys.n64::n64-exception cpu)
@@ -328,9 +350,11 @@
   (host-write-string ", branches ") (host-write-udec *rec-branches*)
   (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
   (host-write-string ", device exits ") (host-write-udec *rec-io-exits*)
-  (host-write-string "; ran ") (host-write-udec *rec-entered*) (host-write-string " blocks, ")
-  (host-write-udec *rec-ran*) (host-write-string " instructions (") (host-write-udec *rec-ran-native*)
+  (host-write-string "; entered blocks ") (host-write-udec (rec-entered)) (host-write-string " times (")
+  (host-write-udec (rec-linked)) (host-write-string " went on through links; cells emptied for a dropped block ")
+  (host-write-udec *rec-unlinked*) (host-write-string "), ran ")
+  (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
   (host-write-string " native), self-loops ") (host-write-udec *rec-idle*)
-  (host-write-string ", stepped ") (host-write-udec (- sys.n64::*insns* (+ *rec-ran* *rec-idle*)))
+  (host-write-string ", stepped ") (host-write-udec (- sys.n64::*insns* (+ (rec-ran) *rec-idle*)))
   (host-newline)
   nil)
