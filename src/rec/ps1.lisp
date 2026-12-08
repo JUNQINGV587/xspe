@@ -107,10 +107,20 @@
 
 ;;; ---- time ----------------------------------------------------------------------------------------
 
-(declaim (type u32 *rec-acc* *rec-acc-slot* *rec-acc-base*))
+(declaim (type u32 *rec-acc* *rec-acc-slot* *rec-acc-base* *rec-acc-end* *rec-acc-pc*) (type u64 *rec-acc-loads*))
 (defparameter *rec-acc* 0 "the run's instructions charged so far (REC-ACCOUNT)")
 (defparameter *rec-acc-slot* 0 "the slot of the block of the run the next of them is in")
 (defparameter *rec-acc-base* 0 "the run's instructions before that block")
+(defparameter *rec-acc-end* 0 "and to its end")
+(defparameter *rec-acc-pc* 0 "its address")
+(defparameter *rec-acc-loads* 0 "its loads with a native way (*REC-LOADS*)")
+
+(defun rec-acc-block (slot base)
+  "the run's block in SLOT starts after BASE of its instructions: REC-ACCOUNT's place set to it"
+  (declare (type u32 slot base))
+  (setq *rec-acc-slot* slot *rec-acc-base* base *rec-acc-end* (+ base (aref *rec-len* slot))
+        *rec-acc-pc* (wrap 32 (- (aref *rec-tag* slot) 1)) *rec-acc-loads* (aref *rec-loads* slot))
+  nil)
 
 (defmacro define-ps1-slot-tables ()
   "a block's loads with a native way and its worst costs (REC-WORST), by its slot in the table"
@@ -142,7 +152,7 @@
       (when (>= *rec-acc* upto) (return))
       ;; past the block's end: the run went on into the block its cell names
       (loop
-        (when (< (- *rec-acc* *rec-acc-base*) (aref *rec-len* *rec-acc-slot*)) (return))
+        (when (< *rec-acc* *rec-acc-end*) (return))
         (let ((to (aref *rec-cell-to* (aref *rec-cell* *rec-acc-slot*))))
           (declare (type u32 to))
           (when (= to 0)
@@ -155,11 +165,11 @@
             (host-write-string " instructions), whose cell names no block") (host-newline)
             (setq *rec-acc* upto)
             (return-from rec-account nil))
-          (setq *rec-acc-base* (+ *rec-acc-base* (aref *rec-len* *rec-acc-slot*)) *rec-acc-slot* (- to 1))))
+          (rec-acc-block (- to 1) *rec-acc-end*)))
       (setq i (- *rec-acc* *rec-acc-base*)
-            a (wrap 32 (+ (- (aref *rec-tag* *rec-acc-slot*) 1) (* 4 i)))
+            a (wrap 32 (+ *rec-acc-pc* (* 4 i)))
             f (sys.ps1::fetch-cycles a (logand a #x1FFFFFFF))
-            d (if (logbitp i (aref *rec-loads* *rec-acc-slot*)) 6 0))
+            d (if (logbitp i *rec-acc-loads*) 6 0))
       (setq sys.ps1::*now* (+ sys.ps1::*now* (if (= sys.ps1::*cpi* 0) (+ f d) sys.ps1::*cpi*)))
       (setq *rec-acc* (+ *rec-acc* 1)))
     (unless (= f 0)
@@ -328,7 +338,8 @@
        (setq *rec-worst-steps* (+ *rec-worst-steps* 1))
        (sys.ps1::ps1-cpu-step cpu))
       (t
-       (setq *rec-acc* 0 *rec-acc-slot* slot *rec-acc-base* 0 *rec-entered* (+ *rec-entered* 1))
+       (setq *rec-acc* 0 *rec-entered* (+ *rec-entered* 1))
+       (rec-acc-block slot 0)
        ;; the run's cycles: those before the next event less one (header), at least this block's worst, which its
        ;; normal end takes from them (it runs on the worst of all but its last instruction)
        (let* ((room (- sys.ps1::*next-event* sys.ps1::*now* 1))
