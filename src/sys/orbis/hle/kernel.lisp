@@ -53,6 +53,10 @@
 (defhle "libkernel" "sceKernelGetProcessTime" () (guest-usec))
 (defhle "libkernel" "sceKernelReadTsc" () *cpu-insns*)
 (defhle "libkernel" "sceKernelGetTscFrequency" () 1600000000)
+;; the process time counter: the guest's clock, the instructions since the process began, at the rate it
+;; reports, as the time-stamp counter is
+(defhle "libkernel" "sceKernelGetProcessTimeCounter" () *cpu-insns*)
+(defhle "libkernel" "sceKernelGetProcessTimeCounterFrequency" () 1600000000)
 
 ;; struct timespec {tv_sec, tv_nsec}, struct timeval {tv_sec, tv_usec}
 (defun put-timespec (ea)

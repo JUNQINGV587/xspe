@@ -19,3 +19,5 @@ kernel: cpuset_getaffinity level 1 which 2 id FFFFFFFFFFFFFFFF has no HLE: EINVA
 cpuset_getaffinity level root FFFFFFFFFFFFFFFF errno 22
 kernel: cpuset_getaffinity level 3 which 2 id 5 has no HLE: EINVAL
 cpuset_getaffinity of process 5 FFFFFFFFFFFFFFFF errno 22
+sceKernelGetProcessTimeCounter at 3.2M instructions 30D400
+sceKernelGetProcessTimeCounterFrequency 5F5E1000
