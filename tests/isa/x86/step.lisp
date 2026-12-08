@@ -98,5 +98,24 @@
 (check "xadd rax, rax steps" (step-bytes #x1430 #x48 #x0F #xC1 #xC0) +x86-ok+)
 (check "xadd rax, rax: the sum" (gpr 0) 10)
 
+;;; SSE4a (sse4a.lisp): insertq xmm0, xmm2, 16, 16 (F2 0F 78 C2 10 10), as a Unity game's; extrq xmm0, 8, 4
+;;; (66 0F 78 C0 08 04); insertq xmm0, xmm2 (F2 0F 79 C2: length [69:64], index [77:72]); extrq xmm0, xmm1
+;;; (66 0F 79 C1: length [5:0], index [13:8]); length 0 is 64
+(fresh 0)
+(setf (aref (x86-xmm *cpu*) 0) #xAAAAAAAAAAAAAAAA1111111111111111
+      (aref (x86-xmm *cpu*) 2) #x00000000000000000000000000005678)
+(check "insertq xmm0, xmm2, 16, 16 steps" (step-bytes #x1440 #xF2 #x0F #x78 #xC2 #x10 #x10) +x86-ok+)
+(check "insertq xmm0, xmm2, 16, 16" (aref (x86-xmm *cpu*) 0) #xAAAAAAAAAAAAAAAA1111111156781111)
+(check "extrq xmm0, 8, 4 steps" (step-bytes #x1450 #x66 #x0F #x78 #xC0 #x08 #x04) +x86-ok+)
+(check "extrq xmm0, 8, 4" (aref (x86-xmm *cpu*) 0) #xAAAAAAAAAAAAAAAA0000000000000011)
+(setf (aref (x86-xmm *cpu*) 0) #x0000000000000000FFFFFFFFFFFFFFFF
+      (aref (x86-xmm *cpu*) 2) #x00000000000038040000000000000000)
+(check "insertq xmm0, xmm2 steps" (step-bytes #x1460 #xF2 #x0F #x79 #xC2) +x86-ok+)
+(check "insertq xmm0, xmm2: 4 bits at 56" (aref (x86-xmm *cpu*) 0) #xF0FFFFFFFFFFFFFF)
+(setf (aref (x86-xmm *cpu*) 0) #x123456789ABCDEF0
+      (aref (x86-xmm *cpu*) 1) #x0000000000000000)
+(check "extrq xmm0, xmm1 steps" (step-bytes #x1470 #x66 #x0F #x79 #xC1) +x86-ok+)
+(check "extrq xmm0, xmm1: length 0 is 64" (aref (x86-xmm *cpu*) 0) #x123456789ABCDEF0)
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 step checks failed" *failed*))

@@ -136,6 +136,17 @@ they belong to.
   vectors, whose #MF 16 and #XM 19 the pinned pages name) are marked
   unverified there, and the x87 and MMX facts are checked against the
   host's x87 (tests/isa/i386/x87diff.c).
+- **[CLANGAMM]** LLVM Project. Clang 19.1.7 (llvmorg-19.1.7,
+  cd708029e0b2), `clang/lib/Headers/ammintrin.h`, as installed at
+  /usr/lib/clang/19/include/ammintrin.h on FreeBSD (SHA-256
+  `4d5751058e2630a390ce53cbc8d360d794ca71acbf49eb85f177313c884dc2a6`). The doc comments of
+  `_mm_extracti_si64`, `_mm_extract_si64`, `_mm_inserti_si64` and
+  `_mm_insert_si64`: AMD's SSE4a EXTRQ and INSERTQ (the length at [5:0], 0
+  meaning 64; the index; the register forms' [13:8], [69:64] and [77:72]),
+  src/isa/x86/sse4a.lisp. Facts only. Their encodings are [BINUTILS]'s
+  `opcodes/i386-opc.tbl` (2.44). AMD's own manual (*AMD64 Architecture
+  Programmer's Manual, Volume 4*, publication 26568) was not reachable; the
+  upper quadword, which the header calls undefined, is marked unverified.
 - **[AGNER]** Agner Fog. *Instruction tables: Lists of instruction
   latencies, throughputs and micro-operation breakdowns for Intel, AMD, and
   VIA CPUs*, last updated 2025-09-20,
