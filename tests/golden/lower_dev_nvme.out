@@ -1,0 +1,287 @@
+ok the namespace's image opens: 01
+ok 2.1.1 ID: the machine's: B2B2A1A1
+ok 2.1.2, 2.1.3 CMD 0, STS.CL: 100000
+ok 2.1.5 the class code: 010802h: 1080200
+ok 2.1.10 MLBAR: 64-bit memory: 04
+ok 2.1.10 BAR0 sized: 16 KiB (BA 31:14): FFFFC004
+ok 2.1.10 BAR0 placed: FEB00004
+ok 2.1.17 SS: the machine's: D4D4C3C3
+ok 2.1.19, 2.1.20 CAP 40h; IPIN INTA#: 400100
+ok 2.2 PMCAP: next 50h, version 3; PMCS NSFRST: 3500100000008
+ok 2.4 MSI-X: next 60h, 17 vectors, table at 2000h, PBA at 3000h: 10601100002000
+ok 2.4.4 MPBA: 3000
+ok 2.5 PXID, PXCAP: an endpoint, version 2; PXDCAP FLRC, RER: 2001010008000
+ok 2.5.4 PXDC: MRRS 512 bytes, ERO: 2010
+ok 2.5.6, 2.5.8 one 2.5 GT/s lane: 1100110000
+ok 2.5.9 PXDCAP2: CTDS: 10
+ok no extended capability: 00
+ok 2.1.2 MSE 0: BAR0 does not answer: FFFFFFFF
+ok 2.1.2 CMD's writable bits: IOSE, MSE, BME, SEE, ID: 100507
+ok MSE and BME: 100006
+ok 2.2.3 D3hot: BAR0 does not answer: FFFFFFFF
+nvme: PMCS.PS written D1, not supported (D1S, D2S 0): it stays D3
+ok 2.2.2 D1 not supported: the state stays D3hot: 0B
+ok D0: BAR0 answers: F0107FF
+ok 3.1.1 CAP: MQES 7FFh, CQR, TO 15; CSS NVM, MPSMAX 4: 4000200F0107FF
+ok 3.1.2 VS 1.4: 10400
+ok 3.1.5, 3.1.6 CC and CSTS 0: 00
+ok 3.1.7 NSSR not supported: 00
+nvme: the controller cannot start (CSTS.CFS set): CC.MPS 0 (0 to 4), CC.CSS 0 (0), CC.AMS 0 (0), AQA 00000000 (both sizes above 0), ASQ 0000000000000000, ACQ 0000000000000000 (aligned to 4096 bytes)
+ok 7.6.1 a start with AQA 0: CSTS.CFS: 02
+ok 7.3.2 EN cleared: CC and CSTS 0: 00
+nvme: BAR0 written at 0024 in byte lanes 000000FF: the registers take aligned 32-bit accesses; dropped
+ok 3 a write narrower than 32 bits: dropped: 00
+ok 3.1.8 AQA's sizes, 12 bits each: FFF0FFF
+ok 3.1.9 ASQ: bits 11:0 reserved: 00
+ok 7.6.1 the start: CSTS.RDY: 01
+nvme: AQA, ASQ or ACQ (0024) written 00030003 while CC.EN is 1: dropped, it keeps 00070007
+ok 3.1.5 AQA written while EN is 1: dropped: 70007
+nvme: CC 00460081 changes MPS, AMS, CSS or a queue entry size while EN is 1: they keep 00460000
+ok 3.1.5 MPS changed while EN is 1: kept: 460001
+ok 7.5.1 a completion, pin-based: INTA# and STS.IS: 100180006
+ok 4.6 Identify controller: posted with phase 1, SQHD 1, SQID 0, CID 1, success: 100010001
+ok 4.6 its Dword 3's CID: 01
+ok 7.5.1 the entry acknowledged: INTA# down: 100006
+ok 5.15.2.2 VID, SSVID: C3C3A1A1
+ok SN: the UUID's first bytes in hex: 31303030
+ok MN: 65707378
+ok MDTS 5, CNTLID 0: 50000
+ok VER: 10400
+ok CNTRLTYPE: an I/O controller: 01
+ok ACL 3, AERL 3, FRMW 03h, LPA 04h: 4030303
+ok ELPE 3, NPSS 0: 03
+ok WCTEMP, CCTEMP: 1750157
+ok SQES, CQES: 4466
+ok NN 1: 01
+ok ONCS: Write Zeroes, Save and Select: 18
+ok VWC: no cache, Flush takes FFFFFFFFh: 06
+ok SGLS 0: 00
+ok 7.9 SUBNQN: nqn.: 2E6E716E
+ok the UUID's text: 313030302D
+ok the NQN ends: 36 characters, a NUL: 6600
+ok PSD0: 25 W, 16 us, 4 us: 9C400000010
+ok the rest zero: 00
+ok 5.15.2.1 Identify namespace: 00
+ok NSZE: 128 blocks: 80
+ok NCAP, NUSE: 8000000080
+ok NLBAF 0, FLBAS 0, LBAF0: 512 bytes: 90000
+ok NSATTR: write protected, no overlay: 01
+ok EUI64, big endian: 3322110077665544
+ok 5.15.2.3 the active list after NSID 0: 00
+ok NSID 1, the end: 100000000
+ok the list after NSID 1: empty: 00
+ok its first entry 0: 00
+ok the list after FFFFFFFEh: Invalid Namespace or Format, More, DNR: 600B
+ok 5.15.2.4 the descriptors: 00
+ok EUI-64: type 1, 8 bytes: 80133221100
+ok then the UUID: type 3, 16 bytes: 100303020100
+ok then the end: 00
+ok 6.1.5 NSID 0: Invalid Namespace or Format: 600B
+ok NSID FFFFFFFFh, no namespace management: 600B
+ok NSID 2, past NN: 600B
+nvme: Identify's CNS 04 is not supported: Invalid Field in Command
+ok CNS 04h not supported: Invalid Field: 6002
+ok 4.3 PRP1 with an offset, PRP2 the next page: 00
+ok the first half after PRP1's offset: C3C3A1A1
+ok the second half at PRP2: PSD0: 9C4
+ok nothing past it: 00
+ok 4.3 PRP2 with an offset: PRP Offset Invalid: 6013
+ok 4.3 PRP1 not dword aligned: 6013
+nvme: SGLs (PSDT 1) are not described: PRPs only, the command ends with Invalid Field in Command
+ok 4.2 SGLs (PSDT 01b): Invalid Field: 6002
+nvme: fused operations (FUSE 1) are not supported (FUSES 0): Invalid Field in Command
+ok 4.12 a fused command: Invalid Field: 6002
+nvme: admin command 80 is not described: Invalid Command Opcode
+ok 5 an admin opcode not described (Format NVM): Invalid Command Opcode: 6001
+ok 5.21.1.7 Number of Queues: 00
+ok 16 of each allocated: F000F
+ok 65535 asked: Invalid Field: 6002
+ok 5.21.1.1 Arbitration's default: no burst limit: 07
+ok Arbitration set, its reserved bits dropped: 1020307
+ok 5.13.1 Select default: 07
+ok Select saved: nothing saved, the default: 07
+ok Select capabilities: changeable: 04
+nvme: Get Features' Select 4 is reserved: Invalid Field in Command
+ok Select 4: reserved: 6002
+ok 5.21 Save: Feature Identifier Not Saveable: 610D
+ok 5.21.1.2 power state 1: not supported: 6002
+nvme: feature 06 is not supported: Invalid Field in Command
+ok 5.21.1.6 no volatile write cache: Invalid Field: 6002
+ok 5.21.1.4 the over threshold: WCTEMP: 157
+ok the under threshold: 0: 00
+ok sensor 1 not implemented: 6002
+ok TMPSEL Fh: every implemented sensor, none: 00
+ok the composite's over threshold unchanged: 157
+ok 5.21.1.5 Error Recovery, NSID 0: Invalid Namespace: 600B
+ok Error Recovery's capabilities: namespace specific, changeable: 06
+ok DULBE: not supported: 6002
+ok 5.21.1.9 vector 0: not coalesced: 10000
+ok vector 17: Invalid Field: 6002
+ok 5.21.1.12 Autonomous Power State Transition: not supported: 6002
+ok 5.3 Create I/O CQ 1: 4 entries, vector 1, interrupts on: 00
+ok CQ 1 again: Invalid Queue Identifier: 6101
+ok CQ 0: 6101
+ok CQ 17: 6101
+ok size 0: Invalid Queue Size: 6102
+ok 2049 entries, past MQES: 6102
+ok not contiguous (CAP.CQR): Invalid Field: 6002
+ok vector 17: Invalid Interrupt Vector: 6108
+ok not page aligned: PRP Offset Invalid: 6013
+ok 5.4 Create I/O SQ 1 on CQ 1: 16 entries: 00
+ok SQ 2 on CQ 2, not created: Completion Queue Invalid: 6100
+ok SQ 2 on CQ 0: Invalid Queue Identifier: 6101
+ok 5.21.1.7 Number of Queues after a creation: Command Sequence Error: 600C
+ok 5.21.1.9 vector 1 of CQ 1: Coalescing Disable: 00
+ok read back: 10001
+ok vector 5 of no I/O queue: Invalid Field: 6002
+ok 7.5.1 INTA# up: 01
+ok 3.1.3 INTMS masks vector 0: INTA# down, STS.IS clear: 100007
+ok 3.1.4 INTMC unmasks it: 100000000
+ok 2.1.2 CMD.ID: INTA# down, STS.IS still set: 180406
+ok acknowledged: 00
+ok 7.5.1 an entry unacknowledged on CQ 1, vector 1: INTA# is IS bit 0's, down: 100006
+ok 6.9 Read 2 blocks from LBA 2: posted: 01
+ok its status: 00
+ok 4.6 SQHD 1, SQID 1: 10001
+ok the data: 00
+ok nothing past it: 00
+ok 6.1.5 NSID 0: Invalid Namespace or Format: 600B
+ok NSID FFFFFFFFh on a Read: Invalid Field: 6002
+ok NSID 2: 600B
+ok 6.8 Flush, NSID FFFFFFFFh: 00
+ok Flush, NSID 1: 00
+ok 6.9 the namespace's last two blocks: 00
+ok their data: 00
+ok 4.6.1.2.1 past the namespace: LBA Out of Range: 6080
+ok Identify MDTS: 257 blocks, Invalid Field: 6002
+nvme: NVM command 09 is not described: Invalid Command Opcode
+ok 6 Dataset Management not supported: Invalid Command Opcode: 6001
+ok Compare: 6001
+ok 4.3 Read 40 blocks: PRP1 at a half page, a PRP list: 00
+ok the first half page: 00
+ok the list's pages: 00
+ok the last half page: 00
+ok nothing past it: 00
+ok 4.3 Read 32 blocks, the list chained at a page's last entry: 00
+ok the 4 pages: 00
+ok 4.3 a list entry with an offset: PRP Offset Invalid: 6013
+ok a list pointer not qword aligned: 6013
+nvme: bus address 0000000000080000 is outside the memory (bus addresses below 0000000000040000): a master abort
+ok 4.6.1.2.1 a page outside memory: Data Transfer Error, More, no DNR: 2004
+ok 2.1.3 Received Master-Abort: 20100006
+ok a 1 clears it: 100006
+ok PRP1 outside memory: 2004
+nvme: the namespace has no write overlay (NVME-SET-OVERLAY): its writes end with Attempted Write to Read Only Range
+ok 6.15 Write without an overlay: Attempted Write to Read Only Range: 6182
+ok 5.15.2.1 Identify namespace again: 00
+ok NSATTR with the overlay: 0: 00
+ok 6.15 Write 2 blocks to LBA 5: 00
+ok read back: 00
+ok the blocks written: 5A5A5A5A5A5A5A5A
+ok LBA 7 the image's still: 00
+ok 6.17 Write Zeroes, LBA 6: 00
+ok read back: zeros, LBA 5 written still: 5A5A5A5A
+ok the overlay's blocks: 02
+ok Write Zeroes past the namespace: 6080
+ok the table's entry 1: the address dword aligned, Vector Control's Mask only: FEE0000000000001
+ok 2.4.2 MXE: 80106011
+ok 6.9 a Read, MSI-X: 00
+ok 7.5.2 vector 1's message sent: 02
+ok its address and data: FEE0000041
+ok taken; no INTA# with MSI-X: 00
+ok an admin command: vector 0 masked at reset: 00
+ok 7.5.2 its pending bit, no message: 100
+ok unmasked: the message, the pending bit cleared: 01
+ok 2.4.2 Function Mask: vector 1 pending: 200
+ok the function unmasked: sent: 02
+nvme: SQ 1's tail written with bus mastering off (CMD.BME 0): its commands run when it is set
+ok 2.1.2 BME 0: the command waits, no completion: 00
+ok BME set: it runs, its message sent: 02
+ok its completion posted: 01
+ok its status: 00
+ok 2.2.3 D3hot: the command done, its message held: 00
+ok D0: the pending message sent: 02
+ok its completion posted: 01
+ok its status: 00
+nvme: INTMS or INTMC (0C) written 00000002 with MSI-X enabled (undefined, 3.1.3): dropped
+ok 3.1.3 INTMS with MSI-X: undefined, dropped: 00
+ok 4.1 4 Reads, CQ 1 of 4 entries: 3 posted: 03
+ok the third's CID: 70
+ok the head doorbell frees the queue: the fourth posted: 01
+ok its CID, SQHD: 710000
+nvme: the doorbell at 100C written 00000001: past the queue's size or, for a CQ head, past the entries posted; dropped
+ok 4.1 the head past the tail dropped: a Read posted: 00
+ok 4.6 its phase tag, the pass's: 01
+ok 4.6 the same slot one pass later: the phase tag inverted: 01
+ok a Read posted with it: 00
+ok its phase tag: 00
+ok 5.2 an Asynchronous Event Request: no completion yet: 00
+nvme: the doorbell at 1028 is of no queue: 00000001 dropped
+ok 4.1 a doorbell of no queue (SQ 5): its event: 01
+ok figure 144: the error log, Write to Invalid Doorbell Register, Error status: 10000
+ok the request's CID: 82
+ok 5.2 Invalid Doorbell Write Value: the error type masked, kept: 00
+ok the doorbell dropped: SQ 1 still runs: 00
+ok 5.14.1.1 the error log read, RAE clear: 00
+ok 5.2 the event waiting goes to the next request: 01
+ok Invalid Doorbell Write Value, CID: 101000083
+ok AERL 3: a fifth request, Asynchronous Event Request Limit Exceeded: 6105
+ok 5.1 Abort a request: it completes first: 01
+ok Command Abort Requested, More, no DNR; its CID: 20070089
+ok then the Abort: 01
+ok its status, Dword 0 bit 0 clear: 00
+ok an Abort of no command: bit 0 set: 01
+ok 5.21.1.11 SMART critical warnings: the temperature's on: 00
+ok no event below the threshold: 00
+ok 5.21.1.4 the over threshold set to 300 K, below 323 K: 00
+ok its SMART event: the SMART log, Temperature Threshold: 01
+ok Dword 0, the oldest request's CID: 201010084
+ok the threshold read back: 12C
+ok 5.14.1.2 the SMART log, RAE clear: 00
+ok critical warning: temperature; 323 K; spare 100%, threshold 10%: 64014302
+ok data units read: 1 thousand rounded up: 01
+ok host read commands: 15
+ok host write commands, data units written: 100000001
+ok power cycles: 01
+ok error log entries: 2F
+ok the warning still set: a threshold set again sends no event: 00
+ok 4.6.1.2.1 a Read past the namespace: 6080
+ok 5.14.1.1 the error log, 2 entries: 00
+ok the newest: its count: 30
+ok SQID 1, CID 152: 980001
+ok its status field and phase, Parameter Error Location FFFFh: FFFFC100
+ok its LBA, NSID: C800000001
+ok the second: the one before: 2F
+ok past the 2 asked: not written: EEEEEEEE
+ok an offset: the second entry first: 00
+ok its count: 2F
+ok 5.14 an offset past the page: Invalid Field: 6002
+ok an offset not dword aligned: 6002
+ok NSID 1: no log per namespace: 6002
+nvme: log page 05 is not supported: Invalid Field in Command
+ok log page 05h: not supported: 6002
+ok a length past MDTS (128 KiB): Invalid Field: 6002
+ok 5.14.1.3 the firmware slot log: 00
+ok AFI: slot 1; FRS1: 120302E31
+ok 5.5 CQ 1 with SQ 1 on it: Invalid Queue Deletion: 610C
+ok 5.6 SQ 0: Invalid Queue Identifier: 6101
+ok SQ 1 deleted: 00
+ok SQ 1 again: 6101
+ok CQ 1 deleted: 00
+ok CQ 1 again: 6101
+ok 3.1.5 a normal shutdown: CSTS.SHST complete: 09
+ok after the shutdown no command runs: 00
+ok SHN written 00b again: SHST 00b: 01
+ok 7.3.2 a Controller Reset: CC, CSTS 0, AQA, ASQ, ACQ kept: 7000700001000
+ok the MSI-X table kept: FEE00000
+ok started again: the admin queues from slot 0: 00
+ok the I/O queues gone: 6101
+ok Number of Queues allowed again: 00
+ok 3.1.6 a completion with nowhere to go: CSTS.CFS, Received Master-Abort: 320100006
+ok the Controller Reset clears it: 00
+ok 2.5.4 a Function Level Reset: CMD, BAR0, MSI-X back to reset, IFLR reads 0: 10000000000004
+ok PXDC, MXC: 201000106011
+ok the MSI-X table: entry 1 masked, its address 0: 100000000
+ok the controller reset: AQA 0: 00
+ok commands refused as not described: 07
+failures: 0

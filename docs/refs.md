@@ -2562,7 +2562,16 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (`81859a764122f149a02a06d96e310010f0256db3e1cef17ad5e9925302334712`: a
   vector masked by the function or its entry, the entries masked at
   reset, a pending bit sent when unmasked and left set when its event
-  ends), for src/dev/pci.
+  ends), for src/dev/pci; `hw/nvme/ctrl.c`
+  (`47c1eb1ad322551b3a2282358c89879eec55911977b33c365f56050f1aad9a27`:
+  CAP's MQES, CQR, TO and MPSMAX; a start that fails setting CSTS.CFS, its
+  checks; CC 0 after a Controller Reset; SHST cleared with SHN; Identify's
+  RAB, ACL, AERL, CCTEMP and power state descriptor; the composite
+  temperature 323 K; the doorbell errors' events only with a request
+  outstanding; the events kept while their type is masked, 64 at most; the
+  admin queue's vector not coalesced) and `include/hw/pci/pci_regs.h`
+  (`e2b24e08881d657ee166c5e754f0258d0355273b2ae5daeb3c7064dab17e96b5`:
+  PCI_PM_CAP_VER_1_2, 3, the power management capability's version), for src/dev/nvme.
 
 ### PCI functions (src/dev/pci)
 
@@ -2575,6 +2584,15 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   layout with per-vector masking (2.3), the MSI-X capability (2.4), D3hot
   blocking interrupts (2.2.3); and the interrupt behaviours, MSI on a
   status bit's rise (7.5.1), MSI-X's masking and pending bits (7.5.2).
+  src/dev/nvme: the PCI Express configuration space of a controller (2),
+  the controller registers (3.1), the queues, the command and completion
+  formats, PRP lists and the status codes (4.1-4.6), the Admin command set
+  (5: Abort, Asynchronous Event Request, Create and Delete I/O queues, Get
+  and Set Features with the features 01h-0Bh, Get Log Page with the Error,
+  SMART / Health and Firmware Slot logs, Identify), the NVM command set (6:
+  namespaces, Flush, Read, Write, Write Zeroes), the resets, queue setup,
+  interrupts, initialization and shutdown (7.3-7.6), NQNs (7.9); the
+  sections are cited in the files and in their tests (tests/dev/nvme).
 - **[PCIREGS]** Linux's `include/uapi/linux/pci_regs.h` as QEMU carries it,
   `include/standard-headers/linux/pci_regs.h` at [QEMU]'s commit (SHA-256
   `51d2a1344da2a56e913e9d69b3b5d90eaaf4fb0bf96e672a5674ea819182c69b`),
@@ -2631,6 +2649,13 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   struct scsi_sense_data_fixed (the fixed sense format 70h, the sense
   keys), which stand for SPC-3 (not on the server) in
   src/dev/ata/atapi.lisp. Read for facts, nothing copied.
+- **[FBSDNVME]** The same FreeBSD, `/usr/include/dev/nvme/nvme.h`
+  (SHA-256 `06f6ad1fdf9fa1e9b51fdab4e5b0fbc9d32212cc1e52730e75945867438528a3`),
+  BSD-2-Clause: the controller registers' and the status field's bits, and
+  the offsets of the Identify controller and namespace structures, the
+  error log entry, the SMART / Health and firmware pages that src/dev/nvme
+  writes, printed with `offsetof` on that system and found equal to
+  [NVME14]'s. Read for facts, nothing copied.
 
 ### File formats and algorithms
 
