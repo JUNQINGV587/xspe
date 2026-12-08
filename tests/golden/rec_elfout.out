@@ -1,0 +1,5 @@
+aot_answer 42
+aot_call 42
+aot_ptr is &aot_value: 1
+aot_value 1122334455667788
+aot_zero 0
