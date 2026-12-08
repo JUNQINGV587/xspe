@@ -276,8 +276,8 @@
   (let ((org +org+))
     (flet ((w (name &rest fields) (apply #'isa-encode 'isa.a64::a64 name fields)))
       `(progn
-         (declaim (type (simple-array u32 (14)) *calls*))
-         (defparameter *calls*
+         (declaim (type (simple-array u32 (14)) *call-words*))
+         (defparameter *call-words*
            (make-array 14 :element-type '(unsigned-byte 32)
                        :initial-contents
                        ',(list (w 'isa.a64::movz-64 :rd 1 :imm16 (ldb (byte 16 0) (+ org #x24)) :hw 0)
@@ -317,7 +317,7 @@
 
 (defun calls ()
   (rec-reset)
-  (dotimes (i 14) (host-wmem-write32 (+ +org+ (* 4 i)) (aref *calls* i)))
+  (dotimes (i 14) (host-wmem-write32 (+ +org+ (* 4 i)) (aref *call-words* i)))
   (calls-one 100)
   (calls-one 100)
   (calls-one 1))
