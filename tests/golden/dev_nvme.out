@@ -186,7 +186,7 @@ ok Write Zeroes past the namespace: 6080
 ok the table's entry 1: the address dword aligned, Vector Control's Mask only: FEE0000000000001
 ok 2.4.2 MXE: 80106011
 ok 6.9 a Read, MSI-X: 00
-ok 7.5.2 vector 1's message sent: 02
+ok 7.5.2 vector 1's message: one, from the controller: 10008
 ok its address and data: FEE0000041
 ok taken; no INTA# with MSI-X: 00
 ok an admin command: vector 0 masked at reset: 00

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The NVMe controller's description (src/dev/nvme), in every build: no machine
-# maps one yet, so the tests take the baseline device's files, the medium's
-# (src/dev/blk) and the controller's (a controller of the test's own, its
+# maps one yet, so the tests take the baseline device's files, the PCI
+# interrupts' (src/dev/pci), the medium's (src/dev/blk) and the controller's (a controller of the test's own, its
 # memory the test's). dev_nvme evaluates tests/dev/nvme/nvme.lisp with its
 # image as a reference host file; lower_dev_nvme lowers the same file to C
 # and runs it on the image written below, which its argument names: the
@@ -9,6 +9,7 @@
 set(xspe_nvme_saved ${XSPE_LISP})
 set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/dev/dev/files.cmake)
+include(${PROJECT_SOURCE_DIR}/src/dev/pci/files.cmake)
 include(${PROJECT_SOURCE_DIR}/src/dev/blk/files.cmake)
 include(${PROJECT_SOURCE_DIR}/src/dev/nvme/files.cmake)
 set(xspe_nvme_files ${XSPE_LISP})
