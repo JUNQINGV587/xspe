@@ -57,6 +57,21 @@
 ;;;; run loop fills it (rec-link-last). A drop empties nothing in place: the
 ;;;; cells are given out again from 0, each emptied as it is given, and the
 ;;;; generation tells a run loop that a drop came between a run and its fill.
+;;;;
+;;;; A guest through the hooks links its blocks when its machine's glue says
+;;;; so, redefining (rec-links-p) to true: rec-translate-key then gives each
+;;;; block a cell, and the run loop runs it with host-code-run-chain within
+;;;; what is left of its budget, filling the cell its run returned from with
+;;;; the next block (rec-link-after, rec-count-chain). Its machine drops one
+;;;; block where the guest wrote its code (rec-drop): every cell that names
+;;;; that block is emptied before the next run (rec-unlink-dropped), or an
+;;;; exit would go on into the old code. Its normal exits must leave the
+;;;; state its run loop asks of a block's start: an exit that may not ends
+;;;; early (an interpreted instruction that leaves), which no cell follows.
+;;;; With (rec-step-pos-p) true its interpreted instructions' entries take
+;;;; their place in the run as a third argument (emit.lisp, *rec-step-pos*):
+;;;; a machine that counts time from the run's start knows it there, with
+;;;; the run gone through several blocks.
 
 (in-package :rec)
 
@@ -99,6 +114,11 @@
   "the link cell of the block in each slot (a guest whose blocks link)")
 (defparameter *rec-cells* 0 "link cells given out since the last drop")
 (defparameter *rec-gen* 0 "drops so far")
+(declaim (type (simple-array u32 (1048576)) *rec-cell-to*) (type u8 *rec-unlinks-due*) (type u64 *rec-unlinked*))
+(defparameter *rec-cell-to* (make-array 1048576 :element-type '(unsigned-byte 32) :initial-element 0)
+  "the slot + 1 of the block each link cell names, as the run loop filled it (rec-link-fill), 0 for none")
+(defparameter *rec-unlinks-due* 0 "1: rec-drop dropped a block since the cells were last checked")
+(defparameter *rec-unlinked* 0 "cells emptied because the block they named was dropped (rec-unlink-dropped)")
 (defconstant +rec-count-linked+ 9 "runs that went on through a link past their first block (after lcode.lisp's counters)")
 (defun rec-linked () (host-rec-count +rec-count-linked+))
 (defparameter *rec-resets* 0 "times the region or the table was full and every block was dropped")
@@ -193,7 +213,8 @@
   (declare (type u64 key))
   (let ((slot (rec-slot key)))
     (when (= (aref *rec-tag* slot) (wrap 64 (+ key 1)))
-      (setf (aref *rec-tag* slot) 1)))
+      (setf (aref *rec-tag* slot) 1)
+      (setq *rec-unlinks-due* 1)))
   nil)
 
 (defun rec-slot (key)
@@ -216,6 +237,7 @@
   (let ((c (logand *rec-cells* (- +code-links+ 1))))
     (setq *rec-cells* (+ *rec-cells* 1))
     (host-code-link c +code-full+ 0 0)
+    (setf (aref *rec-cell-to* c) 0)
     c))
 
 (defun rec-new-cells (n)
@@ -372,15 +394,17 @@
            (setq at (wrap 64 (+ at (rec-insn-bytes insn))) n (+ n 1))))))
     (setq n (rec-block-counted n))
     (rec-choose-hot)
-    ;; pass 2: the code
+    ;; pass 2: the code; a linking guest's block takes a cell, which its normal end jumps through
     (rec-block-begin key)
-    (let ((entry (rec-emit-prologue)) (mask 0))
-      (declare (type u64 mask))
+    (setq *rec-chain* (if (rec-links-p) 1 0) *rec-step-pos* (if (rec-step-pos-p) 1 0)
+          *rec-chain-guard* -1 *rec-cell-per-inst* 0)
+    (let ((entry (rec-emit-prologue)) (mask 0) (cell 0))
+      (declare (type u64 mask) (type u32 cell))
       (setq at pc)
       (dotimes (i n)
         (let ((insn (rec-fetch at)))
           (rec-begin-insn)
-          (setq *rec-insn-pc* at *rec-insn-index* i)
+          (setq *rec-insn-pc* at *rec-insn-index* i *rec-native-before* (logcount mask))
           (if (rec-emit-one at i insn)
               (progn (setq *rec-native* (+ *rec-native* 1) mask (logior mask (ash 1 i)))
                      (rec-insn-done insn 0))
@@ -388,12 +412,18 @@
                      (rec-insn-done insn 1)))
           (setq at (wrap 64 (+ at (rec-insn-bytes insn))))))
       (rec-block-end-sync at)
-      (rec-emit-end at n (rec-block-end-pc at))
-      ;; one thread: a block that does not fit drops the others, and goes in
-      (let ((slot (rec-commit-block key n entry mask)))
+      (when (= *rec-chain* 1) (setq cell (rec-new-cell)))
+      (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
+      (rec-emit-end at n (rec-block-end-pc at) (rec-chain-cost pc n))
+      ;; one thread: a block that does not fit drops the others, and goes in; a linking one takes a cell again,
+      ;; the drop giving the one its code names to the next block
+      (let ((slot (rec-commit-block key n entry mask cell)))
         (if (and (= slot +rec-no-room+) (= drop 1))
             (progn (rec-reset-for (rec-full-cause *rec-pos* 0))
-                   (rec-commit-block key n entry mask))
+                   (when (= *rec-chain* 1)
+                     (setq cell (rec-new-cell))
+                     (rec-cell-repatch cell))
+                   (rec-commit-block key n entry mask cell))
             slot)))))
 
 (defun rec-count-run (slot n)
@@ -421,3 +451,120 @@
   (declare (type u64 pc))
   (rec-lookup-key pc pc))
 
+
+;;; ---- links between a hook guest's blocks (the file's header) --------------------------------------
+
+(declaim (notinline rec-links-p rec-step-pos-p))
+(defun rec-links-p ()
+  "do the blocks of the guest through the hooks link? Its machine's glue redefines it (the file's header)"
+  nil)
+
+(defun rec-step-pos-p ()
+  "do its interpreted instructions' entries take their place in the run (the file's header)?"
+  nil)
+
+(declaim (notinline rec-chain-cost))
+(defun rec-chain-cost (pc n)
+  "the share of a run's budget the block of N instructions at PC takes, which a link to it needs (rec-link-after's
+   NEED) and its normal end takes from what is left: N, or the time its machine counts it in (a glue redefines it)"
+  (declare (type u64 pc) (type u32 n) (ignore pc))
+  n)
+
+(defun rec-link-fill (cell slot pc need)
+  "cell CELL, an exit's, names the block in SLOT at guest address PC (or the key a guest's link test compares:
+   emit.lisp's rec-emit-link-key-test), which a run goes on into when NEED is at most what is left of its budget
+   (hosts.lisp); never a block of no instructions, whose exit would go on
+   into itself with nothing run. One host thread runs the guest's blocks and reads their cells, so a cell that
+   names another block is emptied first: once another host thread runs blocks of its own, host-code-link keeps
+   a filled cell's block, and *rec-cell-to*, which rec-unlink-dropped reads, must name what the cell names"
+  (declare (type u32 cell slot need) (type u64 pc))
+  (unless (= (aref *rec-len* slot) 0)
+    (let ((to (aref *rec-cell-to* cell)))
+      (declare (type u32 to))
+      (unless (or (= to 0) (= to (+ slot 1)))
+        (host-code-link cell +code-full+ 0 0)))
+    (host-code-link cell (aref *rec-entry* slot) pc need)
+    (setf (aref *rec-cell-to* cell) (+ slot 1)))
+  nil)
+
+(defun rec-link-after (pc slot need)
+  "the run at PC (its key, as rec-link-fill takes it), its first block in SLOT (NEED its share of a run's
+   budget), follows the exit the last run returned from: that exit's cell names this block, unless every block
+   was dropped in between. The exit is this host thread's (host-rec-pending-cell, whose pc rec-count-chain gave
+   it the same way), used once"
+  (declare (type u64 pc) (type u32 slot need))
+  (let ((cell (host-rec-pending-cell)))
+    (when (and (/= cell +code-full+) (= pc (host-rec-pending-pc)) (= (host-rec-pending-gen) *rec-gen*))
+      (rec-link-fill cell slot pc need)))
+  (host-rec-pending-set +code-full+ 0 0)
+  nil)
+
+(defun rec-link-forget ()
+  "the run loop went on otherwise than into a block (a step): the exit the last run returned from fills no cell"
+  (host-rec-pending-set +code-full+ 0 0)
+  nil)
+
+(defun rec-count-chain (len n pc)
+  "count a linked run whose first block has LEN instructions, which ran N in all and left the guest at PC: the
+   cell it returned from is the next run's to fill (rec-link-after) -> N"
+  (declare (type u32 len n) (type u64 pc))
+  (host-rec-count-add +rec-count-entered+ 1)
+  (when (> n len) (host-rec-count-add +rec-count-linked+ 1))
+  (host-rec-count-add +rec-count-ran+ n)
+  (host-rec-count-add +rec-count-ran-native+ (host-code-chain-native))
+  (host-rec-pending-set (host-code-last-cell) pc *rec-gen*)
+  n)
+
+(defun rec-unlink-dropped ()
+  "every cell that names a block rec-drop dropped emptied, before the next run would go on into its old code:
+   a dropped block's slot keeps its tombstone until a reset, so its tag tells"
+  (unless (= *rec-unlinks-due* 0)
+    (setq *rec-unlinks-due* 0)
+    (dotimes (c (min *rec-cells* +code-links+))
+      (let ((to (aref *rec-cell-to* c)))
+        (declare (type u32 to))
+        (when (and (/= to 0) (= (aref *rec-tag* (- to 1)) 1))
+          (host-code-link c +code-full+ 0 0)
+          (setf (aref *rec-cell-to* c) 0)
+          (setq *rec-unlinked* (+ *rec-unlinked* 1))))))
+  nil)
+
+(defmacro define-rec-reference-links (state pc step &optional unrun (cost 'k))
+  "(rec-reference-links entry cpu left), the reference of host-code-run-chain for a guest through the hooks
+   whose state is STATE, for a Lisp that runs no machine code: the blocks run by the interpreter, one after the
+   other through their cells, as their exits' code takes them. PC is CPU's pc (a form of CPU); STEP runs the
+   instruction there as the block's interpreter entry does, with N the instructions the run ran before it (a
+   form of CPU and N) -> true when the block must be left; UNRUN (a form) is true after an entry that left
+   without running its instruction (a device's access), which ends the run early even where the instruction
+   is native; COST (a form of SLOT and K, its instructions) its normal end's share of the budget, K when the
+   budget is instructions (rec-chain-cost). A block's exit is normal when it ran whole and its last instruction,
+   if it left, is native"
+  `(defun rec-reference-links (entry cpu left)
+     (declare (type u32 entry left) (type ,state cpu))
+     (setq *ref-chain-total* 0 *ref-chain-left* left *ref-chain-last* +code-full+ *ref-chain-native* 0)
+     (let ((slot (rec-slot ,pc)))
+       (declare (type u32 slot))
+       (unless (= (aref *rec-entry* slot) entry)
+         (error "no block at ~X has entry ~D" ,pc entry))
+       (loop
+         (let ((len (aref *rec-len* slot)) (mask (aref *rec-mask* slot)) (k 0) (early nil))
+           (declare (type u32 len k) (type u64 mask))
+           (loop
+             (when (or early (>= k len)) (return))
+             (let* ((n (+ *ref-chain-total* k)) (leave ,step))
+               (declare (type u32 n) (ignorable n))
+               (setq k (+ k 1))
+               (when (and leave (or (< k len) (not (logbitp (- k 1) mask)) ,(or unrun nil)))
+                 (setq early t))))
+           (if early
+               ;; the native code counts the natives before the instruction that left
+               (progn (setq *ref-chain-native* (+ *ref-chain-native* (logcount (logand mask (- (ash 1 (- k 1)) 1)))))
+                      (return (+ *ref-chain-total* k)))
+               (setq *ref-chain-native* (+ *ref-chain-native* (logcount (if (>= k 64) mask (logand mask (- (ash 1 k) 1)))))
+                     *ref-chain-total* (+ *ref-chain-total* k) *ref-chain-left* (- *ref-chain-left* ,cost)))
+           (let* ((cell (aref *rec-cell* slot)) (e (aref *ref-link-entry* cell)) (p ,pc))
+             (declare (type u32 cell e) (type u64 p))
+             (if (and (/= e 0) (= (aref *ref-link-pc* cell) p) (<= (aref *ref-link-len* cell) *ref-chain-left*))
+                 (setq slot (rec-slot p))
+                 (progn (setq *ref-chain-last* cell)
+                        (return *ref-chain-total*)))))))))

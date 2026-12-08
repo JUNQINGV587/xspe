@@ -152,7 +152,8 @@
                  *rec-nalias* ,(length aliases)
                  *rec-call-hook* 0
                  *rec-call-hook-on* 0
-                 *rec-chain* 0)                 ; a linking guest's translator sets it after
+                 *rec-chain* 0                  ; a linking guest's translator sets it after
+                 *rec-step-pos* 0)
            ,@(loop for r in aliases for k from 0 collect `(setf (aref *rec-alias-regs* ,k) ,r))
            nil)
          ,@defs

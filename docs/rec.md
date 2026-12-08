@@ -530,6 +530,33 @@ chain leaves pc on the instruction that faulted, and the scheduler's step
 takes the fault report's word from there. PPU code written over after it ran
 is still not seen (no invalidation, as above): links change nothing there.
 
+### A guest through block.lisp's hooks
+
+A guest whose glue gives block.lisp's hooks (the MIPS CPUs: the PS1's, the
+PS2's, the PSP's, the N64's VR4300) links its blocks when its machine's file
+redefines `rec-links-p` to true: `rec-translate-key` gives each block a
+cell, the run loop runs it with `host-code-run-chain` within what is left of
+its budget and fills the cell its run returned from with the next block
+(`rec-link-after`, `rec-count-chain`; never a block of no instructions,
+whose exit would go on into itself). Such a machine drops single blocks
+where its code was written (`rec-drop`), so every cell that names a dropped
+block is emptied before the next run (`rec-unlink-dropped`, from the
+machine's code check; `*rec-cell-to*` keeps each cell's block, a dropped
+block's tombstone tells which), or an exit would go on into the old code.
+
+A link holds only what the run loop would check: a block's normal end
+must leave the state the loop asks of a block's start, and an instruction
+that may not (an interpreted one that raises, writes code, makes an
+interrupt pending, starts a hazard) leaves its block early, which no cell
+follows. What a normal end may still leave otherwise the exit tests: a
+guest's own test (`rec-emit-link-guard`, the PS1's load in flight). The
+budget is the guest's: instructions, or its time (`rec-chain-cost`, a
+block's share, which its normal end takes from `left` and a link to it
+needs; the PS1's cycles). A machine that counts time from where a run
+started gives its interpreter entries their place in the run
+(`rec-step-pos-p`: a third argument, the instructions the run ran before
+the instruction, the blocks it went through and the block's own).
+
 ## Running
 
 * `(rec-run cpu stop max)` is a drop-in for `(ppu-run cpu stop max)` with the
