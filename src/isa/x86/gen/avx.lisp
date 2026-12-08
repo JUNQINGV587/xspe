@@ -4075,12 +4075,30 @@
 (defx86 vptest.xmm.xmm/m128 "VEX.128.66.0F38.WIG 17 /r"
   ((dest :reg vec 128 :r) (src :rm vec 128 :r :mem 128))
   (:asm "VPTEST xmm1, xmm2/m128") (:page "PTEST") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: DEST"))
+  (if (= (logand src dest) 0)
+      (setq zf 1)
+      (setq zf 0))
+  (if (= (logand src (wrap 128 (lognot dest))) 0)
+      (setq cf 1)
+      (setq cf 0))
+  (setq af 0)
+  (setq of 0)
+  (setq pf 0)
+  (setq sf 0))
 
 (defx86 vptest.ymm.ymm/m256 "VEX.256.66.0F38.WIG 17 /r"
   ((dest :reg vec 256 :r) (src :rm vec 256 :r :mem 256))
   (:asm "VPTEST ymm1, ymm2/m256") (:page "PTEST") (:vlen 256) (:cpuid :avx)
-  (:unread "a statement: DEST"))
+  (if (= (logand src dest) 0)
+      (setq zf 1)
+      (setq zf 0))
+  (if (= (logand src (wrap 256 (lognot dest))) 0)
+      (setq cf 1)
+      (setq cf 0))
+  (setq af 0)
+  (setq of 0)
+  (setq pf 0)
+  (setq sf 0))
 
 (defx86 vpunpckhbw.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 68/r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -6720,4 +6738,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 688 forms: 572 with semantics, 116 unread
+;;; 688 forms: 574 with semantics, 114 unread

@@ -235,5 +235,31 @@
   (check "vgf2p8affineqb q1=id ^ 0x63 on 0x53" (ldb (byte 8 64) (xmm 0)) (logxor #x53 #x63))
   (check "vgf2p8affineqb clears upper ymmh" (aref (x86-ymmh *cpu*) 0) 0))
 
+;;; the forms tools/sdmgen/sdm's override pages read (PTEST), each value worked out from the SDM's Operation by
+;;; hand
+(defun flags-on ()
+  "PF, AF, SF and OF set, by an ADD that overflows, so that a form that clears them shows it"
+  (setf (aref (x86-gprs *cpu*) 0) #x7FFFFFFFFFFFFFFF (aref (x86-gprs *cpu*) 1) 1)
+  (x86-run add.r/m64.r64 0 1))
+(defun zc () (list (x86-zf *cpu*) (x86-cf *cpu*)))
+(defun pasO () (list (x86-pf *cpu*) (x86-af *cpu*) (x86-sf *cpu*) (x86-of *cpu*)))
+(fresh 0 (lanes 32 #x0F) (lanes 32 #xF0))
+(flags-on)
+(x86-run vptest.xmm.xmm/m128 1 2)
+(check "vptest xmm: no common bit, src outside dest" (zc) '(1 0))
+(check "vptest clears PF AF SF OF" (pasO) '(0 0 0 0))
+(fresh 0 (splat 32 4 -1) (lanes 32 #x0F))
+(x86-run vptest.xmm.xmm/m128 1 2)
+(check "vptest xmm: a common bit, src inside dest" (zc) '(0 1))
+(fresh 0 (lanes 32 #x0F) (lanes 32 #xF0))
+(x86-run ptest.xmm.xmm/m128 1 2)
+(check "ptest" (zc) '(1 0))
+(fresh 0 (ash 1 200) (ash 1 200))
+(x86-run vptest.ymm.ymm/m256 1 2)
+(check "vptest ymm: bit 200 in both" (zc) '(0 1))
+(fresh 0 (ash 1 200) (ash 1 201))
+(x86-run vptest.ymm.ymm/m256 1 2)
+(check "vptest ymm: bits 200 and 201" (zc) '(1 0))
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 vector checks failed" *failed*))
