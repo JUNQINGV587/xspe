@@ -58,6 +58,13 @@
 ;;;;           base 0. CE2's intr left out rather than guessed (nvgpu keeps
 ;;;;           the previous engine's)
 ;;;;   2390h   PBDMA_MAP(0): 1, the one PBDMA ([NVGPU] PBDMA_MAP's size 1)
+;;;;
+;;;; The PRI ring master ([NVGPU] hw_pri_ringmaster_gm20b.h), its stations
+;;;; counted as PTOP has them *(unverified, as PTOP's)*:
+;;;;
+;;;;   12_004Ch COMMAND: the command (5:0) done at once (reads NO_CMD)
+;;;;   12_0050h START_RESULTS: CONNECTIVITY (0) PASS
+;;;;   12_006Ch ENUM_LTC 1, 12_0074h ENUM_FBP 1, 12_0078h ENUM_GPC 1 (4:0)
 ;;;;           serves runlist 0
 ;;;;
 ;;;; The GPC PLL's registers and bits are as [NOUVEAU] drives them
@@ -142,6 +149,11 @@
   (declare (type u32 off))
   (or (and (>= off #x22400) (< off #x22800)) (= off #x2390)))
 
+;; the PRI ring's stations (12_006Ch, 12_0074h, 12_0078h): one LTC, one FBP, one GPC, as PTOP's counts
+(defconstant +gm20b-ring-ltcs+ 1)
+(defconstant +gm20b-ring-fbps+ 1)
+(defconstant +gm20b-ring-gpcs+ 1)
+
 (defun tgm20b-read (off)
   "the word at byte offset OFF of BAR0 (24 bits, aligned)"
   (declare (type u32 off))
@@ -158,6 +170,12 @@
           ((or (= off #x70000) (= off #x70004) (= off #x7000C) (= off #x70010)) (logand v (lognot 3)))
           ((= off #x100CD0) (logand v (lognot 4)))
           ((= off #x100C80) (logior (logand v (lognot #xFF8000)) #x88000))
+;; the PRI ring master: a command done at once, the ring connected, the stations PTOP counts
+          ((= off #x12004C) (logand v (lognot #x3F)))
+          ((= off #x120050) (logior v 1))
+          ((= off #x12006C) +gm20b-ring-ltcs+)
+          ((= off #x120074) +gm20b-ring-fbps+)
+          ((= off #x120078) +gm20b-ring-gpcs+)
           ;; FECS's ARB_CTX_CMD: the arbiter's command (4:0) done at once
           ((= off #x409A10) (logand v (lognot #x1F)))
           (t v))))
