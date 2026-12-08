@@ -883,6 +883,17 @@ if(Python3_Interpreter_FOUND)
     # tools/vkcost's scripts: aggregate.py joins runs of one case set, device and driver and refuses the rest;
     # fit.py and summarize.py take a partial run
     add_test(NAME vkcost_scripts COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/vkcost/test_scripts.py)
+    # the x86 forms a program's code uses that src/isa/x86 leaves unread (tools/x86use), on an object this build's
+    # compiler makes of a function with one such form, disassembled by objdump (GNU's or LLVM's)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
+        find_program(XSPE_OBJDUMP NAMES objdump llvm-objdump)
+        if(XSPE_OBJDUMP)
+            add_test(NAME x86use_unread COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/x86use/test-unread-forms-used.py
+                ${CMAKE_C_COMPILER} ${XSPE_OBJDUMP})
+        else()
+            message(STATUS "x86use_unread not registered: no objdump or llvm-objdump on the PATH (${XSPE_OBJDUMP})")
+        endif()
+    endif()
     if(TARGET ${XSPE_PREFIX} AND NOT XSPE_PLATFORM STREQUAL "dos")
         add_test(NAME kit_help_docs COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-docs.py
             --kit $<TARGET_FILE:${XSPE_PREFIX}> --machine ${XSPE_MACHINE})

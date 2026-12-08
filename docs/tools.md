@@ -102,6 +102,7 @@ project").
 | `tools/dosload` | `XSPE.COM`, the loader that runs a 32-bit xspe program on MS-DOS (a build with `XSPE_PLATFORM=dos`), and the scripts that run and time one on an emulated PC | [tools/dosload/README.md](../tools/dosload/README.md), [run.md](run.md), "MS-DOS" |
 | `tools/emummc` | a synthetic emuMMC for the Switch's `lle` mode, from a folder of a firmware's files and a keys file | [run.md](run.md), "A synthetic emuMMC" |
 | `tools/gui` | the kit builder: a window (plain X11 in Motif's style, or the VGA on MS-DOS) or a command line that runs the tree's own CMake files with a reader of its own and builds `kit.<console>.<model>.<mode>` with the system's `cc`, no CMake; its tabs also show a console's parts and board, its Lisp files, and the host code a kit makes of guest assembly (Compiler Explorer) | [tools/gui/README.md](../tools/gui/README.md) |
+| `tools/x86use` | `unread-forms-used.py BINARY` names each x86 form an x86-64 program's code uses that `src/isa/x86` leaves unread, from its disassembly (objdump's, in Intel syntax): the form, how often, its first address and why it is unread, so that the forms a guest program needs next are known before it runs; its test beside it | [unread-forms-used.py](../tools/x86use/unread-forms-used.py) |
 
 ## The checks of the tree
 
