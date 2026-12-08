@@ -1077,9 +1077,14 @@ event comes due before its last
 instruction; the cycles of the instructions before an interpreted one are
 passed before it runs (it may read the time base, or a device whose state
 follows the clock), the rest after the block. An interpreted load lets the
-block go on only while no event comes due and no interrupt is to be taken;
-any other interpreted instruction leaves the block after it, and the blocks
-do not link. A block holds code only where the fetch is translated as the
+block go on only while no interrupt is to be taken, no stop is asked and no
+event came nearer than the one the run began under; any other interpreted
+instruction leaves the block after it. The blocks link (`define-rec-guest`'s
+`:chain t`): a block's normal end goes on into the next while the next one's
+instructions but its last start before that event, within the instruction
+limit (the run's budget in instructions, `*cpi*` cycles each), and an
+interpreted instruction gets its place in the run (`:step-pos`), its cycles
+before it passed from there. A block holds code only where the fetch is translated as the
 IPL leaves the BATs (MEM1 at 80000000h and C0000000h: an effective
 address whose physical one is its low 30 bits), so a block keyed by its
 effective address holds the same code under any BATs that map it so; it

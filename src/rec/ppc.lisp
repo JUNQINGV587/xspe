@@ -10,9 +10,16 @@
 ;;;; (CODE-READ). It runs when no event comes due before its last instruction (CPU-BLOCK-FITS); the cycles of
 ;;;; its instructions are passed before each interpreted one (REC-GC-BEFORE) and after it; an interpreted load
 ;;;; lets the block go on only while the loop would not act (REC-GC-AFTER), and any other interpreted
-;;;; instruction leaves it (GC-STEP-LEAVE-P). Its blocks do not link: the loop looks at its events and
-;;;; interrupts between them. Before a block is looked up, the blocks that may hold a line of MEM1 a store
-;;;; reached since are dropped, at both its effective addresses (REC-CODE-DROPS).
+;;;; instruction leaves it (GC-STEP-LEAVE-P). Before a block is looked up, the blocks that may hold a line of
+;;;; MEM1 a store reached since are dropped, at both its effective addresses (REC-CODE-DROPS), and unlinked.
+;;;;
+;;;; The GameCube's blocks link (block.lisp, hosts.lisp): a block's normal end goes on into the next while the
+;;;; next one's instructions but its last start before the event the run began under, within the instruction
+;;;; limit (the run's instructions, CPU-BLOCK: the clock is *CPI* an instruction), and the loop would do
+;;;; nothing between the two: an interrupt or a stop comes only from an interpreted instruction, which leaves
+;;;; unless it is a load the loop would not act after (REC-GC-AFTER: no interrupt, no stop, no event the read
+;;;; brought nearer than the run's), and a store to code is interpreted and leaves. An interpreted instruction
+;;;; takes its place in the run (guest.lisp's :step-pos), its cycles before it passed from there.
 
 (in-package :rec)
 
@@ -59,7 +66,7 @@
 ;; the GameCube's hooks in an interpreted instruction of a block: its block's instructions before it passed, and
 ;; after it whether the block must be left; elsewhere nothing
 (defmacro gc-step-before (cpu)
-  (if (rec-gc "CPU-BLOCK") `(rec-gc-before ,cpu) nil))
+  (if (rec-gc "CPU-BLOCK") `(rec-gc-before ,cpu pos) nil))
 (defmacro gc-step-leave-p (cpu fn)
   (if (rec-gc "CPU-BLOCK")
       (if (ppu-pure-load-p (find fn (isa-insn-list 'ppu) :key #'insn-fn))
@@ -80,44 +87,40 @@
 (defun rec-stop-p (a) (declare (type u64 a) (ignorable a)) (rec-gc-stop-p a))
 
 (defmacro rec-ppu-guest (plans)
-  "the PPU as a guest of the recompiler (guest.lisp), its plans PLANS: the PS3's blocks linked, the GameCube's
-   not, ending at REC-GC-STOP-P"
+  "the PPU as a guest of the recompiler (guest.lisp), its plans PLANS: its blocks linked; the GameCube's ending
+   at REC-GC-STOP-P, their interpreter entries told their place in the run (header)"
   `(define-rec-guest :ppu :isa ppu :prefix rec :decode ppu-decode :fetch rec-fetch
      :plans ,plans :ends-block-p ppu-ends-block-p :hook-p ppu-hook-p
-     :step ppu-step-body :step-default rec-step :chain ,(not (rec-gc "CPU-BLOCK"))
-     :stop-p ,(and (rec-gc "CPU-BLOCK") 'rec-stop-p)))
+     :step ppu-step-body :step-default rec-step :chain t
+     :stop-p ,(and (rec-gc "CPU-BLOCK") 'rec-stop-p) :step-pos ,(and (rec-gc "CPU-BLOCK") t)))
 
 ;; the GameCube's runner (above), expanded at the end of the host's glue, where its blocks' table and run are
 (defmacro define-gc-block ()
   (when (rec-gc "CPU-BLOCK")
     (flet ((g (n) (rec-gc n)))
       `(progn
-         (declaim (type u64 *rec-gc-pc* *rec-lines-dropped* *rec-code-resets*) (type u32 *rec-gc-n* *rec-gc-charged*))
-         (defparameter *rec-gc-pc* 0 "the address of the block the loop runs")
-         (defparameter *rec-gc-n* 0 "its instructions")
-         (defparameter *rec-gc-charged* 0 "how many of its first instructions have their cycles passed")
+         (declaim (type u64 *rec-gc-next* *rec-lines-dropped* *rec-code-resets*) (type u32 *rec-gc-charged*))
+         (defparameter *rec-gc-next* 0 "the next event's time as the run began, which its budget was cut to")
+         (defparameter *rec-gc-charged* 0 "how many of the run's first instructions have their cycles passed")
          (defparameter *rec-lines-dropped* 0 "lines of code a store reached, their blocks dropped")
          (defparameter *rec-code-resets* 0 "times a store to code dropped every block")
 
-         (defun rec-gc-before (cpu)
-           "the block's interpreted instruction at CPU's pc about to run: the instructions before it passed"
-           (declare (type ppu cpu))
-           (let ((i (wrap 32 (ash (wrap 64 (- (ppu-pc cpu) *rec-gc-pc*)) -2))))
-             (declare (type u32 i))
-             (,(g "CPU-BLOCK-CLOCK") (- i *rec-gc-charged*))
-             (setq *rec-gc-charged* i))
+         (defun rec-gc-before (cpu pos)
+           "the run's interpreted instruction at CPU's pc about to run, POS of the run's before it: those passed"
+           (declare (type ppu cpu) (type u32 pos) (ignore cpu))
+           (,(g "CPU-BLOCK-CLOCK") (- pos *rec-gc-charged*))
+           (setq *rec-gc-charged* pos)
            nil)
 
          (defun rec-gc-after (cpu)
-           "after the block's interpreted load (REC-GC-BEFORE's), which went on to the next: true when the block
-            must be left there, the loop to act before one of the instructions after it (CPU-LOOP-ACTS-P), or a
-            store the read made (a device's DMA) reached code a block holds, this one's maybe"
+           "after the run's interpreted load (REC-GC-BEFORE's), which went on to the next: true when the run must be
+            left there, the loop to act before the next instruction (CPU-LOOP-ACTS-P: an interrupt, a stop), the
+            read to have brought an event nearer than the one the run's budget was cut to, or a store the read
+            made (a device's DMA) to have reached code a block holds, this one's maybe"
            (declare (type ppu cpu))
-           (let ((left (- *rec-gc-n* *rec-gc-charged* 1)))
-             (declare (type u32 left))
-             (cond ((= left 0) nil)
-                   ((/= ,(g "*CODE-STORED*") 0) t)
-                   (t (,(g "CPU-LOOP-ACTS-P") cpu left)))))
+           (cond ((/= ,(g "*CODE-STORED*") 0) t)
+                 ((/= ,(g "*NEXT-EVENT*") *rec-gc-next*) t)
+                 (t (,(g "CPU-LOOP-ACTS-P") cpu 0))))
 
          (defun rec-code-drops ()
            "the blocks that may hold a line of MEM1 a store reached since the last block: those that start up to
@@ -137,6 +140,7 @@
                               below (+ pa 256) by 4
                             do (rec-drop (logior a #x80000000))
                                (rec-drop (logior a #xC0000000)))))))
+           (rec-unlink-dropped)
            nil)
 
          (defun ,(g "CPU-BLOCK") (cpu)
@@ -149,16 +153,24 @@
                    (unless (= ,(g "*CODE-STORED*") 0) (rec-code-drops))
                    (let* ((slot (rec-lookup pc)) (n (aref *rec-len* slot)))
                      (declare (type u32 slot n))
+                     (rec-link-after pc slot n)
                      (if (and (> n 0) (,(g "CPU-BLOCK-FITS") n))
-                         (progn
-                           (setq *rec-gc-pc* pc *rec-gc-n* n *rec-gc-charged* 0 *rec-entered* (+ *rec-entered* 1))
-                           (let ((ran (host-code-run (aref *rec-entry* slot) cpu)))
+                         ;; the run's instructions (header): those whose all but the last start before the event,
+                         ;; E cycles away, within the limit: the first block's N among them (CPU-BLOCK-FITS)
+                         (let* ((e (- ,(g "*NEXT-EVENT*") ,(g "*NOW*")))
+                                (fit (+ (floor (- e 1) ,(g "*CPI*")) 1))
+                                (left (min #xFFFFFFFF (if (= ,(g "*INSN-LIMIT*") 0)
+                                                          fit
+                                                          (min fit (- ,(g "*INSN-LIMIT*") ,(g "*INSNS*")))))))
+                           (declare (type u64 e fit left))
+                           (setq *rec-gc-next* ,(g "*NEXT-EVENT*") *rec-gc-charged* 0 *rec-entered* (+ *rec-entered* 1))
+                           (let ((ran (host-code-run-chain (aref *rec-entry* slot) cpu left)))
                              (declare (type u32 ran))
                              (,(g "CPU-BLOCK-CLOCK") (- ran *rec-gc-charged*))
-                             (rec-count-run slot ran)
+                             (rec-count-chain n ran (ppu-pc cpu))
                              (,(g "CPU-EXCEPTION") cpu)
                              ran))
-                         0))))))
+                         (progn (rec-link-forget) 0)))))))
 
          (defun ,(g "CPU-BLOCK-SAY") ()
            (when (>= ,(find-symbol "*FMT-VERBOSE*" :lib) 1)
