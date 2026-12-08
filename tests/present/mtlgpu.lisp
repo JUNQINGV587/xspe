@@ -66,11 +66,11 @@
               (gfx-ref g vertex-buffer 0 buffer) (+ (pr-upload-buffer p) vb-off)
               (gfx-ref g vertex-attribute 0 enable) 1
               (gfx-ref g vertex-attribute 0 binding) 0
-              (gfx-ref g vertex-attribute 0 format) (mtl-value MTLVertexFormatFloat4)
+              (gfx-ref g vertex-attribute 0 format) (texfmt-code core::test-vtx-f32x4-le)
               (gfx-ref g vertex-attribute 0 offset) 0
               (gfx-ref g vertex-attribute 1 enable) 1
               (gfx-ref g vertex-attribute 1 binding) 0
-              (gfx-ref g vertex-attribute 1 format) (mtl-value MTLVertexFormatFloat4)
+              (gfx-ref g vertex-attribute 1 format) (texfmt-code core::test-vtx-f32x4-le)
               (gfx-ref g vertex-attribute 1 offset) 16
               (gfx-ref g clear aspects) 1
               (gfx-ref g clear attachment) 0
