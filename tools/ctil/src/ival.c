@@ -222,10 +222,22 @@ static iv ushl1(iv a, int bit)
 
 static void udivmod(iv n, iv d, iv *q, iv *r)
 {
-	int i;
+	int i, top = W - 1, small = 1;
 	memset(q, 0, sizeof *q);
 	memset(r, 0, sizeof *r);
-	for (i = 64 * W - 1; i >= 0; i--) {
+	while (top > 0 && !n.w[top])
+		top--;
+	for (i = 1; i < W; i++)
+		if (d.w[i])
+			small = 0;
+	/* a dividend and a divisor of one word each by the machine's division (most of what a build divides), and
+	 * the bits above the dividend's highest word not shifted in one at a time: they are zeros */
+	if (top == 0 && small) {
+		q->w[0] = n.w[0] / d.w[0];
+		r->w[0] = n.w[0] % d.w[0];
+		return;
+	}
+	for (i = 64 * top + 63; i >= 0; i--) {
 		*r = ushl1(*r, (int)((n.w[i / 64] >> (i % 64)) & 1));
 		*q = ushl1(*q, 0);
 		if (ucmp(*r, d) >= 0) {
