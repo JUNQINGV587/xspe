@@ -3737,10 +3737,21 @@ code is never translated or copied. Cite the file and the commit.
   nothrow and std::align_val_t forms and their arguments), which
   src/sys/orbis/hle/libc.lisp's operators follow; their names mangled as
   the Itanium C++ ABI has them, as the game's imports name them.
+- **[MESAREGS]** Mesa 26.3.1 (cpmfile `mesa`, the release tarball),
+  `src/amd/registers/gfx103.json` (SHA-256
+  `781f3d4aa1e4d00c15fc67db21732521a4619a66480a704fbdbee9f97b0cdfff`), MIT:
+  the gfx10.3 (RDNA 2) registers by address and name. Names the registers
+  of libSceAgc's register-default tables (src/sys/ps5/hle/agcregs.lisp,
+  tools/agcdefs/agcdefs.py): context registers at #x28000, SH at #xB000,
+  UCONFIG at #x30000, four bytes each.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,
-  src/sys/ps5, src/isa/rdna): the PS5's format of the dynamic section,
+  src/sys/ps5, src/isa/rdna): libSceAgc's register-default tables
+  (`src/libs/agcRegisterDefaults.inc`, SHA-256
+  `6b5c2103964ca1e65073c9e1ed687dacb6655404d096e9b919a194d57e0c06ba`, read
+  as data by tools/agcdefs/agcdefs.py; every value *unverified*), its
+  structures, packets and results (`src/libs/agc.cpp`); the PS5's format of the dynamic section,
   the standard tags of the tables relative to the base and the
   `_1` module and library tags (`src/loader/elf.h`,
   `src/loader/runtimeLinker.cpp`, ParseProgramDynamicInfo, GetDynLibs);

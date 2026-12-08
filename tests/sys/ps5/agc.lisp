@@ -37,6 +37,26 @@
     (mem-write 8 out #xFF)
     (t-call "AgcGetIsTrinityMode" hle/nid-05f0436466ed8bb0 out 0 0)
     (say 0 "  trinity " (udec (mem-read 8 out :le)))
+    ;; the register defaults of version 13 (public: version 11's tables, the same copy) and internal 13
+    (let ((d (t-call "sceAgcGetRegisterDefaults2 13" hle/sceagcgetregisterdefaults2 13 0 0)))
+      (say 0 "  register counts " (udec (mem-read 32 (+ d #x20) :le)) " " (udec (mem-read 32 (+ d #x24) :le))
+           " " (udec (mem-read 32 (+ d #x28) :le)) " " (udec (mem-read 32 (+ d #x2C) :le))
+           " types " (udec (mem-read 32 (+ d #x38) :le)))
+      (let ((r (mem-read 64 (mem-read 64 d :le) :le)))
+        (say 0 "  table 0's first pointer: register " (hex (mem-read 32 r :le) 1) " = " (hex (mem-read 32 (+ r 4) :le) 1)))
+      (say 0 "  first type " (hex (mem-read 32 (mem-read 64 (+ d #x30) :le) :le) 8))
+      (say 0 "  version 11 the same copy "
+           (udec (if (= d (sys.ps5::agc-defaults 11)) 1 0))))
+    (let ((d (t-call "sceAgcGetRegisterDefaults2Internal 13" hle/sceagcgetregisterdefaults2internal 13 0 0)))
+      (say 0 "  register counts " (udec (mem-read 32 (+ d #x20) :le)) " " (udec (mem-read 32 (+ d #x24) :le))
+           " " (udec (mem-read 32 (+ d #x28) :le)) " " (udec (mem-read 32 (+ d #x2C) :le))
+           " types " (udec (mem-read 32 (+ d #x38) :le)))
+      ;; table 1's registers #x81 and #x101: version 13's own values
+      (let ((t1 (mem-read 64 (+ d 8) :le)))
+        (dotimes (i (mem-read 32 (+ d #x24) :le))
+          (let ((r (mem-read 64 (+ t1 (* 8 i)) :le)))
+            (when (or (= (mem-read 32 r :le) #x81) (= (mem-read 32 r :le) #x101))
+              (say 0 "  table 1 register " (hex (mem-read 32 r :le) 1) " = " (hex (mem-read 32 (+ r 4) :le) 1)))))))
     ;; a buffer of 64 dwords, its cursors at its ends
     (mem-write 64 cb buf :le) (mem-write 64 (+ cb 8) (+ buf #x100) :le)
     (mem-write 64 (+ cb #x10) buf :le) (mem-write 64 (+ cb #x18) (+ buf #x100) :le)

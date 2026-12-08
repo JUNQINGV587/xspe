@@ -41,6 +41,52 @@
 (defhle "libSceAgcDriver" "sceAgcDriverSetTFRing" (base size) 0)
 (defhle "libSceAgcDriver" "sceAgcDriverSetHsOffchipParam" (v0 v1 v2) 0)
 
+;;; ---- register defaults -------------------------------------------------------------------------
+
+;; sceAgcGetRegisterDefaults2 (version) and ...Internal (version) -> a struct RegisterDefaults: tables
+;; 0..3 (pointer arrays: ShaderRegister** at 0, 8, #x10, #x18), their register counts (u32 at #x20 ..
+;; #x2C), the types (u32* at #x30) and their count (u32 at #x38). A version past 13 is 13's. The
+;; tables are agcregs.lisp's, written into guest memory on first use, once per table.
+(declaim (type (simple-array u64 (28)) *agc-def-ea*))
+(defparameter *agc-def-ea* (make-array 28 :element-type 'u64 :initial-element 0))
+
+(defun agc-defaults (slot)
+  "the guest's copy of *AGC-DEFS*'s table for SLOT (public version, or 14 + internal version) -> its
+   struct's address, 0 when there is no memory"
+  (declare (type u64 slot))
+  (let ((at (aref *agc-def-at* slot)))
+    ;; one copy per table: the versions that share one share it
+    (dotimes (i 28)
+      (when (and (= (aref *agc-def-ea* slot) 0) (= (aref *agc-def-at* i) at) (/= (aref *agc-def-ea* i) 0))
+        (setf (aref *agc-def-ea* slot) (aref *agc-def-ea* i))))
+    (when (= (aref *agc-def-ea* slot) 0)
+      (let* ((nregs 0) (nptrs 0) (ntypes (aref *agc-defs* (+ at 8))))
+        (dotimes (k 4)
+          (setq nregs (+ nregs (aref *agc-defs* (+ at k))) nptrs (+ nptrs (aref *agc-defs* (+ at 4 k)))))
+        (let ((p (sys.orbis::heap-alloc (+ #x40 (* 8 nregs) (* 8 nptrs) (* 12 ntypes)) 16)))
+          (unless (= p 0)
+            (let ((regs (+ p #x40)) (ptrs (+ p #x40 (* 8 nregs))) (src (+ at 9)) (psrc (+ at 9 (* 2 nregs))))
+              (dotimes (k 4)
+                (let ((n (aref *agc-defs* (+ at k))) (np (aref *agc-defs* (+ at 4 k))))
+                  (dotimes (i n)
+                    (mem-write 32 (+ regs (* 8 i)) (aref *agc-defs* (+ src (* 2 i))) :le)
+                    (mem-write 32 (+ regs (* 8 i) 4) (aref *agc-defs* (+ src (* 2 i) 1)) :le))
+                  (dotimes (i np)
+                    (mem-write 64 (+ ptrs (* 8 i)) (+ regs (* 8 (aref *agc-defs* (+ psrc i)))) :le))
+                  (mem-write 64 (+ p (* 8 k)) (if (= np 0) 0 ptrs) :le)
+                  (mem-write 32 (+ p #x20 (* 4 k)) n :le)
+                  (setq regs (+ regs (* 8 n)) ptrs (+ ptrs (* 8 np)) src (+ src (* 2 n)) psrc (+ psrc np))))
+              (let ((types (+ p #x40 (* 8 nregs) (* 8 nptrs))))
+                (dotimes (i (* 3 ntypes))
+                  (mem-write 32 (+ types (* 4 i)) (aref *agc-defs* (+ psrc i)) :le))
+                (mem-write 64 (+ p #x30) types :le)
+                (mem-write 32 (+ p #x38) ntypes :le)))
+            (setf (aref *agc-def-ea* slot) p)))))
+    (aref *agc-def-ea* slot)))
+
+(defhle "libSceAgc" "sceAgcGetRegisterDefaults2" (ver) (agc-defaults (min ver 13)))
+(defhle "libSceAgc" "sceAgcGetRegisterDefaults2Internal" (ver) (agc-defaults (+ 14 (min ver 13))))
+
 ;;; ---- command buffers ---------------------------------------------------------------------------
 
 ;; struct CommandBuffer {bottom, top, cursor_up, cursor_down: u32*; callback, user_data; reserved_dw u32}:

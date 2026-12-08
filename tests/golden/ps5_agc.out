@@ -1,6 +1,15 @@
 AgcInit 0
 AgcGetIsTrinityMode 0
   trinity 0
+sceAgcGetRegisterDefaults2 13 10800010
+  register counts 488 162 56 0 types 137
+  table 0's first pointer: register 202 = CC0010
+  first type E24F806D
+  version 11 the same copy 1
+sceAgcGetRegisterDefaults2Internal 13 10804010
+  register counts 8 12 1 6 types 24
+  table 1 register 81 = 1
+  table 1 register 101 = 3
 sceAgcCbReleaseMem 60000100
   at the buffer's start 1
   packet
