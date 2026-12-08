@@ -31,7 +31,7 @@
             (aref *aot-depth* slot) 1
             (cbc-exc cpu) +exc-none+
             (cbc-pc cpu) (host-aot-desc 1))
-      (aot-loop cpu)
+      (aot-loop cpu (aref *aot-halt* slot))
       (if (= (cbc-exc cpu) +exc-halt+)
           (logand (aref (cbc-r cpu) 0) #xFF)
           (progn (aot-say-exception cpu 0) 3)))))
@@ -39,5 +39,5 @@
 (define-entry main "main" ()
   ;; what the runtime says goes to stderr: the program writes its own stdout
   (run:host-console-error 1)
-  (setq *cbc-arg-name* +cbc-arg-self+ *cbc-arg-rest* 0)
+  (setq *aot-console-error* 1 *cbc-arg-name* +cbc-arg-self+ *cbc-arg-rest* 0)
   (run:host-exit-status (aot-main)))

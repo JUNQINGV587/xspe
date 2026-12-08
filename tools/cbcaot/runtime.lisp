@@ -43,7 +43,7 @@
 (declaim (type (simple-array cbc (256)) *aot-cpus*)
          (type (simple-array u64 (256)) *aot-halt* *aot-top*)
          (type (simple-array u32 (256)) *aot-depth*)
-         (type u64 *aot-stepped*))
+         (type u64 *aot-stepped*) (type u8 *aot-said-step*))
 (defparameter *aot-cpus* (let ((v (make-array 256))) (dotimes (i 256 v) (setf (aref v i) (make-cbc)))))
 (defparameter *aot-halt* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0)
   "each slot's halt word, 0 before its first run")
@@ -52,6 +52,13 @@
 (defparameter *aot-depth* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
   "each slot's calls in progress: a callback runs below its caller's stack")
 (defparameter *aot-stepped* 0 "the instructions interpreted where no block starts")
+(defparameter *aot-said-step* 0 "1 once the first of them was said")
+(declaim (type u8 *aot-console-error*))
+(defparameter *aot-console-error* 0 "1 while the console is stderr for the whole run (runtime-main.lisp)")
+
+;; what the runtime says goes to stderr, whatever the host program's console is between its lines
+(defun aot-say-begin () (run:host-console-error 1))
+(defun aot-say-end () (run:host-console-error *aot-console-error*))
 
 ;; the step the blocks call (src/rec/aot.lisp names it): one instruction at pc; true when the block must be
 ;; left (an exception, or it went elsewhere than the next word)
@@ -69,8 +76,10 @@
          (at (host-aot-map room)))
     (declare (type u64 tls-size tls-init tls-init-size room at))
     (when (= at 0)
+      (aot-say-begin)
       (host-write-string "cbcaot: a thread's stack and TLS block, ") (host-write-udec room)
       (host-write-string " bytes, do not map") (host-newline)
+      (aot-say-end)
       (return-from aot-thread 0))
     (let ((tls (+ at +halt-room+ +stack-size+)) (cpu (aref *aot-cpus* slot)))
       (declare (type u64 tls))
@@ -82,21 +91,31 @@
             (aref *aot-halt* slot) at)
       1)))
 
-(defun aot-loop (cpu)
-  "the blocks from pc, until an exception"
-  (declare (type cbc cpu))
+(defun aot-loop (cpu halt)
+  "the blocks from pc, until an exception; HALT the thread's halt word, which the interpreter runs as it is"
+  (declare (type cbc cpu) (type u64 halt))
   (loop
     (when (/= (cbc-exc cpu) +exc-none+) (return))
     (let ((off (host-aot-block (cbc-pc cpu))))
       (declare (type u32 off))
       (if (= off 0)
-          (progn (cbc-step cpu) (setq *aot-stepped* (+ *aot-stepped* 1)))
+          (progn
+            ;; the object's scan finds every place control reaches (src/rec/aot.lisp): one it missed is said,
+            ;; once, and runs in the interpreter, which calls no host function
+            (when (and (= *aot-said-step* 0) (/= (cbc-pc cpu) halt))
+              (setq *aot-said-step* 1)
+              (aot-say-begin)
+              (host-write-string "cbcaot: no block starts at pc ") (host-write-hex (cbc-pc cpu) 8)
+              (host-write-string ": the instructions from there run in the interpreter") (host-newline)
+              (aot-say-end))
+            (cbc-step cpu) (setq *aot-stepped* (+ *aot-stepped* 1)))
           (host-aot-run (- off 1) cpu))))
   nil)
 
 (defun aot-say-exception (cpu in-call)
   "the exception that ended a run; IN-CALL 1: a thunk's"
   (declare (type cbc cpu) (type u8 in-call))
+  (aot-say-begin)
   (host-write-string "cbcaot: exception ") (host-write-udec (cbc-exc cpu))
   (cond ((= (cbc-exc cpu) +exc-illegal+) (host-write-string " (an illegal word)"))
         ((= (cbc-exc cpu) +exc-halt+) (host-write-string " (a halt)"))
@@ -104,7 +123,8 @@
   (host-write-string " at pc ") (host-write-hex (cbc-pc cpu) 8)
   (when (= in-call 1)
     (host-write-string ", in a call from the host"))
-  (host-newline))
+  (host-newline)
+  (aot-say-end))
 
 ;; a function of the image at PC for a thunk on SLOT's state: its signature (the host table's letters) at
 ;; host address SIG, the SysV registers the thunk saved at REGS (rdi to r9, then xmm0 to xmm7) -> r0; a
@@ -135,7 +155,7 @@
           (cbc-exc cpu) +exc-none+
           (cbc-pc cpu) pc
           (aref *aot-depth* slot) (+ depth 1))
-    (aot-loop cpu)
+    (aot-loop cpu (aref *aot-halt* slot))
     (setf (aref *aot-depth* slot) depth)
     (let ((r (aref (cbc-r cpu) 0)))
       (declare (type u64 r))
