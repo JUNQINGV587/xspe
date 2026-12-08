@@ -8,3 +8,14 @@ fcntl 1 F_SETFL O_NONBLOCK 0
 kernel: fcntl 1 command 0 has no HLE: EINVAL
 fcntl 1 F_DUPFD (no HLE) FFFFFFFFFFFFFFFF errno 22
 fcntl 40 F_GETFD (no descriptor) FFFFFFFFFFFFFFFF errno 9
+cpuset_getaffinity which pid 0
+  the set 0000000000000000000000000000003F
+cpuset_getaffinity which tid 0
+kernel: cpuset_getaffinity of 8 bytes, not 16: ERANGE
+cpuset_getaffinity of 8 bytes FFFFFFFFFFFFFFFF errno 34
+kernel: cpuset_getaffinity of 32 bytes, not 16: ERANGE
+cpuset_getaffinity of 32 bytes FFFFFFFFFFFFFFFF errno 34
+kernel: cpuset_getaffinity level 1 which 2 id FFFFFFFFFFFFFFFF has no HLE: EINVAL
+cpuset_getaffinity level root FFFFFFFFFFFFFFFF errno 22
+kernel: cpuset_getaffinity level 3 which 2 id 5 has no HLE: EINVAL
+cpuset_getaffinity of process 5 FFFFFFFFFFFFFFFF errno 22

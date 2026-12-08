@@ -1,5 +1,5 @@
 ;; libkernel's calls a homebrew C library makes (OpenOrbis's musl), through the HLE's own functions with
-;; their arguments in the registers the guest passes them in, lowered to C: ioctl on standard output and on no descriptor; fcntl's commands. Each line: the call, RAX,
+;; their arguments in the registers the guest passes them in, lowered to C: ioctl on standard output and on no descriptor; fcntl's commands; cpuset_getaffinity's set and its refusals. Each line: the call, RAX,
 ;; and errno when it is -1.
 (in-package :sys.orbis)
 
@@ -36,9 +36,23 @@
   (t-call "fcntl 1 F_DUPFD (no HLE)" hle/_fcntl 1 0 0 0 0)
   (t-call "fcntl 40 F_GETFD (no descriptor)" hle/fcntl 40 1 0 0 0))
 
+(defun t-cpuset ()
+  (let ((mask (+ +t-mem+ #x100)) (none #xFFFFFFFFFFFFFFFF))
+    (mem-write 64 mask #x5555 :le)
+    (mem-write 64 (+ mask 8) #x5555 :le)
+    (t-call "cpuset_getaffinity which pid" hle/cpuset_getaffinity 3 2 none 16 mask)
+    (host-write-string "  the set ") (host-write-hex (mem-read 64 (+ mask 8) :le) 16)
+    (host-write-hex (mem-read 64 mask :le) 16) (host-newline)
+    (t-call "cpuset_getaffinity which tid" hle/cpuset_getaffinity 3 1 none 16 mask)
+    (t-call "cpuset_getaffinity of 8 bytes" hle/cpuset_getaffinity 3 2 none 8 mask)
+    (t-call "cpuset_getaffinity of 32 bytes" hle/cpuset_getaffinity 3 2 none 32 mask)
+    (t-call "cpuset_getaffinity level root" hle/cpuset_getaffinity 1 2 none 16 mask)
+    (t-call "cpuset_getaffinity of process 5" hle/cpuset_getaffinity 3 2 5 16 mask)))
+
 (define-entry main "main" ()
   (stage-reset)
   (t-ioctl)
   (t-fcntl)
+  (t-cpuset)
   nil)
 #-ctil (main)
