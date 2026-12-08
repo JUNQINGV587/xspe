@@ -1,0 +1,8 @@
+# MOVLHPS—Move Packed Single Precision Floating-Point Values Low to High -- override
+# Erratum L-93: (pdftotext) the RVM row of the operand encoding table breaks its second operand over three lines
+# ('VEX.vvvv (r) /' above the row, 'EVEX.vvvv (r)' below it), so the row reads with no second operand: the
+# second source became the r/m and the third a fixed xmm0, and VMOVLHPS xmm0, xmm0, xmm1 gave xmm1's low
+# quadword low and xmm0's high. The table's rows whole.
+@encoding
+RM | ModRM:reg (w) | ModRM:r/m (r)
+RVM | ModRM:reg (w) | VEX.vvvv (r) | ModRM:r/m (r)

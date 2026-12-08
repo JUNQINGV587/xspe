@@ -75,5 +75,17 @@
        (+ (* #x99 (loop for i from 16 below 32 sum (ash 1 (* 8 i))))
           (* #x11 (loop for i from 0 below 16 unless (= i 1) sum (ash 1 (* 8 i))))))
 
+;;; VMOVLHPS and VMOVHLPS (MOVLHPS.sdm, MOVHLPS.sdm, erratum L-93): xmm1 from VEX.vvvv, xmm2 from the r/m.
+;;; vmovlhps xmm0, xmm1, xmm2 (C5 F0 16 C2): xmm1's low quadword low, xmm2's high; vmovhlps xmm0, xmm1, xmm2
+;;; (C5 F0 12 C2): xmm2's high quadword low, xmm1's high
+(fresh 0)
+(setf (aref (x86-xmm *cpu*) 0) #xAAAAAAAAAAAAAAAA9999999999999999
+      (aref (x86-xmm *cpu*) 1) #x22222222222222221111111111111111
+      (aref (x86-xmm *cpu*) 2) #x44444444444444443333333333333333)
+(check "vmovlhps xmm0, xmm1, xmm2 steps" (step-bytes #x1400 #xC5 #xF0 #x16 #xC2) +x86-ok+)
+(check "vmovlhps xmm0, xmm1, xmm2" (aref (x86-xmm *cpu*) 0) #x33333333333333331111111111111111)
+(check "vmovhlps xmm0, xmm1, xmm2 steps" (step-bytes #x1410 #xC5 #xF0 #x12 #xC2) +x86-ok+)
+(check "vmovhlps xmm0, xmm1, xmm2" (aref (x86-xmm *cpu*) 0) #x22222222222222224444444444444444)
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 step checks failed" *failed*))

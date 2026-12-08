@@ -303,6 +303,7 @@ L-*n* found here.
 | L-89 | PBLENDVB | the VEX.256 section's `DEST[[143:136]`, a bracket doubled | a FOR over the byte lanes per form | `PBLENDVB.sdm` |
 | L-90, L-91 | PMINUB/PMINUW, PMAXUB/PMAXUW | the VEX.256 sections' first and last bytes only (`Repeat ...`), `DEST[15:0] := SRC2[7:0]`, VPMAXUB's `DEST[MAXVL-1:128] := 0` | a FOR over the lanes per form | `PMINUB_PMINUW.sdm`, `PMAXUB_PMAXUW.sdm` |
 | L-92 | PSUBB/PSUBW/PSUBD | VPSUBW VEX.256's `SRC1207:192]`, a bracket lost | a FOR over the lanes per form | `PSUBB_PSUBW_PSUBD.sdm` |
+| L-93 | MOVLHPS, MOVHLPS | (pdftotext) the RVM row of the operand encoding table breaks its second operand over three lines (`VEX.vvvv (r) /`, `EVEX.vvvv (r)`), read as no second operand: the second source the r/m and the third a fixed xmm0 | `ModRM:reg (w)`, `VEX.vvvv (r)`, `ModRM:r/m (r)` | `MOVLHPS.sdm`, `MOVHLPS.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
