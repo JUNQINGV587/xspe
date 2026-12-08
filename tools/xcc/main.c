@@ -164,18 +164,21 @@ static int keep_going;
  * file then names FILE instead of holding them */
 static const char *image_file;
 
-/* --exe FILE: a program for src/sys/cbc's kit: eleven words (the magic, the
- * base, the entry __xcc_start, the number of words, the flags, the TLS
+/* --exe FILE: a program for src/sys/cbc's kit: fourteen words (the magic,
+ * the base, the entry __xcc_start, the number of words, the flags, the TLS
  * block's size, the address and size of its initial values, the bytes after
  * the words that start as zeros, the host table's address and its number of
- * entries: 0 and 0 until a program calls the host), then the words.
+ * entries, the number of code words, the place in the file of the symbol
+ * table and its number of entries), then the words, then the symbol table,
+ * which is not loaded: for each name that is not static its value, its
+ * flags (bit 0 a function), its length and its bytes to a multiple of 8.
  * Flags bit 0 (--native): the native memory mode of an ahead-of-time image,
  * C's own, not the bitcode's (mod 2^32), which the machine refuses it for;
  * 0 unless asked */
 static const char *exe_file;
 static int native_memory;
-#define EXE_MAGIC 0x3330455845434243ull	/* "CBCEXE03", little-endian */
-#define EXE_HEAD 11
+#define EXE_MAGIC 0x3430455845434243ull	/* "CBCEXE04", little-endian */
+#define EXE_HEAD 14
 #define EXE_NATIVE_MEMORY 1u
 
 static int
@@ -183,7 +186,8 @@ write_exe(const struct cc_image *img)
 {
 	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword,
 	    native_memory ? EXE_NATIVE_MEMORY : 0, img->tls_size, img->tls_init,
-	    img->tls_init_size, img->bss, img->hosts, img->nhosts};
+	    img->tls_init_size, img->bss, img->hosts, img->nhosts, img->ncode,
+	    8ull * EXE_HEAD + 8ull * img->nword, img->nsym};
 	FILE *fp;
 	uint32_t i;
 	int k, ok;
@@ -203,6 +207,15 @@ write_exe(const struct cc_image *img)
 	for (i = 0; ok && i < img->nword; i++)
 		for (k = 0; ok && k < 8; k++)
 			ok = putc((int)(img->word[i] >> (8 * k) & 0xFF), fp) != EOF;
+	for (i = 0; ok && i < img->nsym; i++) {
+		uint64_t w[3] = {img->sym[i].addr, img->sym[i].func ? 1u : 0u, strlen(img->sym[i].name)};
+		size_t j;
+
+		for (j = 0; ok && j < 24; j++)
+			ok = putc((int)(w[j / 8] >> (8 * (j % 8)) & 0xFF), fp) != EOF;
+		for (j = 0; ok && j < (w[2] + 7) / 8 * 8; j++)
+			ok = putc(j < w[2] ? (unsigned char)img->sym[i].name[j] : 0, fp) != EOF;
+	}
 	if (fp == NULL || fclose(fp) == EOF || !ok) {
 		fprintf(stderr, "xcc: cannot write %s\n", exe_file);
 		return 0;

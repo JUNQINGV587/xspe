@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# xcc --exe's header (tools/xcc/README.md): the magic CBCEXE03, the flags 0
+# xcc --exe's header (tools/xcc/README.md): the magic CBCEXE04, the flags 0
 # unless --native asks for bit 0, and the thread-local block of exe.c (4
 # bytes of initial values, then 8 zero, 16 in all); the library's buffers in
 # the zeroed bytes after the words, and no host table (its address and count
@@ -15,7 +15,7 @@ function(head native out)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "xcc ${native} --exe exe.c: ${rc}\n${o}${e}")
     endif()
-    file(READ ${OUT}/xcc_exehead.exe hex LIMIT 88 HEX)
+    file(READ ${OUT}/xcc_exehead.exe hex LIMIT 112 HEX)
     set(${out} "${hex}" PARENT_SCOPE)
 endfunction()
 # word k of the header, as 16 hex digits, little-endian as in the file
@@ -35,9 +35,11 @@ word("${plain}" 7 initsize)
 word("${plain}" 8 bss)
 word("${plain}" 9 hosts)
 word("${plain}" 10 nhosts)
+word("${plain}" 11 ncode)
+word("${plain}" 13 nsyms)
 set(bad)
-if(NOT magic STREQUAL "4342434558453033")
-    string(APPEND bad "the magic is ${magic}, not CBCEXE03 (4342434558453033)\n")
+if(NOT magic STREQUAL "4342434558453034")
+    string(APPEND bad "the magic is ${magic}, not CBCEXE04 (4342434558453034)\n")
 endif()
 if(NOT flags STREQUAL "0000000000000000")
     string(APPEND bad "the flags are ${flags} without --native, not 0\n")
@@ -56,6 +58,9 @@ if(init STREQUAL "0000000000000000")
 endif()
 if(bss STREQUAL "0000000000000000")
     string(APPEND bad "no zeroed bytes after the words, and the library's stdio holds buffers nothing initialises\n")
+endif()
+if(ncode STREQUAL "0000000000000000" OR nsyms STREQUAL "0000000000000000")
+    string(APPEND bad "no code words (${ncode}) or no symbols (${nsyms}) in a program with main\n")
 endif()
 if(NOT hosts STREQUAL "0000000000000000" OR NOT nhosts STREQUAL "0000000000000000")
     string(APPEND bad "a host table at ${hosts}, ${nhosts} entries (little-endian), in a program that calls no host\n")

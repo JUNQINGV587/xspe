@@ -4,12 +4,14 @@
 ;;;; The C bitcode's part of the emulator binary of XSPE_MACHINE=cbc: kit
 ;;;; [options] IMAGE [-- ARGS]; the command line's shared options and the run
 ;;;; loop are the run interface's (src/run/machine.lisp). IMAGE is xcc --exe's
-;;;; file (tools/xcc/main.c): eleven 64-bit little-endian words (the magic
-;;;; CBCEXE03, the base, the entry, the number of words, the flags, the TLS
+;;;; file (tools/xcc/main.c): fourteen 64-bit little-endian words (the magic
+;;;; CBCEXE04, the base, the entry, the number of words, the flags, the TLS
 ;;;; block's size, the address and size of its initial values, the bytes after
-;;;; the words that start as zeros, the host table's address and count), then
-;;;; the words, read through the resolute's host files to the base; the zeroed
-;;;; bytes after them are guest memory that nothing wrote. The flags must be 0
+;;;; the words that start as zeros, the host table's address and count, the
+;;;; code words, the symbol table's place in the file and count), then the
+;;;; words, read through the resolute's host files to the base, then the symbol
+;;;; table, which the machine does not read; the zeroed bytes after the words
+;;;; are guest memory that nothing wrote. The flags must be 0
 ;;;; (bit 0, the native memory mode, is an ahead-of-time image's); the one
 ;;;; thread's TLS block is from the stack's top to 1 GiB, r252 its address
 ;;;; (the thread pointer, src/isa/cbc/state.lisp). The program starts at
@@ -40,10 +42,11 @@
 (defconstant +stack+ #x3FF00000)          ; the stack's top: below the pages map gives (1 GiB and up)
 (defconstant +tls+ #x3FF00000)            ; the one thread's TLS block, from the stack's top to 1 GiB
 (defconstant +tls-room+ #x100000)
-(defconstant +magic+ #x3330455845434243)  ; "CBCEXE03"
+(defconstant +magic+ #x3430455845434243)  ; "CBCEXE04"
 (defconstant +magic-v2+ #x3230455845434243) ; "CBCEXE02", refused: no image keeps it
+(defconstant +magic-v3+ #x3330455845434243) ; "CBCEXE03", refused too
 (defconstant +magic-old+ #x3130455845434243) ; "CBCEXE01", refused: no image keeps it
-(defconstant +head+ 88)                   ; the header's eleven words
+(defconstant +head+ 112)                  ; the header's fourteen words
 (defconstant +slice+ 1000000)
 
 (defvar *cpu* (make-cbc))
@@ -82,13 +85,14 @@
               fmt-e-io
               (let ((size (host-file-size h)))
                 (if (or (< size +head+) (/= (host-file-read h 0 +stage+ +head+) +head+))
-                    (progn (host-file-close h) (say-image "is shorter than xcc --exe's header of eleven words")
+                    (progn (host-file-close h) (say-image "is shorter than xcc --exe's header of fourteen words")
                            fmt-e-format)
                     (let* ((magic (cbc-load 64 +stage+)) (base (cbc-load 64 (+ +stage+ 8)))
                            (entry (cbc-load 64 (+ +stage+ 16))) (words (cbc-load 64 (+ +stage+ 24)))
                            (flags (cbc-load 64 (+ +stage+ 32))) (tls-size (cbc-load 64 (+ +stage+ 40)))
                            (tls-init (cbc-load 64 (+ +stage+ 48))) (tls-init-size (cbc-load 64 (+ +stage+ 56)))
                            (bss (cbc-load 64 (+ +stage+ 64))) (nhosts (cbc-load 64 (+ +stage+ 80)))
+                           (symoff (cbc-load 64 (+ +stage+ 96)))
                            (top (+ base (* 8 words))))
                       (cond ((= magic +magic-old+)
                              (host-file-close h)
@@ -97,6 +101,10 @@
                             ((= magic +magic-v2+)
                              (host-file-close h)
                              (say-image "has CBCEXE02, an old header: rebuild it with this xcc")
+                             fmt-e-format)
+                            ((= magic +magic-v3+)
+                             (host-file-close h)
+                             (say-image "has CBCEXE03, an old header: rebuild it with this xcc")
                              fmt-e-format)
                             ((/= magic +magic+)
                              (host-file-close h)
@@ -112,10 +120,11 @@
                              (say 0 "cbc: IMAGE's flags are " (hex flags 4) ": this machine runs an image in the bitcode's"
                                   " own memory (flags 0), and bit 0 is the native memory mode of an ahead-of-time image")
                              fmt-e-format)
-                            ((/= size (+ +head+ (* 8 words)))
+                            ((or (/= symoff (+ +head+ (* 8 words))) (< size symoff))
                              (host-file-close h)
                              (say 0 "cbc: IMAGE has " (udec size) " bytes, and its header says " (udec words)
-                                  " words after it: " (udec (+ +head+ (* 8 words))))
+                                  " words after it, then its symbols at " (udec symoff) ": "
+                                  (udec (+ +head+ (* 8 words))) " is where they start")
                              fmt-e-format)
                             ((or (< base #x10000) (> (+ top bss) +stack+) (< entry base) (>= entry top))
                              (host-file-close h)
