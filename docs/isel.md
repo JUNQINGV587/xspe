@@ -495,14 +495,16 @@ any count (isel_workers).
 
 ### The search cache
 
-PAIR-SEARCH, the door of the SPU's and the PPU's whole searches, keeps the
-plans it found in the build's search cache, under the digest of ctil and of
-everything ctil read before the search ([ctil.md](ctil.md#the-input-digest)):
-an evaluation that read the same takes them from there, and a change to any
-input is another digest, searched whole. An entry is the plans printed with
-every symbol's package and `*print-circle*` labels; plans that do not read
-back the same are refused, the pair named. `XSPE_SEARCH_CACHE` says where,
-as `CPM_SOURCE_CACHE` does for CPM's sources:
+PAIR-SEARCH, the door of the SPU's and the PPU's whole searches and of the
+MIPS recompiler's (MIPS-REC-KEPT, which a kit's lowering asks for at every
+build), keeps the plans it found in the build's search cache, under the
+digest of ctil and of everything ctil read before the search
+([ctil.md](ctil.md#the-input-digest)): an evaluation that read the same
+takes them from there, and a change to any input is another digest, searched
+whole. An entry is the plans printed with every symbol's package and
+`*print-circle*` labels; plans that do not read back the same are refused,
+the pair named. `XSPE_SEARCH_CACHE` says where, as `CPM_SOURCE_CACHE` does
+for CPM's sources:
 
 * empty (the default): the environment variable `XSPE_SEARCH_CACHE` at
   configure time when it is set, else `<build>/search-cache`, so each tree
