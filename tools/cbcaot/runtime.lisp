@@ -4,16 +4,21 @@
 ;;;; Lowered with the native memory mode (XSPE_CBC_NATIVE: the bitcode's memory
 ;;;; is the host's own, CTIL_WMEM_NATIVE in the resolute) and linked with the
 ;;;; object cbcaot wrote (src/rec/aot.lisp) and runtime.c. host-aot-load maps
-;;;; the image's words at their base and the zeroed bytes after them; the
-;;;; stack, the TLS block (r252) and a halt for the entry's return (r254) come
-;;;; from the sys call map. Each turn of the loop runs the block at pc, which
-;;;; cbc_aot_table names, or interprets one instruction where no block starts
-;;;; (a place the object's scan of the code did not take for one), until an
-;;;; exception: exit and halt end the program, r0's low 8 bits its status, as
-;;;; src/sys/cbc's kit ends; any other is said with the pc. The blocks call
-;;;; rec_step, the interpreter's step at pc, for the instructions they have
-;;;; no plan for. The program's argument 0 is the binary's name, the rest its
-;;;; command line's.
+;;;; the image's words at their base and the zeroed bytes after them. Each host
+;;;; thread that runs bitcode has a state of its own (a slot, runtime.c's), with
+;;;; its stack, its TLS block (r252) and a halt to return to (r254), from pages
+;;;; runtime.c maps. A run goes from pc until an exception: each turn runs the
+;;;; block at pc, which cbc_aot_table names, or interprets one instruction where
+;;;; no block starts (a place the object's scan of the code did not take for
+;;;; one). The blocks call rec_step, the interpreter's step at pc, for the
+;;;; instructions they have no plan for.
+;;;;
+;;;; Two ways in: main (runtime-main.lisp) runs an image from its entry, as a
+;;;; program; aot_call runs one of its functions for a thunk of the object
+;;;; (runtime.c's cbc_aot_call), its arguments from the SysV registers the thunk
+;;;; saved, by the function's signature, and returns r0. A call from within a
+;;;; host function the bitcode called (a callback) runs on the same state, below
+;;;; the caller's stack, and gives back what the caller had.
 
 (defpackage :cbcaot
   (:use :cl :core :lib :isa.cbc))
@@ -25,12 +30,27 @@
 (defhost host-aot-desc ((i u32)) u64 (declare (ignore i)) 0)
 (defhost host-aot-block ((pc u64)) u32 (declare (ignore pc)) 0)
 (defhost host-aot-run ((off u32) (cpu cbc)) u32 (declare (ignore off cpu)) 0)
+(defhost host-aot-map ((n u64)) u64 (declare (ignore n)) 0)
+(defhost host-aot-slot () u32 0)
 
-(defconstant +stack-size+ (* 256 1024 1024) "the stack's bytes: pages the host gives when touched")
-(defconstant +halt-room+ #x10000 "the page of the halt the entry returns to, below the stack")
+;; a character's code, as a constant
+(defmacro aot-ch (c) (char-code c))
 
-(defvar *cpu* (make-cbc))
-(declaim (type cbc *cpu*) (type u64 *aot-stepped*))
+(defconstant +aot-threads+ 256 "the host threads that may run bitcode (runtime.c's slots)")
+(defconstant +stack-size+ (* 256 1024 1024) "a thread's stack: pages the host gives when touched")
+(defconstant +halt-room+ #x10000 "the page of a thread's halt, below its stack")
+
+(declaim (type (simple-array cbc (256)) *aot-cpus*)
+         (type (simple-array u64 (256)) *aot-halt* *aot-top*)
+         (type (simple-array u32 (256)) *aot-depth*)
+         (type u64 *aot-stepped*))
+(defparameter *aot-cpus* (let ((v (make-array 256))) (dotimes (i 256 v) (setf (aref v i) (make-cbc)))))
+(defparameter *aot-halt* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0)
+  "each slot's halt word, 0 before its first run")
+(defparameter *aot-top* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0)
+  "each slot's stack top")
+(defparameter *aot-depth* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+  "each slot's calls in progress: a callback runs below its caller's stack")
 (defparameter *aot-stepped* 0 "the instructions interpreted where no block starts")
 
 ;; the step the blocks call (src/rec/aot.lisp names it): one instruction at pc; true when the block must be
@@ -39,61 +59,88 @@
   (declare (type cbc cpu) (type u64 insn) (ignore insn))
   (cbc-step-leaves cpu))
 
-(defun aot-start ()
-  "the image mapped and the state at its entry -> 1, or 0 after saying why"
-  (when (/= (host-aot-load) 0)
-    (return-from aot-start 0))
+(defun aot-thread (slot)
+  "SLOT's stack, TLS block and halt, once -> 1, or 0 after saying why"
+  (declare (type u32 slot))
+  (when (/= (aref *aot-halt* slot) 0)
+    (return-from aot-thread 1))
   (let* ((tls-size (host-aot-desc 5)) (tls-init (host-aot-desc 6)) (tls-init-size (host-aot-desc 7))
          (room (+ +halt-room+ +stack-size+ (* 64 (ceiling tls-size 64))))
-         (at (isa.cbc::host-cbc-sys isa.cbc::+sys-map+ room 0 0 0 0 0)))
-    (declare (type u64 tls-size tls-init tls-init-size room) (type (signed-byte 64) at))
-    (when (<= at 0)
-      (host-write-string "cbcaot: the stack and the TLS block, ") (host-write-udec room)
-      (host-write-string " bytes, do not map: the sys call map answered ") (host-write-hex (wrap 64 at) 16)
-      (host-newline)
-      (return-from aot-start 0))
-    (let* ((halt (wrap 64 at)) (tls (+ halt +halt-room+ +stack-size+)) (cpu *cpu*))
-      (declare (type u64 halt tls))
-      (cbc-store 64 halt (ash #x3F 56))
+         (at (host-aot-map room)))
+    (declare (type u64 tls-size tls-init tls-init-size room at))
+    (when (= at 0)
+      (host-write-string "cbcaot: a thread's stack and TLS block, ") (host-write-udec room)
+      (host-write-string " bytes, do not map") (host-newline)
+      (return-from aot-thread 0))
+    (let ((tls (+ at +halt-room+ +stack-size+)) (cpu (aref *aot-cpus* slot)))
+      (declare (type u64 tls))
+      (cbc-store 64 at (ash #x3F 56))
       (dotimes (i tls-init-size)
         (cbc-store 8 (+ tls i) (cbc-load 8 (+ tls-init i))))
-      (setf (aref (cbc-r cpu) +reg-lr+) halt
-            (aref (cbc-r cpu) +reg-sp+) tls
-            (aref (cbc-r cpu) +reg-tp+) tls
-            (cbc-exc cpu) +exc-none+
-            (cbc-pc cpu) (host-aot-desc 1))
+      (setf (aref (cbc-r cpu) +reg-tp+) tls
+            (aref *aot-top* slot) tls
+            (aref *aot-halt* slot) at)
       1)))
 
-(defun aot-loop ()
+(defun aot-loop (cpu)
   "the blocks from pc, until an exception"
-  (let ((cpu *cpu*))
-    (loop
-      (when (/= (cbc-exc cpu) +exc-none+) (return))
-      (let ((off (host-aot-block (cbc-pc cpu))))
-        (declare (type u32 off))
-        (if (= off 0)
-            (progn (cbc-step cpu) (setq *aot-stepped* (+ *aot-stepped* 1)))
-            (host-aot-run (- off 1) cpu)))))
+  (declare (type cbc cpu))
+  (loop
+    (when (/= (cbc-exc cpu) +exc-none+) (return))
+    (let ((off (host-aot-block (cbc-pc cpu))))
+      (declare (type u32 off))
+      (if (= off 0)
+          (progn (cbc-step cpu) (setq *aot-stepped* (+ *aot-stepped* 1)))
+          (host-aot-run (- off 1) cpu))))
   nil)
 
-(defun aot-status ()
-  "the process's status once the loop ended: the program's own, or 3 after saying the exception"
-  (let ((cpu *cpu*))
-    (if (= (cbc-exc cpu) +exc-halt+)
-        (logand (aref (cbc-r cpu) 0) #xFF)
-        (progn
-          (host-write-string "cbcaot: exception ") (host-write-udec (cbc-exc cpu))
-          (if (= (cbc-exc cpu) +exc-illegal+)
-              (host-write-string " (an illegal word) at pc ")
-              (host-write-string " (a division by zero) at pc "))
-          (host-write-hex (cbc-pc cpu) 8) (host-newline)
-          3))))
+(defun aot-say-exception (cpu in-call)
+  "the exception that ended a run; IN-CALL 1: a thunk's"
+  (declare (type cbc cpu) (type u8 in-call))
+  (host-write-string "cbcaot: exception ") (host-write-udec (cbc-exc cpu))
+  (cond ((= (cbc-exc cpu) +exc-illegal+) (host-write-string " (an illegal word)"))
+        ((= (cbc-exc cpu) +exc-halt+) (host-write-string " (a halt)"))
+        (t (host-write-string " (a division by zero)")))
+  (host-write-string " at pc ") (host-write-hex (cbc-pc cpu) 8)
+  (when (= in-call 1)
+    (host-write-string ", in a call from the host"))
+  (host-newline))
 
-(define-entry main "main" ()
-  ;; what the runtime says goes to stderr: the program writes its own stdout
-  (run:host-console-error 1)
-  (setq *cbc-arg-name* +cbc-arg-self+ *cbc-arg-rest* 0)
-  (run:host-exit-status
-   (if (= (aot-start) 0)
-       2
-       (progn (aot-loop) (aot-status)))))
+;; a function of the image at PC for a thunk on SLOT's state: its signature (the host table's letters) at
+;; host address SIG, the SysV registers the thunk saved at REGS (rdi to r9, then xmm0 to xmm7) -> r0; a
+;; run that ends otherwise than at the halt is said, and FAULT (a host address) gets 1
+(define-entry aot-call "aot_call" (slot pc sig regs fault)
+  (declare (type u32 slot) (type u64 pc sig regs fault))
+  (when (= (aot-thread slot) 0)
+    (cbc-store 64 fault 1)
+    (return-from aot-call 0))
+  (let* ((cpu (aref *aot-cpus* slot)) (depth (aref *aot-depth* slot))
+         (pc0 (cbc-pc cpu)) (npc0 (cbc-npc cpu)) (exc0 (cbc-exc cpu)) (lr0 (aref (cbc-r cpu) +reg-lr+))
+         (ni 0) (nf 0) (a 2))
+    (declare (type u32 depth ni nf a) (type u64 pc0 npc0 lr0) (type u8 exc0))
+    (loop
+      (let ((c (cbc-load 8 (+ sig a))))
+        (declare (type u8 c))
+        (when (or (= c 0) (> a 9)) (return))
+        (cond ((= c (aot-ch #\i))
+               (setf (aref (cbc-r cpu) (- a 2)) (cbc-load 64 (+ regs (* 8 ni)))) (setq ni (+ ni 1)))
+              ((= c (aot-ch #\d))
+               (setf (aref (cbc-r cpu) (- a 2)) (cbc-load 64 (+ regs 48 (* 8 nf)))) (setq nf (+ nf 1)))
+              ((= c (aot-ch #\f))
+               (setf (aref (cbc-r cpu) (- a 2)) (cbc-load 32 (+ regs 48 (* 8 nf)))) (setq nf (+ nf 1))))
+        (setq a (+ a 1))))
+    (when (= depth 0)
+      (setf (aref (cbc-r cpu) +reg-sp+) (aref *aot-top* slot)))
+    (setf (aref (cbc-r cpu) +reg-lr+) (aref *aot-halt* slot)
+          (cbc-exc cpu) +exc-none+
+          (cbc-pc cpu) pc
+          (aref *aot-depth* slot) (+ depth 1))
+    (aot-loop cpu)
+    (setf (aref *aot-depth* slot) depth)
+    (let ((r (aref (cbc-r cpu) 0)))
+      (declare (type u64 r))
+      (unless (and (= (cbc-exc cpu) +exc-halt+) (= (cbc-pc cpu) (aref *aot-halt* slot)))
+        (aot-say-exception cpu 1)
+        (cbc-store 64 fault 1))
+      (setf (cbc-pc cpu) pc0 (cbc-npc cpu) npc0 (cbc-exc cpu) exc0 (aref (cbc-r cpu) +reg-lr+) lr0)
+      r)))
