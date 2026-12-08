@@ -20,5 +20,25 @@
 (check "xchg al, ch steps" (step-bytes #x1010 #x86 #xE8) +x86-ok+)
 (check "xchg al, ch" (list (gpr 0) (gpr 1)) (list #x0103 #x0204))
 
+;;; REX.W over 66 (Vol. 2A, 2.2.1.2): the linker's TLS sequence, 66 66 66 64 48 8B 04 25 00 00 00 00, loads
+;;; all of RAX from FS:[0]; 66 alone keeps a 16-bit load; 66 REX.W 0F 6F is MOVDQA, its 66 mandatory and W
+;;; ignored
+(fresh 0)
+(setf (x86-fsbase *cpu*) #x5000)
+(mem-write 64 #x5000 #x123456789ABCDEF0 :le)
+(check "mov rax, fs:[0] behind 66 66 66 steps" (step-bytes #x1100 #x66 #x66 #x66 #x64 #x48 #x8B #x04 #x25 0 0 0 0)
+       +x86-ok+)
+(check "mov rax, fs:[0] behind 66 66 66: all of RAX" (list (gpr 0) (x86-rip *cpu*)) (list #x123456789ABCDEF0 #x110C))
+(fresh #xFFFFFFFFFFFFFFFF)
+(setf (x86-fsbase *cpu*) #x5000)
+(check "mov ax, fs:[0] steps" (step-bytes #x1200 #x66 #x64 #x8B #x04 #x25 0 0 0 0) +x86-ok+)
+(check "mov ax, fs:[0]: 16 bits" (gpr 0) #xFFFFFFFFFFFFDEF0)
+(fresh 0)
+(mem-write 64 #x6000 #x1111111111111111 :le)
+(mem-write 64 #x6008 #x2222222222222222 :le)
+(setf (aref (x86-gprs *cpu*) 0) #x6000)
+(check "movdqa xmm0, [rax] with REX.W steps" (step-bytes #x1300 #x66 #x48 #x0F #x6F #x00) +x86-ok+)
+(check "movdqa xmm0, [rax] with REX.W" (aref (x86-xmm *cpu*) 0) #x22222222222222221111111111111111)
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 step checks failed" *failed*))
