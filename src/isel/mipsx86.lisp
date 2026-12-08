@@ -26,7 +26,7 @@
 ;;;;    where a block keeps it (src/rec/mips.lisp);
 ;;;;  - a load from RDRAM: the address VA, 64 bits, which the block tests
 ;;;;    itself (a sign-extended 32-bit KSEG0 or KSEG1 address, aligned, in
-;;;;    RDRAM), and the value V, the loaded bits as the register (:reg 64).
+;;;;    RDRAM), and the value V, the loaded bits as the register (:reg +LOADED-REG+).
 ;;;;
 ;;;; The R5900's terms are the VR4300's: its GPRs are 128 bits, but no
 ;;;; instruction a block holds natively reads or writes the high 64 (the

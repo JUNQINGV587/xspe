@@ -178,25 +178,25 @@ bgezall: proved
 vr4300 -> x86-64, branch conditions: 16 coverings, 16 proved, 0 refuted, 0 unknown, 0 unsupported
 lb (8 bits)
   (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 movsx.r64.r/m8 (reg 64))
+  (gpr rt): (%1 movsx.r64.r/m8 (reg 1024))
 lbu (8 bits)
   (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 and.r/m64.imm32 (reg 64) 255)
+  (gpr rt): (%1 and.r/m64.imm32 (reg 1024) 255)
 lh (16 bits)
   (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 movsx.r64.r/m16 (reg 64))
+  (gpr rt): (%1 movsx.r64.r/m16 (reg 1024))
 lhu (16 bits)
   (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 and.r/m64.imm32 (reg 64) 65535)
+  (gpr rt): (%1 and.r/m64.imm32 (reg 1024) 65535)
 lw (32 bits)
   (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 movsxd.r64.r/m32 (reg 64))
+  (gpr rt): (%1 movsxd.r64.r/m32 (reg 1024))
 ld (64 bits)
   (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
   (gpr rt):
 lwu (32 bits)
   (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 mov.r/m32.r32 (reg 64))
+  (gpr rt): (%1 mov.r/m32.r32 (reg 1024))
 lb address: proved
 lb value: proved
 lbu address: proved

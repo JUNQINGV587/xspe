@@ -200,7 +200,7 @@
 
 (defun rec-gpr-off (g)
   "the offset of guest register G in the state"
-  (declare (type u8 g))
+  (declare (type u16 g))
   (+ (slot-offset arm r) (* 4 g)))
 
 (defun rec-fpr-off (f)

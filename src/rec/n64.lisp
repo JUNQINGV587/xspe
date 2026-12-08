@@ -41,7 +41,8 @@
 ;;; address whole and reads a doubleword into one register; IA-32 has the
 ;;; address's low half and the base's guard from the plans
 ;;; (src/isel/mipsi386.lisp), tests the guard, and reads a doubleword as two
-;;; words, the loaded bits' halves (:reg 64) and (:reg 96).
+;;; words, the loaded bits' halves (:reg +LOADED-REG+) and (:reg
+;;; +LOADED-HIGH-REG+).
 (defun rec-mem-read (n)
   "the N-bit load at the address in the kept register (REC-LOAD-ADDR's, on
    IA-32 the base's guard in the second): out to the interpreter's way (REC-

@@ -283,7 +283,8 @@
   ;; low one where the prover shows it is its sign; a branch's condition and
   ;; a trap's, 0 or 1, as the low half's; a load's address as its low half
   ;; and the base's guard (below), the loaded word as two registers, (:reg
-  ;; 64) its low half and (:reg 96) its high half (a doubleword's).
+  ;; +LOADED-REG+) its low half and (:reg +LOADED-HIGH-REG+) its high half (a
+  ;; doubleword's).
   (defun vr4300-i386-value (insn dest e)
     "the writes of E, the 64-bit value INSN writes to GPR field DEST, as
      its halves; nil when VR4300-SPLIT does not split it"
@@ -318,7 +319,8 @@
                          (cons '(:keep 1) (mips-normal (vr4300-base-guard base) insn 32))))))
     :view (lambda (insn loaded)
             (append (vr4300-halves insn)
-                    (and loaded '(((:reg 64) . (logior (wrap 32 (:reg 64)) (ash (wrap 32 (:reg 96)) 32)))))))
+                    (and loaded `(((:reg ,+loaded-reg+)
+                                   . (logior (wrap 32 (:reg ,+loaded-reg+)) (ash (wrap 32 (:reg ,+loaded-high-reg+)) 32)))))))
     ;; (:keep 1), the guard as it is; the check, what it gives
     :want (lambda (target base view)
             (if (equal target '(:keep 1))

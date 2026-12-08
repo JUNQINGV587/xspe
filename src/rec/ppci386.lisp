@@ -72,7 +72,7 @@
 ;; 64-bit element (little-endian on the host: the low word first)
 (defun rec-gpr-off (g)
   "the offset of guest GPR half G in the state"
-  (declare (type u8 g))
+  (declare (type u16 g))
   (if (< g 32)
       (+ (slot-offset ppu gpr) (* 8 g))
       (+ (slot-offset ppu gpr) (* 8 (- g 32)) 4)))

@@ -54,7 +54,7 @@
 ;;; dropped) is in RAM is at guest memory's host address + that physical
 ;;; address (REC-X86-MEM's operand), its bytes in the guest's order, which is
 ;;; the host's (little-endian). The read is zero-extended, as the value's
-;;; plans take it (:reg 64).
+;;; plans take it (:reg +LOADED-REG+).
 (defun rec-mem-read (n)
   "the N-bit load at the address in the kept register (REC-LOAD-ADDR's): out
    to the interpreter's way (REC-OUT) unless it is RAM's and aligned; read

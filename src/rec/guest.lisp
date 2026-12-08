@@ -139,6 +139,7 @@
          (defun ,(rec-guest-name prefix "BEGIN") ()
            "the emitter's guest context: this guest's"
            (setq *rec-gprs* ,(getf c :gprs)
+                 *rec-gprs-held* ,(getf c :held)
                  *rec-vgprs* ,(getf c :vgprs)
                  *rec-gpr-bytes* ,(getf c :gpr-bytes)
                  *rec-gpr-base* (slot-offset ,state ,(getf c :gpr-slot))
@@ -193,7 +194,7 @@
           (let ((n 0) (end nil))
             (declare (type u32 n))
             ;; pass 1: the block's extent and its register uses
-            (dotimes (g *rec-gprs*) (setf (aref *rec-uses* g) 0))
+            (dotimes (g *rec-gprs-held*) (setf (aref *rec-uses* g) 0))
             (setq *rec-temps-max* 0)
             (rec-vbegin-block)
             (loop

@@ -198,8 +198,9 @@
     "the loads a block runs natively (the pair's :loads plans):
      REC-LOAD-BITS (the access's bits, 0 none), REC-LOAD-ADDR (the address
      plans, into the kept registers the machine's REC-MEM-READ reads),
-     REC-LOAD-VALUE (the value plans, the loaded bits as (:reg 64), with
-     (:reg 96) their high word on a host that holds them as halves: to the
+     REC-LOAD-VALUE (the value plans, the loaded bits as (:reg +LOADED-REG+),
+     with (:reg +LOADED-HIGH-REG+) their high word on a host that holds them
+     as halves: to the
      register, or into flight, (:slot ldv 64))"
     (let ((defs nil) (bits nil) (addrs nil) (values nil) (isa (rec-mips-isa)))
       (dolist (row (isel:mips-rec-load-variants (rec-mips-isel-host) isa))
@@ -310,7 +311,7 @@
      src/isel/guest-mips.lisp, \"Windows\"), PREFIX's: P-WINDOW-BITS (the
      access's bits, 0 none), P-WINDOW-STORE-P, P-WINDOW-ADDR (the offset's
      plans, into (:keep 0)) and P-WINDOW-VALUE (a load's value plans, the
-     loaded bits as (:reg 64), or a store's register's, into (:keep 1)),
+     loaded bits as (:reg +LOADED-REG+), or a store's register's, into (:keep 1)),
      P-WINDOW-NAMES"
     (let ((defs nil) (bits nil) (stores nil) (addrs nil) (values nil) (names nil) (decode (mips-decoder isa)))
       (dolist (row (isel:mips-rec-window-variants key isa))
@@ -398,7 +399,7 @@
 ;; R3000A's 32 bits are its slot's low word)
 (defun rec-gpr-off (g)
   "the offset of guest GPR (or GPR half) G in the state"
-  (declare (type u8 g))
+  (declare (type u16 g))
   (if (< g 32)
       (+ (slot-offset isa.mips::mips isa.mips::gpr) (* 8 g))
       (+ (slot-offset isa.mips::mips isa.mips::gpr) (* 8 (- g 32)) 4)))
@@ -486,6 +487,7 @@
     (let* ((m (or (cdr (assoc map *rec-regmaps*)) (error "no register map ~S for a MIPS guest" map)))
            (aliases (guest-regmap-numbers map :gpr-alias)))
       `((setq *rec-gprs* ,(or (second (assoc :gprs m)) 32)
+              *rec-gprs-held* ,(or (second (assoc :held m)) (min (or (second (assoc :gprs m)) 32) 64))
               *rec-gpr-bytes* ,(floor (or (second (assoc :gpr-bits m)) 64) 8)
               *rec-pc-bytes* ,(floor (or (second (assoc :pc-bits m)) 64) 8)
               *rec-nalias* ,(length aliases)

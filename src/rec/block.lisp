@@ -331,7 +331,7 @@
   (let ((n 0) (end nil) (at pc))
     (declare (type u32 n) (type u64 at))
     ;; pass 1: the block's extent and its register uses
-    (dotimes (g (rec-ngprs)) (setf (aref *rec-uses* g) 0))
+    (dotimes (g *rec-gprs-held*) (setf (aref *rec-uses* g) 0))
     (setq *rec-temps-max* 0)
     (rec-vbegin-block)
     (rec-block-begin key)

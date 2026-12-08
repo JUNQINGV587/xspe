@@ -110,7 +110,7 @@
   ;; KSEG0 and KSEG1 RDRAM, src/sys/n64/rdram.lisp; the PS1's RAM,
   ;; src/sys/ps1/bus.lisp), the read is a host load, and the rest is the
   ;; description's: a pair's plans give the address and the value V, the
-  ;; read as the register (:reg 64). What a load writes (symexec):
+  ;; read as the register (:reg +LOADED-REG+). What a load writes (symexec):
   ;;  - the VR4300: rt as (if (= exc 0) V rt), V a value of one (mem-read N
   ;;    (wrap 32 (vr4300-translate cpu VA 0 N VA))), its address error
   ;;    VR4300-TRANSLATE's;
@@ -122,7 +122,7 @@
   (defun mips-load-info (insn)
     "for a load that writes one register (or puts it in flight) from one
      memory read at its address: (:dest field :n bits :va expression :value
-     V with the read as (:reg 64) :inflight T-or-nil :traps conditions); nil
+     V with the read as (:reg +LOADED-REG+) :inflight T-or-nil :traps conditions); nil
      for another instruction"
     (multiple-value-bind (w traps) (mips-writes insn)
       (let* ((w (drop-place-reads w))
@@ -174,7 +174,8 @@
                               (t a))))
                     (when va
                       (list :dest (if ldr (cdr ldr) (second (car rt))) :n n :va va
-                            :value (subst (if (= n 64) '(:reg 64) `(wrap ,n (:reg 64))) form v :test #'equal)
+                            :value (subst (if (= n 64) `(:reg ,+loaded-reg+) `(wrap ,n (:reg ,+loaded-reg+)))
+                                          form v :test #'equal)
                             :inflight (and ldr t) :traps traps)))))))))))
 
   (defun mips-base (va)
@@ -196,7 +197,7 @@
 ;; byte wraps) they are the B bytes at BASE + A, one host access; a block
 ;; tests that, and leaves the access to the interpreter where it does not
 ;; hold (src/rec/mips.lisp). A pair's plans give A, (:keep 0), and a load's
-;; value with those bytes as the loaded bits (:reg 64), or the register X a
+;; value with those bytes as the loaded bits (:reg +LOADED-REG+), or the register X a
 ;; store takes its bytes from, (:keep 1).
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(window-load-info window-store-info))
@@ -231,7 +232,7 @@
   (defun window-load-info (insn)
     "for a load that writes one register from a window (above): (:dest
      field :n bits :va A :base BASE :wrap W :value V), V with the bytes as
-     the loaded bits (:reg 64); nil for another instruction"
+     the loaded bits (:reg +LOADED-REG+); nil for another instruction"
     (multiple-value-bind (w traps) (mips-writes insn)
       (let ((w (drop-place-reads w)))
         (when (and (null traps) (= (length w) 1) (consp (car (first w))) (eq (car (car (first w))) :reg)
@@ -246,7 +247,7 @@
             (when (and (= (length found) 1) (= others 0))
               (let ((r (window-read (first found))))
                 (list* :dest (second (car (first w)))
-                       :value (subst (if (= (getf r :n) 64) '(:reg 64) `(wrap ,(getf r :n) (:reg 64)))
+                       :value (subst (if (= (getf r :n) 64) `(:reg ,+loaded-reg+) `(wrap ,(getf r :n) (:reg ,+loaded-reg+)))
                                      (first found) v :test #'equal)
                        r))))))))
 
@@ -333,7 +334,7 @@
                  takes its bytes from, to (:keep 1) (absent: no store)
        :view     (insn loaded) -> ((leaf . expression) ...): the proof's view
                  of each guest register of INSN, and of the loaded bits (:reg
-                 64) when LOADED, in the host's registers (nil: as they are)
+                 +LOADED-REG+) when LOADED, in the host's registers (nil: as they are)
        :want     (target base view) -> what an address write other than
                  (:keep 0) must equal (absent: there is none)
        :check    (insn va base view) -> nil when the address writes give an
@@ -451,7 +452,7 @@
 
   (defun mips-rec-load-writes (key insn)
     "-> the address writes and the value writes of load INSN in host KEY's
-     terms, the loaded bits (:reg 64); nil for another instruction, a load
+     terms, the loaded bits (:reg +LOADED-REG+); nil for another instruction, a load
      whose address is not a base register and an offset, or one with a trap
      condition other than its alignment"
     (let* ((info (mips-load-info insn))
@@ -482,7 +483,7 @@
     "(name kind bits address-variants value-variants) of each load (KIND
      :load) and store (:store) of GUEST to a window (the Windows above)
      whose plans host KEY's tiles cover: the window offset into (:keep 0),
-     and the loaded value into the register (the loaded bits (:reg 64)), or
+     and the loaded value into the register (the loaded bits (:reg +LOADED-REG+)), or
      the stored register into (:keep 1)"
     (let ((out nil))
       (dolist (insn (isa-insn-list guest) (nreverse out))
@@ -581,7 +582,7 @@
 
   (defun prove-mips-rec-loads (key guest rows)
     "((name status microseconds) ...): each load's plans proved, in host
-     KEY's registers and the loaded bits (:reg 64): its address against VA
+     KEY's registers and the loaded bits (:reg +LOADED-REG+): its address against VA
      (and what the host's :check adds, and its trap condition against the
      block's alignment test), its value against V"
     (loop for (name nil avs vvs) in rows
@@ -620,7 +621,7 @@
   (defun prove-mips-rec-windows (key guest rows)
     "((name status microseconds) ...): each window access's plans proved
      (the Windows above), in host KEY's registers (its view) and the loaded
-     bits (:reg 64): its window offset against A, a load's value against V,
+     bits (:reg +LOADED-REG+): its window offset against A, a load's value against V,
      a store's register against X"
     (loop for (name kind nil avs vvs) in rows
           for insn = (find-insn guest name)

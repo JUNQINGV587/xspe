@@ -40,6 +40,10 @@
 ;;;;   :gprs       (not a role) the guest GPR numbers the emitter places, 32
 ;;;;               when absent (a VR4300's or a PPU's on IA-32: 64, two
 ;;;;               halves each; a guest's own map's, for its context)
+;;;;   :held       (not a role) the first this many of them host registers
+;;;;               may hold (the dirty mask has a bit for each: 64 at most);
+;;;;               all of them up to 64 when absent. The rest are read and
+;;;;               written in the state (the C bitcode's 256: src/rec/cbcx86m.lisp)
 ;;;;
 ;;;; On IA-32 there are 7 registers: no membase (a guest address's host
 ;;;; offset is the displacement's base, HOST-EA's window, or an access is a
@@ -103,7 +107,8 @@
   (defun guest-context (guest)
     "what the emitter reads of GUEST, from its declarations: its GPR file
      (DEFREGS :role :gpr; held in host GPRs only when 64 bits wide or less:
-     :gprs is then its count, else 0), the file named FPR if there is one,
+     :gprs is then its count, else 0; :held the first of them host registers
+     may hold, the map's :held or up to 64), the file named FPR if there is one,
      its pc and npc (DEFCONTROL; slots the smallest unsigned of :addr-width
      bits) and its map's aliases"
     (let* ((state (or (cdr (assoc guest *rec-guest-states*))
@@ -117,10 +122,16 @@
            ;; a map that holds a register as halves (:gprs, :gpr-bits: the PPU on IA-32) says so itself
            (map (cdr (assoc guest *rec-regmaps*)))
            (mgprs (second (assoc :gprs map)))
-           (mbits (second (assoc :gpr-bits map))))
+           (mheld (second (assoc :held map)))
+           (mbits (second (assoc :gpr-bits map)))
+           (gprs (cond (mgprs) ((<= width 64) (rf-count gpr)) (t 0))))
       (unless (integerp width) (error "~S's GPR file has a width of the model's (~S): not yet" state width))
+      (when (and mheld (not (and (integerp mheld) (<= 0 mheld (min gprs 64)))))
+        (error "the map of ~S gives :held ~S: host registers hold at most its ~D GPRs and 64 (the dirty mask's bits)"
+               guest mheld gprs))
       (list :state state
-            :gprs (cond (mgprs) ((<= width 64) (rf-count gpr)) (t 0))
+            :gprs gprs
+            :held (or mheld (min gprs 64))
             :vgprs (if (= (or mbits width) 128) (rf-count gpr) 0)
             :gpr-bytes (floor (or mbits width) 8)
             :gpr-slot (state-slot state (rf-slot gpr))

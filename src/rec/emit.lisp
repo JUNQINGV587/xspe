@@ -111,13 +111,15 @@
          (gprs (max 1 (reduce #'max (mapcar (lambda (x) (getf x :gprs)) cs))))
          (aliases (max 1 (reduce #'max (mapcar (lambda (x) (length (getf x :aliases))) cs))))
          (first (regmap-numbers-opt :gpr-alias)))
-    (when (> gprs 64)
-      (error "a guest of this build holds ~D GPRs in host registers: the dirty mask has 64 bits" gprs))
+    (when (>= gprs +loaded-reg+)
+      (error "a guest of this build has ~D GPRs: the registers of a loaded value (isel:+loaded-reg+) are ~D and up"
+             gprs +loaded-reg+))
     `(progn
-       (defconstant +rec-gpr-capacity+ ,gprs "the most GPRs a guest of the build holds in host registers")
+       (defconstant +rec-gpr-capacity+ ,gprs "the most GPRs a guest of the build has (the tables below)")
        (declaim (type (simple-array u8 (,gprs)) *rec-alias* *rec-uses*)
                 (type (simple-array u8 (,aliases)) *rec-alias-regs*)
-                (type u8 *rec-gprs* *rec-vgprs* *rec-gpr-bytes* *rec-pc-bytes* *rec-nalias*)
+                (type u16 *rec-gprs*)
+                (type u8 *rec-gprs-held* *rec-vgprs* *rec-gpr-bytes* *rec-pc-bytes* *rec-nalias*)
                 (type u32 *rec-gpr-base* *rec-fpr-base* *rec-pc-at* *rec-npc-at*))
        (defparameter *rec-alias* (make-array ,gprs :element-type '(unsigned-byte 8) :initial-element 255)
          "guest GPR -> its host alias in this block, or 255")
@@ -128,7 +130,9 @@
                      :initial-contents ',(append first (make-list (- aliases (length first)) :initial-element 255)))
          "the translated guest's alias registers")
        (defparameter *rec-nalias* ,(length first) "how many it has")
-       (defparameter *rec-gprs* (rec-ngprs) "the translated guest's GPRs host registers may hold")
+       (defparameter *rec-gprs* (rec-ngprs) "the translated guest's GPRs")
+       (defparameter *rec-gprs-held* (min (rec-ngprs) 64)
+         "the first of them host registers may hold (a bit each in *rec-dirty*), the rest in the state")
        (defparameter *rec-vgprs* (rec-nvgprs) "the translated guest's 128-bit GPRs XMM aliases may hold")
        (defparameter *rec-gpr-bytes* (/ (rec-gpr-bits) 8) "the size of one of its GPRs")
        (defparameter *rec-gpr-base* 0 "where its GPRs start in its state")
@@ -272,7 +276,7 @@
 
 (defun rec-gpr-off (g)
   "the offset of the translated guest's GPR G in its state"
-  (declare (type u8 g))
+  (declare (type u16 g))
   (+ *rec-gpr-base* (* *rec-gpr-bytes* g)))
 
 (defun rec-fpr-off (f)
@@ -285,12 +289,12 @@
 
 ;; a guest GPR narrower than 64 bits is held zero-extended: MOV r32, r/m32 clears the high half
 (defun rec-load-gpr (r g)
-  (declare (type u8 r g))
+  (declare (type u8 r) (type u16 g))
   (rec-x86-ctx (if (= *rec-gpr-bytes* 8) (rec-form mov.r64.r/m64) (rec-form mov.r32.r/m32))
                r (rec-gpr-off g)))
 
 (defun rec-store-gpr (g r)
-  (declare (type u8 r g))
+  (declare (type u8 r) (type u16 g))
   (rec-x86-ctx (if (= *rec-gpr-bytes* 8) (rec-form mov.r/m64.r64) (rec-form mov.r/m32.r32))
                r (rec-gpr-off g)))
 
@@ -457,7 +461,7 @@
   "the registers of a plan's (:keep n) results")
 (defparameter *rec-loaded* (make-array 2 :element-type '(unsigned-byte 8) :initial-element 0)
   "the registers a guest's glue loaded a value into: what a plan reads as
-   (:reg 64), its low half, and (:reg 96), its high half")
+   (:reg +loaded-reg+), its low half, and (:reg +loaded-high-reg+), its high half")
 
 (declaim (type u32 *rec-pinned* *rec-vpinned*))
 (defparameter *rec-pinned* 0
@@ -637,10 +641,10 @@
    liveness), counting none of its registers")
 
 (defun rec-count (g)
-  "count a use of guest GPR G (the translator's first pass; none for a
-   loaded value, g 64 and up)"
-  (declare (type u8 g))
-  (when (and (= *rec-counting* 1) (< g (rec-ngprs)) (< (aref *rec-uses* g) 255))
+  "count a use of guest GPR G (the translator's first pass; none for one no
+   host register may hold, a loaded value's among them)"
+  (declare (type u16 g))
+  (when (and (= *rec-counting* 1) (< g *rec-gprs-held*) (< (aref *rec-uses* g) 255))
     (setf (aref *rec-uses* g) (+ (aref *rec-uses* g) 1)))
   nil)
 
@@ -652,10 +656,10 @@
 
 (defun rec-gpr-in (g)
   "a host register holding guest GPR G: its alias, or a temporary loaded from the state"
-  (declare (type u8 g))
-  (if (>= g (rec-ngprs))
+  (declare (type u16 g))
+  (if (>= g +loaded-reg+)
       ;; a loaded value (rec-loaded)
-      (aref *rec-loaded* (if (< g 96) 0 1))
+      (aref *rec-loaded* (if (< g +loaded-high-reg+) 0 1))
       (let ((a (aref *rec-alias* g)))
         (if (/= a +no-reg+)
             a
@@ -672,7 +676,7 @@
 
 (defun rec-gpr-want (g)
   "where the result for guest GPR G is best computed: its alias, or +no-reg+"
-  (declare (type u8 g))
+  (declare (type u16 g))
   (aref *rec-alias* g))
 
 (defun rec-dest (want rwin o1 o2)
@@ -762,7 +766,7 @@
 
 (defun rec-gpr-out (g r)
   "guest GPR G = host register R"
-  (declare (type u8 g r))
+  (declare (type u16 g) (type u8 r))
   (let ((a (aref *rec-alias* g)))
     (if (/= a +no-reg+)
         (progn (rec-mov a r)
@@ -778,18 +782,18 @@
    is the block's temporary when its instructions need that many at once (the
    first pass's *rec-temps-max*: rec-temp takes the scratch registers in
    order), else an alias"
-  (dotimes (g *rec-gprs*) (setf (aref *rec-alias* g) +no-reg+))
+  (dotimes (g *rec-gprs-held*) (setf (aref *rec-alias* g) +no-reg+))
   (setq *rec-alias-scratch* 0)
   (dotimes (k *rec-nalias*)
     (let ((r (aref *rec-alias-regs* k)) (idx +rec-nscratch+))
       (dotimes (i +rec-nscratch+) (when (= (aref *rec-scratch* i) r) (setq idx i)))
       ;; a scratch register the block's instructions take is no alias here
       (when (or (= idx +rec-nscratch+) (>= idx *rec-temps-max*))
-        (let ((best *rec-gprs*) (most 1))
-          (dotimes (g *rec-gprs*)
+        (let ((best *rec-gprs-held*) (most 1))
+          (dotimes (g *rec-gprs-held*)
             (when (and (> (aref *rec-uses* g) most) (= (aref *rec-alias* g) +no-reg+))
               (setq best g most (aref *rec-uses* g))))
-          (when (< best *rec-gprs*)
+          (when (< best *rec-gprs-held*)
             (setf (aref *rec-alias* best) r)
             (when (< idx +rec-nscratch+)
               (setq *rec-alias-scratch* (logior *rec-alias-scratch* (ash 1 idx)))))))))
@@ -797,7 +801,7 @@
   nil)
 
 (defun rec-load-hot ()
-  (dotimes (g *rec-gprs*)
+  (dotimes (g *rec-gprs-held*)
     (when (/= (aref *rec-alias* g) +no-reg+)
       (rec-load-gpr (aref *rec-alias* g) g)))
   (rec-vload-hot)
@@ -805,7 +809,7 @@
 
 (defun rec-flush-dirty ()
   "store the aliases whose guest register was written"
-  (dotimes (g *rec-gprs*)
+  (dotimes (g *rec-gprs-held*)
     (when (logbitp g *rec-dirty*)
       (rec-store-gpr g (aref *rec-alias* g))))
   (setq *rec-dirty* 0)
@@ -819,7 +823,7 @@
    register within the most any of its instructions takes"
   (declare (type u8 r))
   (let ((used nil))
-    (dotimes (g *rec-gprs*) (when (= (aref *rec-alias* g) r) (setq used t)))
+    (dotimes (g *rec-gprs-held*) (when (= (aref *rec-alias* g) r) (setq used t)))
     (dotimes (i *rec-temps-max*) (when (= (aref *rec-scratch* i) r) (setq used t)))
     used))
 

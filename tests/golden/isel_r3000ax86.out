@@ -113,19 +113,19 @@ bgezal: proved
 r3000a -> x86-64, branch conditions: 8 coverings, 8 proved, 0 refuted, 0 unknown, 0 unsupported
 lb (8 bits)
   (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
-  (slot ldv 64): (%1 movsx.r32.r/m8 (reg 64))
+  (slot ldv 64): (%1 movsx.r32.r/m8 (reg 1024))
 lbu (8 bits)
   (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
-  (slot ldv 64): (%1 and.r/m64.imm32 (reg 64) 255)
+  (slot ldv 64): (%1 and.r/m64.imm32 (reg 1024) 255)
 lh (16 bits)
   (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
-  (slot ldv 64): (%1 movsx.r32.r/m16 (reg 64))
+  (slot ldv 64): (%1 movsx.r32.r/m16 (reg 1024))
 lhu (16 bits)
   (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
-  (slot ldv 64): (%1 and.r/m64.imm32 (reg 64) 65535)
+  (slot ldv 64): (%1 and.r/m64.imm32 (reg 1024) 65535)
 lw (32 bits)
   (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
-  (slot ldv 64): (%1 mov.r/m32.r32 (reg 64))
+  (slot ldv 64): (%1 mov.r/m32.r32 (reg 1024))
 lb address: proved
 lb value: proved
 lbu address: proved

@@ -37,7 +37,15 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(guest-register-fields guest-register-specials guest-flag-field-p guest-assumptions
             guest-variant-assumptions guest-writes guest-guards field-position merge-field-writes
-            guest-uwidth-leaf guest-scratch-registers static-uwidth-leaf static-unchanged lane-write lane-map))
+            guest-uwidth-leaf guest-scratch-registers static-uwidth-leaf static-unchanged lane-write lane-map
+            +loaded-reg+ +loaded-high-reg+))
+
+  ;; A guest's glue that loads a value itself (a MIPS load: src/rec/mips.lisp) gives its plans the bits as a
+  ;; register of these numbers, above every guest's GPRs (src/rec/emit.lisp refuses a guest with as many):
+  ;; one number means one thing in every guest's plans
+  (defconstant +loaded-reg+ #x400 "the register a plan reads a value its guest's glue loaded as")
+  (defconstant +loaded-high-reg+ (+ +loaded-reg+ 32)
+    "its high half, on a host that holds a register as halves (a GPR's is its number + 32: mipsi386.lisp)")
 
   (defun asm-operand-names (insn)
     "the names of the fields INSN's assembler form takes as operands"
