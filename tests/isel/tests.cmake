@@ -489,6 +489,10 @@ endif()
 # same in every build
 set(sm53rdna_lisp ${sm53spv_lisp} ${XSPE_RDNA_GFX1030} ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp)
 xspe_eval_test(isel_sm53rdna ${sm53rdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rdna.lisp)
+# its search in XSPE_CTIL_WORKERS workers, as the other plan tests' (the plans are the same with any count:
+# isel_workers): in ctil alone it sits at the cons container's bound, past it with one more key in the front
+set_property(TEST isel_sm53rdna APPEND PROPERTY ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
+set_tests_properties(isel_sm53rdna PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 # the ROCm host's generated translator (src/isel/rdnaxl.lisp, DEFINE-RDNA-TRANSLATOR on the core it shares with
 # SPIR-V's, gpuxl.lisp) lowered to C: its kernels' sizes and hashes and what it refuses (sm53rx.lisp, sm53rxlow.lisp)
 set(sm53rx_lisp ${sm53rdna_lisp} ${PROJECT_SOURCE_DIR}/src/isel/rdnaxl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53rx.lisp)

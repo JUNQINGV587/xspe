@@ -18,3 +18,10 @@
 (defconstant +gmmu-pool+ #x100000000)     ; the memory the GPU maps: the 4 GiB of DRAM
 (defconstant +gmmu-views+ 2)              ; the views of it mapped at one time
 (defconstant +gmmu-cover+ (* +gmmu-views+ +gmmu-pool+))
+
+;; The modifiers a translator plans together (GUEST-FRONT's COMBINE), on top of each one alone: the sets a
+;; Switch game's 8248 programs set at once, found there as first refusals (an FFMA negated and saturated, an
+;; FADD or F2F negated or rounded to an integer under FTZ, a TEXS of floats with no second destination).
+;; Every pair of changes would be every field's: an IADD3's searched past ctil's cons container.
+(defparameter *sm53-modifier-sets*
+  '((neg-b sat) (neg-c sat) (neg-b ftz) (ftz int-rnd) (fp32 rd2)))

@@ -331,9 +331,11 @@
 (defmacro define-rdna-translator (name &key isa (host :rdna-scalar) names decode guard skip arrays
                                             (code-words 4096) (out-words 16384) (combine 1))
   "the run-time translator NAME of ISA's programs onto RDNA dwords (see the header); COMBINE, the most
-   modifiers one variant sets at once (GUEST-FRONT)"
+   modifiers one variant sets at once, or the sets of them it plans together (GUEST-FRONT), a variable
+   naming them taken for its value"
   (unless skip (error "define-rdna-translator ~S: no :skip (the ISA's words that are no instruction)" name))
-  (let* ((host-table (isel-host host))
+  (let* ((combine (if (and combine (symbolp combine)) (symbol-value combine) combine))
+         (host-table (isel-host host))
          (tilings (guest-search isa host-table :names names :combine combine))
          (gfile (gpuxl-gpr-file isa))
          (gcount (core::rf-count gfile))

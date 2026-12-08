@@ -182,15 +182,18 @@
                              (loop for k in (cdr (assoc (car a) specials))
                                    collect (cons (cons (car a) k) (remove a base))))))))
 
-  (defun guest-combined-assumptions (base changes most)
-    "BASE with every set of 2 to MOST of CHANGES ((field . value) ...) at once, no two on one field: the
-     sets in the order of CHANGES, the smaller first"
+  (defun guest-combined-assumptions (base changes most &optional named)
+    "BASE with every set of 2 to MOST of CHANGES ((field . value) ...) at once, no two on one field, and with
+     NAMED (lists of field names) only a set whose fields one of them holds all of: the sets in the order of
+     CHANGES, the smaller first"
     (let ((out nil))
       (labels ((pick (from n chosen)
                  (if (= n 0)
-                     (push (append (reverse chosen)
-                                   (remove-if (lambda (a) (assoc (car a) chosen)) base))
-                           out)
+                     (when (or (null named)
+                               (some (lambda (set) (every (lambda (c) (member (car c) set)) chosen)) named))
+                       (push (append (reverse chosen)
+                                     (remove-if (lambda (a) (assoc (car a) chosen)) base))
+                             out))
                      (loop for tail on from
                            unless (assoc (car (car tail)) chosen)
                              do (pick (cdr tail) (- n 1) (cons (car tail) chosen))))))

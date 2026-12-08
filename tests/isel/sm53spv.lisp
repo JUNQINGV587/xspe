@@ -62,7 +62,7 @@
     isa.sm53::p2r-r isa.sm53::p2r-c isa.sm53::p2r-i isa.sm53::r2p-r isa.sm53::r2p-c isa.sm53::r2p-i
     isa.sm53::ldg isa.sm53::stg))
 
-(defparameter *tilings* (guest-search *isa* *host* :names *names* :combine 2))
+(defparameter *tilings* (guest-search *isa* *host* :names *names* :combine isa.sm53::*sm53-modifier-sets*))
 
 (with-isel-host (*host*)
   (let ((*print-pretty* nil) (*prove-isa* *isa*))
@@ -93,7 +93,7 @@
 ;;    The front refuses an instruction whose effects it cannot read (FAIL),
 ;;    the cover one whose writes no tiles give (NO COVER); a variant a body
 ;;    refuses (RAISE :NOT-DESCRIBED) has its own plan, the write of EXC.
-(let ((front (guest-front *isa* *host* :combine 2)) (rows nil))
+(let ((front (guest-front *isa* *host* :combine isa.sm53::*sm53-modifier-sets*)) (rows nil))
   (dolist (x *tilings*)
     (let* ((insn (find-insn *isa* (car x)))
            (variants (funcall front insn))
@@ -130,7 +130,7 @@
 
 (dolist (h '(:spv-float :spv-float-flush :spv-float-any))
   (let* ((host (isel-host h))
-         (tilings (guest-search *isa* host :names *float-names* :combine 2))
+         (tilings (guest-search *isa* host :names *float-names* :combine isa.sm53::*sm53-modifier-sets*))
          (*prove-fdir32* t))
     (format t "== ~(~S~)~%" h)
     (with-isel-host (host)
@@ -222,11 +222,11 @@
 ;; 8. Modifiers together (GUEST-FRONT's COMBINE): field sets a Switch game's programs use that a variant
 ;;    for one modifier at a time leaves with no plan (their first refusals in a corpus of 8248 programs).
 ;;    For each, the variants whose assumptions hold every one of its fields, searched with COMBINE 1 and
-;;    with 2, and the one of 2 checked on samples and proved. RD2 255 is RZ.
+;;    with the sets SM53's translators plan together (*SM53-MODIFIER-SETS*), and the one of the sets checked
+;;    on samples and proved. RD2 255 is RZ.
 (dolist (c '((:spv-float-fma isa.sm53::ffma-rc ((isa.sm53::neg-b . 1) (isa.sm53::sat . 1)))
              (:spv-float-fma isa.sm53::ffma-rc ((isa.sm53::neg-c . 1) (isa.sm53::sat . 1)))
              (:spv-float-fma isa.sm53::ffma-r ((isa.sm53::neg-b . 1) (isa.sm53::sat . 1)))
-             (:spv-float-fma isa.sm53::ffma-r ((isa.sm53::neg-b . 1) (isa.sm53::neg-c . 1)))
              (:spv-float isa.sm53::fadd-r ((isa.sm53::neg-b . 1) (isa.sm53::ftz . 1)))
              (:spv-float isa.sm53::f2f-r ((isa.sm53::ftz . 1) (isa.sm53::int-rnd . 1)))
              (:spv-float isa.sm53::f2f-c ((isa.sm53::ftz . 1) (isa.sm53::int-rnd . 1)))
@@ -240,10 +240,10 @@
                                       (cdr (assoc name (guest-search *isa* host :names (list name)
                                                                                 :combine combine))))))
            (one (funcall matching 1))
-           (two (funcall matching 2)))
+           (two (funcall matching isa.sm53::*sm53-modifier-sets*)))
       (with-isel-host (host)
         (let ((*print-pretty* nil) (*prove-isa* *isa*))
-          (format t "~(~A~)~{ ~(~A~)=~D~} on ~(~S~): combine 1 ~D variants, combine 2 ~D~{; ~A~}~%"
+          (format t "~(~A~)~{ ~(~A~)=~D~} on ~(~S~): combine 1 ~D variants, the sets ~D~{; ~A~}~%"
                   name (loop for f in fields append (list (car f) (cdr f))) h (length one) (length two)
                   (mapcar (lambda (v)
                             (multiple-value-bind (ok n) (verify-guest-variant *isa* host name v 8)

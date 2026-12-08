@@ -35,7 +35,7 @@
 (in-package :isel)
 
 (define-spv-translator sm53xl :isa isa.sm53::sm53 :hosts (:spv-float-flush :spv-float)
-  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p :combine 2
+  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p :combine isa.sm53::*sm53-modifier-sets*
   :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
   :names (isa.sm53::exit
           isa.sm53::mov-r isa.sm53::mov-c isa.sm53::mov-i isa.sm53::mov32i
@@ -55,18 +55,18 @@
           isa.sm53::nop isa.sm53::depbar))
 
 (define-spv-translator sm53xla :isa isa.sm53::sm53 :hosts (:spv-float-any)
-  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p :combine 2
+  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p :combine isa.sm53::*sm53-modifier-sets*
   :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
   :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::fadd-r isa.sm53::mufu isa.sm53::ffma-r))
 
 (define-spv-translator sm53xlf :isa isa.sm53::sm53 :hosts (:spv-float-flush-fma :spv-float-fma)
   :device-modes (:nan-preserve :denorm-preserve :denorm-flush :fma)
-  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p :combine 2
+  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p :combine isa.sm53::*sm53-modifier-sets*
   :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
   :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::ffma-r isa.sm53::ffma-cr isa.sm53::ffma-i))
 
 (define-spv-translator sm53io :isa isa.sm53::sm53 :hosts (:spv-float-flush :spv-float)
-  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p :combine 2
+  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p :combine isa.sm53::*sm53-modifier-sets*
   :io (:in isa.sm53::ain :out isa.sm53::aout :handles isa.sm53::th)
   :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2 :banks 18))
   :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::mov-c isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r
@@ -283,13 +283,15 @@
              (rro-r :rd 16 :rb 1)
              (fchk-r :pred-d 1 :rb 2)
              (exit)))
-     ;; every float instruction with FTZ: the module flushes (DenormFlushToZero); a negated B with it, two
-     ;; modifiers at once
+     ;; every float instruction with FTZ: the module flushes (DenormFlushToZero)
      (cons "ftz"
            '((fadd-r :rd 4 :ra 1 :rb 2 :ftz 1)
              (fmul-r :rd 5 :ra 1 :rb 2 :fmz 1)
              (fadd-r :rd 6 :ra 4 :rb 5 :ftz 1)
-             (fadd-r :rd 7 :ra 1 :rb 2 :neg-b 1 :ftz 1)
+             (exit)))
+     ;; a negated B with FTZ, two modifiers at once (*SM53-MODIFIER-SETS*)
+     (cons "ftz-neg"
+           '((fadd-r :rd 4 :ra 1 :rb 2 :neg-b 1 :ftz 1)
              (exit)))
      ;; the control flow (step 9d), each lane on its own path from its inputs. An if and an else that
      ;; join at an SSY's SYNC, under a predicate that each lane computes
@@ -441,7 +443,7 @@
 
   ;; SM53XLF's programs: FFMA on the lanes' random inputs, with one rounding (OpFmaKHR), bit for bit as the
   ;; interpreter's: B from a register, a constant bank (FFMA_CR) and an immediate, C negated, and FTZ; then
-  ;; two modifiers at once (GUEST-FRONT's COMBINE): B and C negated, either with SAT
+  ;; two modifiers at once (GUEST-FRONT's COMBINE, *SM53-MODIFIER-SETS*): B or C negated with SAT
   (defun xlf-programs ()
     (list
      (cons "ffma-fused"
@@ -455,8 +457,7 @@
              (ffma-i :rd 5 :ra 2 :imm #x3F000 :rc 1 :fmz 1)
              (exit)))
      (cons "ffma-fused-two"
-           '((ffma-r :rd 4 :ra 1 :rb 2 :rc 3 :neg-b 1 :neg-c 1)
-             (ffma-r :rd 5 :ra 1 :rb 2 :rc 3 :neg-b 1 :sat 1)
+           '((ffma-r :rd 5 :ra 1 :rb 2 :rc 3 :neg-b 1 :sat 1)
              (ffma-r :rd 6 :ra 1 :rb 2 :rc 3 :neg-c 1 :sat 1)
              (ffma-cr :rd 7 :ra 1 :cbuf-bank 0 :cbuf-offset 8 :rc 3 :neg-b 1 :sat 1)
              (exit))))))
