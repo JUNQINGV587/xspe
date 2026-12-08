@@ -2,8 +2,8 @@ alu words 5699 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash DA311945F579E
 nop words 5076 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 4150BF53CD29FB44
 pred words 5510 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 00352F5C3ED162EB
 cbuf words 5339 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash D0D8D7504EED5293
-cc words 5563 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 447B1FF92A34D1F0
-float words 6527 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash 61D0B5DBCA1AC851
+cc words 5557 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 9DD8986957D60EDE
+float words 6520 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash 140FC663748ABE8F
 ftz words 5185 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash DA91C6ACDA86CC86
 ifelse words 5195 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 60C8EFDD3F51596D
 loopbrk words 5239 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash B01794DED5F38BE5
@@ -16,8 +16,8 @@ alu-stage words 733 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 699B19C9
 nop-stage words 234 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 5DA8DBE2DA96B461
 pred-stage words 649 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 417D89E4CB4608CE
 cbuf-stage words 486 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 895CB5251A881D35
-cc-stage words 695 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 779A1684D6B251D7
-float-stage words 1599 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash E49A7A122660F39E
+cc-stage words 689 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 3D4C7D61A5987365
+float-stage words 1592 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash BCDD72DFC52CF6E8
 ftz-stage words 325 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash BAE65CB483E2260C
 ifelse-stage words 347 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash EF8CD7861E14FB78
 ifelse-reconverge words 359 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 343648ED28036EF9
@@ -64,5 +64,7 @@ io-tlds words 384 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash E5C5EC9AAC
   banks 0000000000000000 storage loads 0 clamped 0 units 00000001 00000000 FFFFFFFF FFFFFFFF FFFFFFFF
 io-tld4s words 459 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 19B7B2412220EE43
   banks 0000000000000000 storage loads 0 clamped 0 units 00000001 00000000 FFFFFFFF FFFFFFFF FFFFFFFF
+io-ldc words 884 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 36D0B3B35515C1C4
+  banks 000000000003FFFF storage loads 6 clamped 6 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
 io-unmapped words 0 why 10 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
   banks 0000000000000000 storage loads 0 clamped 0 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
