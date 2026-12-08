@@ -23,6 +23,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # they refuse
     xspe_cc_test(xcc_atomic --bitcode atomic.c)
     xspe_cc_test(xcc_atomic_bad "-k --bitcode" atomic_bad.c)
+    # --exe's header: the flags (0 unless --native) and the thread-local block
+    add_test(NAME xcc_exehead
+        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${cc_t}/exehead.cmake)
     # programs as tests.cmake's xcc_program runs them, with images of their own
     set(cc_images)
     # the quiet comparisons and the byte swaps

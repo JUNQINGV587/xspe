@@ -167,16 +167,21 @@ static const char *image_file;
 /* --exe FILE: a program for src/sys/cbc's kit: eight words (the magic, the
  * base, the entry __xcc_start, the number of words, the flags, the TLS
  * block's size, the address and size of its initial values), then the words.
- * Flags bit 0: the native memory mode (ahead-of-time images); none yet. */
+ * Flags bit 0 (--native): the native memory mode of an ahead-of-time image,
+ * C's own, not the bitcode's (mod 2^32), which the machine refuses it for;
+ * 0 unless asked */
 static const char *exe_file;
+static int native_memory;
 #define EXE_MAGIC 0x3230455845434243ull	/* "CBCEXE02", little-endian */
 #define EXE_HEAD 8
+#define EXE_NATIVE_MEMORY 1u
 
 static int
 write_exe(const struct cc_image *img)
 {
-	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword, 0,
-	    img->tls_size, img->tls_init, img->tls_init_size};
+	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword,
+	    native_memory ? EXE_NATIVE_MEMORY : 0, img->tls_size, img->tls_init,
+	    img->tls_init_size};
 	FILE *fp;
 	uint32_t i;
 	int k, ok;
@@ -304,7 +309,7 @@ usage(void)
 	fprintf(stderr, "usage: xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] --tree FILE.c\n"
 	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] [--base ADDRESS] [--frame] [-k]\n"
 	    "           --bitcode|--lisp [-o OUT] [--image BIN] FILE.c...\n"
-	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] --exe OUT FILE.c...\n"
+	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] [--native] --exe OUT FILE.c...\n"
 	    "       xcc --targets\n");
 	return 2;
 }
@@ -361,6 +366,8 @@ main(int argc, char **argv)
 			exe_file = argv[++a];
 			if (!want_code)
 				want_code = 1;
+		} else if (strcmp(argv[a], "--native") == 0) {
+			native_memory = 1;
 		} else if (strcmp(argv[a], "-o") == 0 && a + 1 < argc) {
 			to = argv[++a];
 		} else if (strcmp(argv[a], "--base") == 0 && a + 1 < argc) {
@@ -382,6 +389,10 @@ main(int argc, char **argv)
 	}
 	if (npath == 0 || (!want_tree && !want_code) || (want_tree && npath > 1))
 		return usage();
+	if (native_memory && !exe_file) {
+		fprintf(stderr, "xcc: --native marks an --exe program, and no --exe was given\n");
+		return usage();
+	}
 	if (exe_file && (want_tree || want_code == 2 || image_file || to)) {
 		fprintf(stderr, "xcc: --exe %s is the program, and was given with %s\n", exe_file,
 		    want_tree ? "--tree" : want_code == 2 ? "--lisp" : image_file ? "--image" : "-o");
