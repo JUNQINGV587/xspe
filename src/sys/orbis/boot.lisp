@@ -48,9 +48,16 @@
   (declare (type u32 m) (ignorable m))
   nil)
 
+(declaim (notinline hle-boot))
+(defun hle-boot ()
+  "the HLE's state made fresh for a boot, after the staging area's reset (hle/net.lisp defines it again: the
+   network state); without the HLE, nothing"
+  nil)
+
 (defun orbis-load-game (path len)
   (declare (type u32 path len))
   (module-reset)
+  (hle-boot)
   (let* ((exe (or (ends-with-p path len 46 98 105 110) (ends-with-p path len 46 101 108 102)))
          (dir-len len) (buf (stage-alloc 2048)) (r 0))
     (declare (type u32 dir-len) (type (signed-byte 32) r))

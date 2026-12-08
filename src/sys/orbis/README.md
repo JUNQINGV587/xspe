@@ -29,8 +29,9 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/libc.lisp` | the C library taking over the shipped `libc.prx`'s functions it defines: atexit and C++ guards, the heap (malloc, memalign, the mspaces, operator new), memory and string functions, formatted output |
 | `hle/math.lisp` | `<math.h>`'s functions the game imports (libc.prx computes them on the x87 stack, not modelled): the exact ones with core's IEEE primitives, the transcendental ones the host's; `defhle-fp` (hle.lisp) takes float parameters and results in the xmm registers |
 | `hle/services.lisp` | the system services a game initializes: UserService (user 1, its login event), AppContent, CommonDialog, Sysmodule (a game's own system modules, `sce_module/libSceNpToolkit.prx`..., load as guest code), SystemService, Ime (a keyboard that types nothing), DiscMap (no bitmap), signals and exception handlers (none delivered), Pad (host-pad-state), Move (none), AudioOut (paces the caller, plays nothing yet), Ajm (a context) |
+| `hle/net.lisp` | libkernel's BSD sockets (`__sys_socketex`, bind, listen, accept, connect, getsockname, sendto, recvfrom, poll; read, write and close of a socket): descriptors of kernel.lisp's table on the network state (src/lib/net.lisp, the run's `--net`, the console's loopback by default), FreeBSD's numbers and errno; a call that would block waits for a change of the state |
 | `hle/savedata.lisp` | save data: a directory `ps4/savedata/1/<title id>/<dirName>` below KIT_FS_ROOT mounted at `/savedataN`; the search; the save data dialog, answered at once |
-| `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked |
+| `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
 ## The loader
 

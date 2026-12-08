@@ -138,6 +138,7 @@
 (defparameter *fd-kind* (make-array 64 :element-type 'u64 :initial-element 0))
 (defconstant +fd-app+ 0)
 (defconstant +fd-fs+ 1)
+(defconstant +fd-sock+ 2)                ; a socket (net.lisp): the network state's id + 1
 
 ;; the writable mounts: "/savedataN" is the host-fs directory kept at *mount-path* + 256 N (its
 ;; length in *mount-len*, 0 when not mounted); "/data" is mount +data-mount+, past them, the host-fs
@@ -263,10 +264,12 @@
   (if (= (aref *fd-kind* fd) +fd-fs+) (max 0 (host-fs-size (fd-h fd))) (aref *fd-size* fd)))
 
 (defun fd-dir (fd)
-  "1 when FD is an /app0 directory (reading it fails), else 0"
+  "1 when FD is an /app0 directory (reading it fails), 2 when it is a socket, else 0"
   (declare (type u64 fd))
   (let* ((top *stage-top*) (b (stage-alloc 16))
-         (r (if (and (= (aref *fd-kind* fd) +fd-app+) (< (host-file-read (fd-h fd) 0 (wrap 32 b) 1) 0)) 1 0)))
+         (r (cond ((= (aref *fd-kind* fd) +fd-sock+) 2)
+                  ((and (= (aref *fd-kind* fd) +fd-app+) (< (host-file-read (fd-h fd) 0 (wrap 32 b) 1) 0)) 1)
+                  (t 0))))
     (setq *stage-top* top)
     r))
 
@@ -289,7 +292,9 @@
 (defun fd-close (fd)
   (declare (type u64 fd))
   (if (fd-ok fd)
-      (progn (if (= (aref *fd-kind* fd) +fd-fs+) (host-fs-close (fd-h fd)) (host-file-close (fd-h fd)))
+      (progn (cond ((= (aref *fd-kind* fd) +fd-fs+) (host-fs-close (fd-h fd)))
+                   ((= (aref *fd-kind* fd) +fd-sock+) (net-close (fd-h fd)) (onet-woken))
+                   (t (host-file-close (fd-h fd))))
              (setf (aref *fd-host* fd) 0)
              0)
       (kerr -9)))
@@ -298,7 +303,7 @@
   "read N bytes into BUF at FD's position, which moves -> the bytes read, or a kernel error"
   (declare (type u64 fd buf n))
   (if (fd-ok fd)
-      (let ((r (file-read fd buf n (aref *fd-pos* fd))))
+      (let ((r (if (= (aref *fd-kind* fd) +fd-sock+) (sock-read fd buf n) (file-read fd buf n (aref *fd-pos* fd)))))
         (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) r))
         r)
       (kerr -9)))
@@ -306,7 +311,9 @@
 (defun fd-write (fd buf n)
   "write N bytes of BUF at FD's position (the console on 1 and 2) -> the bytes written, or an error"
   (declare (type u64 fd buf n))
-  (let ((r (file-write fd buf n (if (fd-ok fd) (aref *fd-pos* fd) 0))))
+  (let ((r (if (and (fd-ok fd) (= (aref *fd-kind* fd) +fd-sock+))
+               (sock-write fd buf n)
+               (file-write fd buf n (if (fd-ok fd) (aref *fd-pos* fd) 0)))))
     (when (and (fd-ok fd) (< r #x80000000)) (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) r)))
     r))
 
@@ -325,7 +332,7 @@
 (defun put-stat (st size dir)
   (declare (type u64 st size dir))
   (guest-zero (wrap 32 st) 120)
-  (mem-write 16 (+ st 8) (if (= dir 1) #o040777 #o100666) :le)
+  (mem-write 16 (+ st 8) (case dir (1 #o040777) (2 #o140777) (t #o100666)) :le)
   (mem-write 64 (+ st 72) size :le)
   (mem-write 32 (+ st 88) #x4000 :le)
   0)
