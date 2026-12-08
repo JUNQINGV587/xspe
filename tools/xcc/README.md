@@ -71,9 +71,11 @@ bytes each, little-endian, and the Lisp file names it (a large program:
 of the first word (`0x10000`). The image is the code, then the data.
 
 `xcc --exe OUT FILE.c...` writes a program for the C bitcode's machine
-(`src/sys/cbc`, `kit [options] OUT [-- ARGS]`): four 64-bit little-endian
-words, the magic `CBCEXE01`, the base, the entry and the number of words,
-then the words. The entry is `__xcc_start` (`libc/start.c`, which calls
+(`src/sys/cbc`, `kit [options] OUT [-- ARGS]`): eight 64-bit little-endian
+words, the magic `CBCEXE02`, the base, the entry, the number of words, the
+flags (bit 0 the native memory mode of an ahead-of-time image), the size of
+the TLS block and the address and size of its initial values, then the
+words. The entry is `__xcc_start` (`libc/start.c`, which calls
 `main` and `exit`), so the files must hold it; without it the program is
 refused. `--exe` takes no `--tree`, `--lisp`, `--image` or `-o`.
 

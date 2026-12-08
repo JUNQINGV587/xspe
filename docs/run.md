@@ -34,6 +34,7 @@
 * [The Vita](#the-vita)
 * [A synthetic emuMMC](#a-synthetic-emummc)
 * [The JVM](#the-jvm)
+* [The C bitcode](#the-c-bitcode)
 * [Profiling the binary](#profiling-the-binary)
 * [Tests that run the binary](#tests-that-run-the-binary)
 * [Keeping this document current](#keeping-this-document-current)
@@ -1375,6 +1376,27 @@ slice of 1000000 instructions (for `--frames` and the watchdog); the
 virtual clock counts 1000 instructions a microsecond, a nominal rate. A
 run stops with a named reason when the runtime cannot do a thing (a
 second class, `<clinit>`, a full heap, ...), and exits with status 3.
+
+## The C bitcode
+
+A build with `-DXSPE_MACHINE=cbc` makes a binary that runs one program
+`tools/xcc` made (`xcc --exe`, src/sys/cbc/README.md): C lowered to the C
+bitcode of `src/isa/cbc`, recompiled onto x86-64 (`src/rec/cbcx86.lisp`),
+its system calls answered by the platform's resolute. It is how xspe runs
+C it compiled itself. The machine has no display: it runs as with
+`--no-gpu`, so it needs neither Vulkan nor SDL3.
+
+```sh
+cmake -S . -B build-cbc -DXSPE_MACHINE=cbc -DXSPE_BUILD_XCC=ON -DXSPE_WITH_FFMPEG=OFF -DXSPE_WITH_VULKAN=OFF -DXSPE_WITH_SDL3=OFF
+cmake --build build-cbc --target kit xcc -j2
+build-cbc/kit --deterministic --log 0 hello.exe -- one two
+```
+
+The program's arguments follow `--`; its argument 0 is IMAGE. The run
+ends when it calls `exit` (or runs a `halt`), and the binary's exit status
+is the program's. `--deterministic` runs it as fast as the host goes,
+with no pacing and no pace line; `--log 0` leaves the output the
+program's alone.
 
 ## Profiling the binary
 

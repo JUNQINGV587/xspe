@@ -61,13 +61,17 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # a file named libc/F is xcc's C library's tools/xcc/libc/F, lowered with
     # the program; the native build takes the host's C library instead.
     # XCC_ONLY: no native build (the program calls the bitcode's own sys)
+    # NO_KIT: no run on the kit of XSPE_MACHINE=cbc (the program stands in for a part of the library)
     macro(xcc_program name)
         set(cc_srcs)
         set(cc_lib)
         set(cc_native ON)
+        set(cc_kit ON)
         foreach(f ${ARGN})
             if(f STREQUAL "XCC_ONLY")
                 set(cc_native OFF)
+            elseif(f STREQUAL "NO_KIT")
+                set(cc_kit OFF)
             elseif(f MATCHES "^libc/")
                 list(APPEND cc_lib ${PROJECT_SOURCE_DIR}/tools/xcc/${f})
             else()
@@ -97,6 +101,27 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                     -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out -P ${cc_t}/native.cmake)
             set_tests_properties(xcc_${name}_cc PROPERTIES LABELS golden)
         endif()
+        # in a build of the C bitcode's own machine (XSPE_MACHINE=cbc), a third way: the files with
+        # driver.c and the library's start, stdio and system calls as one program (xcc --exe), run by
+        # the kit, recompiled
+        if(cc_kit AND XSPE_MACHINE STREQUAL "cbc" AND TARGET ${XSPE_PREFIX})
+            set(cc_kit_lib ${cc_lib})
+            foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c)
+                list(APPEND cc_kit_lib ${PROJECT_SOURCE_DIR}/tools/xcc/libc/${f})
+            endforeach()
+            list(REMOVE_DUPLICATES cc_kit_lib)
+            set(cc_exe ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.exe)
+            add_custom_command(OUTPUT ${cc_exe}
+                COMMAND xcc --exe ${cc_exe} ${cc_t}/driver.c ${cc_srcs} ${cc_kit_lib}
+                DEPENDS xcc ${cc_t}/driver.c ${cc_srcs} ${cc_kit_lib}
+                COMMENT "xcc: tests/xcc ${ARGN} with driver.c as a program for the kit"
+                VERBATIM)
+            list(APPEND cc_images ${cc_exe})
+            add_test(NAME xcc_${name}_kit
+                COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DIMAGE=${cc_exe}
+                    -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out -P ${cc_t}/kit.cmake)
+            set_tests_properties(xcc_${name}_kit PROPERTIES LABELS golden TIMEOUT 600)
+        endif()
     endmacro()
     xcc_program(agg agg.c)
     xcc_program(flt flt.c)
@@ -104,7 +129,8 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     xcc_program(statics statics.c)
     xcc_program(link link_a.c link_b.c)
     xcc_program(libc libc.c libc/string.c libc/ctype.c libc/stdlib.c)
-    xcc_program(malloc malloc.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c)
+    # NO_KIT: its own __xcc_pages stands for libc/sys.c's, which the kit's program holds
+    xcc_program(malloc malloc.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c NO_KIT)
     xcc_program(sys sys.c libc/sys.c libc/stdio.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c XCC_ONLY)
     xcc_program(printf printf.c libc/stdio.c libc/sys.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c)
     xcc_program(strtod strtod.c libc/strtod.c libc/string.c libc/ctype.c libc/stdlib.c)

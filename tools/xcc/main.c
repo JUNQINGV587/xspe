@@ -164,15 +164,18 @@ static int keep_going;
  * file then names FILE instead of holding them */
 static const char *image_file;
 
-/* --exe FILE: a program for src/sys/cbc's kit: four words (the magic, the
- * base, the entry __xcc_start, the number of words), then the words */
+/* --exe FILE: a program for src/sys/cbc's kit: eight words (the magic, the
+ * base, the entry __xcc_start, the number of words, the flags, the TLS
+ * block's size, the address and size of its initial values), then the words.
+ * Flags bit 0: the native memory mode (ahead-of-time images); none yet. */
 static const char *exe_file;
-#define EXE_MAGIC 0x3130455845434243ull	/* "CBCEXE01", little-endian */
+#define EXE_MAGIC 0x3230455845434243ull	/* "CBCEXE02", little-endian */
+#define EXE_HEAD 8
 
 static int
 write_exe(const struct cc_image *img)
 {
-	uint64_t head[4] = {EXE_MAGIC, img->base, 0, img->nword};
+	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword, 0, 0, 0, 0};
 	FILE *fp;
 	uint32_t i;
 	int k, ok;
@@ -186,7 +189,7 @@ write_exe(const struct cc_image *img)
 	}
 	fp = fopen(exe_file, "wb");
 	ok = fp != NULL;
-	for (i = 0; ok && i < 4; i++)
+	for (i = 0; ok && i < EXE_HEAD; i++)
 		for (k = 0; ok && k < 8; k++)
 			ok = putc((int)(head[i] >> (8 * k) & 0xFF), fp) != EOF;
 	for (i = 0; ok && i < img->nword; i++)
