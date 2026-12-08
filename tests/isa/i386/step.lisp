@@ -148,5 +148,15 @@
 (fresh)
 (check "fnstsw ax runs" (run-to #x4A00 #x4A07 '(#xB8 #xFF #xFF #xFF #xFF #xDF #xE0)) +i386-ok+)
 (check "fnstsw ax" (gpr 0) (logior #xFFFF0000 (i386-fsw *cpu*)))
+;; IDIV r/m8 and r/m16 (IDIV.sdm, E-2, read since its byte and word forms): mov eax, 0xFFF9 (B8 F9 FF 00 00,
+;;   AX -7); mov ecx, 2 (B9 02 00 00 00); idiv cl (F6 F9): AL -3, AH -1. Then mov edx, 0xFFFF (BA FF FF 00 00:
+;;   DX:AX -7); idiv cx (66 F7 F9): AX -3, DX -1, the high halves kept
+(fresh)
+(check "idiv r/m8 runs" (run-to #x4B00 #x4B0C '(#xB8 #xF9 #xFF 0 0 #xB9 2 0 0 0 #xF6 #xF9)) +i386-ok+)
+(check "idiv r/m8: AX" (ldb (byte 16 0) (gpr 0)) #xFFFD)
+(fresh)
+(check "idiv r/m16 runs" (run-to #x4C00 #x4C12 '(#xB8 #xF9 #xFF 0 0 #xBA #xFF #xFF 0 0 #xB9 2 0 0 0 #x66 #xF7 #xF9))
+       +i386-ok+)
+(check "idiv r/m16: AX and DX" (list (gpr 0) (gpr 2)) '(#xFFFD #xFFFF))
 (format t "model ~(~A~): ~D checks, ~D failed~%" (i386-model) *checks* *failed*)
 (unless (= *failed* 0) (error "~D i386 step checks failed" *failed*))

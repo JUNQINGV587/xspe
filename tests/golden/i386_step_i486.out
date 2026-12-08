@@ -1,5 +1,5 @@
   stopped 1 at 4200 on cmove.r32.r/m32
   stopped 6 at 4600 on in.al.imm8
   stopped 1 at 4900 on sfence
-model i486: 38 checks, 0 failed
+model i486: 42 checks, 0 failed
 [exit 0]
