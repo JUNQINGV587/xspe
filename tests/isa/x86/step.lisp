@@ -117,5 +117,16 @@
 (check "extrq xmm0, xmm1 steps" (step-bytes #x1470 #x66 #x0F #x79 #xC1) +x86-ok+)
 (check "extrq xmm0, xmm1: length 0 is 64" (aref (x86-xmm *cpu*) 0) #x123456789ABCDEF0)
 
+;;; A byte register AH..BH and an operand of its stand-in's number (guest.lisp's X86-HI-CLASH-P): MOVZX EDI, BH
+;;; (0F B6 FF) as a Unity game's, with R15 in BH's place and put back; MOVSX ESP, AH (0F BE E4)
+(fresh 0)
+(setf (aref (x86-gprs *cpu*) 3) #x9A00 (aref (x86-gprs *cpu*) 7) #xFFFFFFFFFFFFFFFF
+      (aref (x86-gprs *cpu*) 15) #x1515151515151515)
+(check "movzx edi, bh steps" (step-bytes #x1480 #x0F #xB6 #xFF) +x86-ok+)
+(check "movzx edi, bh" (list (gpr 7) (gpr 3) (gpr 15)) (list #x9A #x9A00 #x1515151515151515))
+(setf (aref (x86-gprs *cpu*) 0) #x8000 (aref (x86-gprs *cpu*) 4) #x123456789)
+(check "movsx esp, ah steps" (step-bytes #x1490 #x0F #xBE #xE4) +x86-ok+)
+(check "movsx esp, ah" (list (gpr 4) (gpr 0) (gpr 15)) (list #xFFFFFF80 #x8000 #x1515151515151515))
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 step checks failed" *failed*))
