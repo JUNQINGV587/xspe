@@ -19,6 +19,18 @@
 ;;;;    trailing interpreter step (REC-STEP) and when the block returns.
 ;;;;  - Fallback. A block with 0 native instructions is stepped directly via
 ;;;;    MD-STEP so fallback-only addresses do not bloat the block table.
+;;;;  - Links. A block whose instructions all ran natively (it ended at BRA.S
+;;;;    or at its length: an interpreted one always leaves) goes on into the
+;;;;    next block through its cell (block.lisp's header) while that block's
+;;;;    instructions fit in what is left of the run's: those whose opcode
+;;;;    fetches all end before *NEXT-EVENT*, within the instruction limit. Its
+;;;;    end leaves what MD-STEP-BLOCK asks of a block's start, as no native
+;;;;    instruction stops the CPU, writes SR's system byte or touches the bus
+;;;;    (no interrupt comes inside a run, a write to code is interpreted and
+;;;;    leaves), and a linked block starts with a native instruction (the
+;;;;    run loop made it there). The natives a run went through before an
+;;;;    interpreted instruction are charged before it, its place in the run
+;;;;    (block.lisp's REC-STEP-POS-P) being the natives before it.
 
 (in-package :rec)
 
@@ -46,16 +58,16 @@
 
 ;;; ---- bus-cycle accounting and interpreter entry --------------------------------------------------
 
-(declaim (type u8 *rec-enabled*)
-         (type u32 *rec-blk-native* *rec-charged*)
+(declaim (type u8 *rec-enabled* *rec-stepped*)
+         (type u32 *rec-charged*)
          (type u64 *rec-code-resets*))
 (defparameter *rec-enabled* 1 "0: the machine interprets, as without src/rec (--interp)")
-(defparameter *rec-blk-native* 0 "leading native instructions in the running block")
-(defparameter *rec-charged* 0 "native instructions already charged to *NOW* in the running block")
+(defparameter *rec-charged* 0 "native instructions of the running run already charged to *NOW*")
+(defparameter *rec-stepped* 0 "1: the run ended at an instruction the interpreter ran (REC-STEP)")
 (defparameter *rec-code-resets* 0 "code cache resets caused by a write to translated Work RAM")
 
 (defun rec-account (upto)
-  "charge the running block's native instructions from *REC-CHARGED* to UPTO
+  "charge the running run's native instructions from *REC-CHARGED* to UPTO
    (+bus-clocks+ master clocks each)"
   (declare (type u32 upto))
   (when (> upto *rec-charged*)
@@ -65,9 +77,12 @@
       (sys.md::md-cycles (* n sys.md::+bus-clocks+))))
   nil)
 
-(define-entry rec-step "rec_step" (cpu insn)
-  (declare (type isa.m68k::m68k cpu) (type u32 insn) (ignore insn))
-  (rec-account *rec-blk-native*)
+;; an interpreted instruction, the last its block runs: the POS instructions the run ran before it, all
+;; native (header), charged first
+(define-entry rec-step "rec_step" (cpu insn pos)
+  (declare (type isa.m68k::m68k cpu) (type u32 insn pos) (ignore insn))
+  (rec-account pos)
+  (setq *rec-stepped* 1)
   (isa.m68k::m68000-step cpu)
   t)
 
@@ -75,20 +90,18 @@
   (declare (type u32 insn) (ignore insn))
   (entry-address rec-step))
 
-(defhost host-code-run ((entry u32) (cpu isa.m68k::m68k)) u32
-  (rec-reference-run entry cpu))
+;; a block of 68000 code: uint32_t (*)(m68k *cpu, uint8_t *mem, chain *c) -> the instructions run, its own and
+;; those of the blocks its normal end went on into (header; hosts.lisp). A Lisp runs no machine code: the
+;; reference interprets them, an instruction with no native code leaving its block as REC-STEP does
+(defun rec-links-p () t)
+(defun rec-step-pos-p () t)
 
-(defun rec-reference-run (entry cpu)
-  (let* ((slot (rec-slot (isa.m68k::m68k-pc cpu)))
-         (len (aref *rec-len* slot)) (n 0))
-    (unless (= (aref *rec-entry* slot) entry)
-      (error "no block at ~X has entry ~D" (isa.m68k::m68k-pc cpu) entry))
-    (loop
-      (when (>= n len) (return n))
-      (setq n (+ n 1))
-      (isa.m68k::m68000-step cpu)
-      (when (or (/= (isa.m68k::m68k-exc cpu) 0) (/= (isa.m68k::m68k-stop cpu) 0))
-        (return n)))))
+(define-rec-reference-links isa.m68k::m68k (isa.m68k::m68k-pc cpu)
+  (progn (isa.m68k::m68000-step cpu)
+         (or (not (logbitp k mask)) (/= (isa.m68k::m68k-exc cpu) 0) (/= (isa.m68k::m68k-stop cpu) 0))))
+
+(defhost host-code-run-chain ((entry u32) (cpu isa.m68k::m68k) (left u32)) u32
+  (rec-reference-links entry cpu left))
 
 (defun rec-code-check ()
   "drop the code cache if a Work RAM write touched any translated code line"
@@ -122,7 +135,8 @@
             (not (rec-native-idx-p (isa.m68k::m68000-decode
                                     (logior (ash (sys.md::md-peek16 a) 16)
                                             (sys.md::md-peek16 (logand (+ a 2) #xFFFFFF)))))))
-        (sys.md::md-step cpu)
+        (progn (rec-link-forget)
+               (sys.md::md-step cpu))
         (progn
           (rec-code-check)
           (let* ((slot (rec-lookup pc))
@@ -133,16 +147,23 @@
                              (- sys.md::*next-event* sys.md::*now*)
                              0)))
             (declare (type u32 slot len k) (type u64 mask budget))
+            (rec-link-after pc slot len)
             (if (and (> k 0) (< (* k sys.md::+bus-clocks+) budget)
                      (or (= sys.md::*insn-limit* 0)
                          (<= (+ sys.md::*insns* len) sys.md::*insn-limit*)))
-                (progn
-                  (setq *rec-blk-native* k *rec-charged* 0
-                        *rec-entered* (+ *rec-entered* 1))
-                  (let ((ran (host-code-run (aref *rec-entry* slot) cpu)))
+                ;; the run's instructions (header): those whose fetches end before the event, within the limit; the
+                ;; first block's natives among them, and its LEN within the limit
+                (let* ((fit (floor (- budget 1) sys.md::+bus-clocks+))
+                       (left (min #xFFFFFFFF (if (= sys.md::*insn-limit* 0)
+                                                 fit
+                                                 (min fit (- sys.md::*insn-limit* sys.md::*insns*))))))
+                  (declare (type u64 fit left))
+                  (setq *rec-charged* 0 *rec-stepped* 0 *rec-entered* (+ *rec-entered* 1))
+                  (let ((ran (host-code-run-chain (aref *rec-entry* slot) cpu left)))
                     (declare (type u32 ran))
-                    (rec-account (min ran k))
-                    (rec-count-run slot ran)
+                    ;; all native, unless it ended at an interpreted one, which charged those before it
+                    (when (= *rec-stepped* 0) (rec-account ran))
+                    (rec-count-chain len ran (isa.m68k::m68k-pc cpu))
                     (setq sys.md::*insns* (wrap 64 (+ sys.md::*insns* ran)))
                     (when (= (isa.m68k::m68k-stop cpu) 1)
                       (sys.md::md-cycles (max sys.md::+bus-clocks+ (- sys.md::*next-event* sys.md::*now*))))))
@@ -157,7 +178,8 @@
     (host-write-string " (") (host-write-udec *rec-native*) (host-write-string " native, ")
     (host-write-udec *rec-fallback*) (host-write-string " interpreter calls), resets ") (host-write-udec *rec-resets*)
     (host-write-string " (wram ") (host-write-udec *rec-code-resets*) (host-write-string ")")
-    (host-write-string "; ran ") (host-write-udec *rec-entered*) (host-write-string " blocks, ")
+    (host-write-string "; entered blocks ") (host-write-udec (rec-entered)) (host-write-string " times (")
+    (host-write-udec (rec-linked)) (host-write-string " went on through links), ran ")
     (host-write-udec ran) (host-write-string " instructions (") (host-write-udec nat)
     (host-write-string " native), stepped ") (host-write-udec (- sys.md::*insns* ran))
     (host-newline))

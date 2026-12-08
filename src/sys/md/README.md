@@ -9,7 +9,9 @@ A build with `-DXSPE_MACHINE=md` runs it (`build-md/kit`,
 
 The 68000 runs in recompiled x86-64 blocks by default (`src/isel/m68kx86.lisp`,
 `src/rec/m68kx86.lisp`, `src/rec/md.lisp`; `--interp` or `-DXSPE_MACHINE_INTERP=ON`
-interprets it), on the machine's bus (`XSPE_M68K_BUS`, `src/isa/m68k/bus.lisp`): each
+interprets it; its blocks link, a block that ran all native going on into the next while
+the next one's opcode fetches end before the next event), on the machine's bus
+(`XSPE_M68K_BUS`, `src/isa/m68k/bus.lisp`): each
 bus cycle moves the master clock by 28 clocks (4 68000 clocks of 7) and runs the VDP's
 line and HBlank events (`mem.lisp`, `vdp.lisp`). The Z80 catches up at master clock / 15 on every scanline and on 68000 accesses to Z80
 space (`z80bus.lisp`). The console has no firmware the games call (a TMSS boot ROM
