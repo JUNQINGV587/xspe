@@ -217,6 +217,35 @@ static int64_t cbc_err(int e)
 #endif
 }
 
+#if CTIL_WMEM_NATIVE
+/* map in the native memory mode: pages in order from one reservation, which the system gives memory when they
+ * are touched, as the flat memory's map gives them from 1 GiB up (unix.h) */
+#define CBC_MAP_ROOM ((uint64_t)1 << 36)
+uint64_t CTIL_N(cbc_map)(uint64_t n)
+{
+	static uint64_t base, next;
+	uint64_t size = (n + 0xFFFFu) & ~(uint64_t)0xFFFFu, at;
+	void *m;
+
+	if (base == 0) {
+		m = mmap(NULL, (size_t)(CBC_MAP_ROOM + 0x10000u), PROT_READ | PROT_WRITE,
+			 MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+		if (m == MAP_FAILED) {
+			fprintf(stderr, "cbc sys map: the reservation of 0x%" PRIx64 " bytes for the pages map gives "
+			    "failed: %s\n", CBC_MAP_ROOM, strerror(errno));
+			return 0;
+		}
+		base = ((uint64_t)(uintptr_t)m + 0xFFFFu) & ~(uint64_t)0xFFFFu;
+		next = base;
+	}
+	if (size < n || size > base + CBC_MAP_ROOM - next)
+		return 0;
+	at = next;
+	next += size;
+	return at;
+}
+#endif
+
 int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
                              uint64_t a5)
 {
@@ -270,9 +299,8 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 		{
 			uint64_t two[2] = {(uint64_t)ts.tv_sec, (uint64_t)ts.tv_nsec};
 
-			if (CTIL_N(mem_room)((uint32_t)a1) < 16)
+			if (!CTIL_N(cbc_put)(a1, two, 16))
 				return cbc_err(EFAULT);
-			CTIL_N(mem_copy_to)((uint32_t)a1, (const uint8_t *)two, 16);
 		}
 		return 0;
 	case 9: /* getpid */
@@ -290,7 +318,10 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 		const char *v;
 
 		if (k == 12) {
-			v = a0 + 1 < (uint64_t)CTIL_N(argc) ? CTIL_N(argv)[a0 + 1] : NULL;
+			/* 0xFFFFFFFE (sys.lisp's +cbc-arg-self+): the binary's own name, an ahead-of-time
+			 * program's argument 0 */
+			v = a0 == 0xFFFFFFFEu ? CTIL_N(argv)[0]
+			    : a0 + 1 < (uint64_t)CTIL_N(argc) ? CTIL_N(argv)[a0 + 1] : NULL;
 		} else {
 			if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
 				return cbc_err(ENAMETOOLONG);
@@ -2601,6 +2632,13 @@ static uint64_t wmem_size;
 void CTIL_N(host_wmem_reserve)(uint8_t bits)
 {
 	void *m;
+#if CTIL_WMEM_NATIVE
+	/* the host's own memory whole: nothing to reserve */
+	if (bits == 64)
+		return;
+	CTIL_N(trap)("a wide space narrower than 64 bits in the native memory mode, whose space is the host's whole",
+		     "CTIL_N(host_wmem_reserve)");
+#endif
 	if (CTIL_N(wmem))
 		return;
 	if (bits >= 64)
@@ -2954,6 +2992,8 @@ static unsigned wmem_nshared;
 static void wmem_check(uint64_t ea, uint64_t size, const char *who)
 {
 	uint64_t host_page = (uint64_t)sysconf(_SC_PAGESIZE);
+	if (CTIL_WMEM_NATIVE)
+		CTIL_N(trap)("an alias in the native memory mode, whose space is the host's own", who);
 	if (!CTIL_N(wmem))
 		CTIL_N(trap)("an alias of the wide space before host_wmem_reserve", who);
 	if ((ea | size) & 4095u || ea >= wmem_size || size > wmem_size - ea)
@@ -3009,6 +3049,8 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 	if (size == 0)
 		return;
 	/* as wmem_check, but any bytes: the range is in the reserved space, so MAP_FIXED maps over nothing else */
+	if (CTIL_WMEM_NATIVE)
+		CTIL_N(trap)("a zeroing in the native memory mode, whose space is the host's own", "CTIL_N(host_wmem_zero)");
 	if (!CTIL_N(wmem))
 		CTIL_N(trap)("a zeroing of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_zero)");
 	if (to >= wmem_size || size > wmem_size - to) {

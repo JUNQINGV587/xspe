@@ -59,7 +59,9 @@
 ;; where the program's arguments are on the kit's command line, as host-arg's indices (the arguments
 ;; after the kit's name): its argument 0 at *CBC-ARG-NAME*, 1 and on from *CBC-ARG-REST* (#xFFFFFFFF:
 ;; it has none). A machine sets them (src/sys/cbc/main.lisp: IMAGE, and what follows --); the bare
-;; command line's order without one
+;; command line's order without one. *CBC-ARG-NAME* +CBC-ARG-SELF+ is the binary's own name, an
+;; ahead-of-time program's argument 0 (tools/cbcaot), which the unix resolute answers
+(defconstant +cbc-arg-self+ #xFFFFFFFE)
 (declaim (type u32 *cbc-arg-name* *cbc-arg-rest*))
 (defparameter *cbc-arg-name* 0)
 (defparameter *cbc-arg-rest* 1)
