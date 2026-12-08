@@ -1,0 +1,4 @@
+again's second definition, in the same file
+hook MACHINE
+ctil: <src>/tests/eval/defun_again_b.lisp:<line>: the function FA::PLAIN, defined first at <src>/tests/eval/defun_again_a.lisp:10, is defined again here: refused, as a name has one definition (a hook a machine defines again is declaimed notinline, docs/lisp.md)
+[exit 1]

@@ -90,6 +90,12 @@ endforeach()
 # a macro defined again in another file, here another package's inherited through :use (#382)
 ctil_golden(eval_err_macro_again --eval ${xspe_tests}/eval/macro_again.out
     ${xspe_tests}/eval/macro_again_a.lisp ${xspe_tests}/eval/macro_again_b.lisp)
+# a function or a variable defined again in another file (#798): refused, both files named; a hook defined again
+# under its notinline mark taken
+ctil_golden(eval_err_defun_again --eval ${xspe_tests}/eval/defun_again.out
+    ${xspe_tests}/eval/defun_again_a.lisp ${xspe_tests}/eval/defun_again_b.lisp)
+ctil_golden(eval_err_defvar_again --eval ${xspe_tests}/eval/defvar_again.out
+    ${xspe_tests}/eval/defvar_again_a.lisp ${xspe_tests}/eval/defvar_again_b.lisp)
 
 # Machine-description files: ctil --eval against tests/golden/<name>.out,
 # and against ECL under XSPE_ECL_ORACLE (<name>_ecl).

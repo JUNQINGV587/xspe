@@ -138,10 +138,17 @@ its own entry points; `src/rec/ppcx86.lisp` makes `REC` use `ISA.PPC`.
 * Every other file, tests included, starts with `(in-package :<package>)`.
 * ctil gives C names of description symbols the last component of their
   package: `ISA.PPC::GPR` becomes `ppc__gpr`, `CORE::WRAP` `core__wrap`.
-* A function that another file defines again (a machine's version of a
-  generic hook, such as `iso-read` or `rsx-event`) is declared
-  `(declaim (notinline ...))` in its own file: a compiler may call a
-  function of the same file directly.
+* A name has one definition (#798). ctil refuses a `defun` of a name that
+  another file defined, unless the name is declaimed `notinline`: the mark
+  of a generic hook a machine (or a test) defines again, such as
+  `iso-read` or `rsx-event`, declared `(declaim (notinline ...))` before
+  the generic's default, since a compiler may call a function of the same
+  file directly. A `defvar`, `defparameter` or `defconstant` of a name that
+  another file defined is refused, and so is a `declaim` of a variable's
+  type that says another type than an earlier one; each message names both
+  places. A file may define its own names again. A file that sets another
+  file's variable before that file loads does it with
+  `(setf (symbol-value ...))`: a second `defvar` would not have set it.
 * A macro is defined in one file only: ctil refuses a `defmacro` of a name
   whose macro another file defined, also one inherited through `:use`, and
   names both definitions, since the first file's expansions would take the

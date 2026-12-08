@@ -334,17 +334,18 @@
 
 (defmacro defvar (name &optional (value nil value-p) doc)
   (declare (ignore doc))
-  `(progn (%mark-special ',name)
+  `(progn (%define-variable ',name :variable) (%mark-special ',name)
           ,@(when value-p `((unless (boundp ',name) (set ',name ,value))))
           ',name))
 
 (defmacro defparameter (name value &optional doc)
   (declare (ignore doc))
-  `(progn (%mark-special ',name) (set ',name ,value) ',name))
+  `(progn (%define-variable ',name :variable) (%mark-special ',name) (set ',name ,value) ',name))
 
 (defmacro defconstant (name value &optional doc)
   (declare (ignore doc))
   `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (%define-variable ',name :constant)
      (unless (boundp ',name) (set ',name ,value))
      (%mark-constant ',name)
      ',name))
@@ -368,7 +369,18 @@
 
 (defmacro declaim (&rest specs)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (%declaim-types ',specs)
      (%declaim-specs ',specs)))
+
+(%defun %type-normal (type)
+  ;; TYPE with its deftype'd names expanded where a type stands (the head, an array's element type, the parts of
+  ;; OR, AND and NOT): two declaims of one variable compare so (%DECLAIM-TYPES)
+  (let ((e (%expand-type type)))
+    (cond ((not (consp e)) e)
+          ((member (car e) '(array simple-array vector))
+           (if (consp (cdr e)) (list* (car e) (%type-normal (car (cdr e))) (cdr (cdr e))) e))
+          ((member (car e) '(or and not)) (cons (car e) (mapcar #'%type-normal (cdr e))))
+          (t e))))
 
 (%defun %declaim-specs (specs)
   (mapc (lambda (spec)
