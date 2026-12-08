@@ -34,10 +34,10 @@
 (check "the product past 64 bits: 0" (reply64 0) 0)
 (defparameter *vsync* (ask-h *disp* 5202 '(0 0) "GetDisplayVsyncEvent"))
 (defparameter *mgr* (ask-h *disp* 102 '() "GetManagerDisplayService"))
-(defparameter *hotplug* (ask-h *mgr* 2302 '(0 0) "GetDisplayHotplugEvent"))
+(defparameter *hotplug-event* (ask-h *mgr* 2302 '(0 0) "GetDisplayHotplugEvent"))
 (defparameter *changed* (ask-h *mgr* 2303 '(0 0) "GetDisplayModeChangedEvent"))
 (check "the hotplug and mode events: not signaled"
-       (list (poll (list *hotplug*)) (poll (list *changed*))) '("EA01, index -1" "EA01, index -1"))
+       (list (poll (list *hotplug-event*)) (poll (list *changed*))) '("EA01, index -1" "EA01, index -1"))
 
 (format t "~%---- the native window~%")
 (defun open-layer (name id)

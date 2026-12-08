@@ -75,6 +75,7 @@
 
 ;;; ---- the reference: a host whose resolver has no server ------------------------------------------
 
+(declaim (notinline host-net-resolve host-net-rname)) ; a test gives its own resolver (dnshost.lisp)
 (defhost host-net-resolve ((ea u32) (n u32) (out u32) (max u32)) s32
   (- +eai-again+))
 

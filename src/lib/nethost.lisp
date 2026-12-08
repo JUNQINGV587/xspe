@@ -96,6 +96,7 @@
 (defhost host-net-reset () nil
   (loopnet-reset))
 
+(declaim (notinline host-net-bind host-net-connect host-net-send host-net-recv host-net-iface)) ; a test gives its own host network (ldnlan.lisp, nifmhost.lisp)
 (defhost host-net-bind ((h u32) (ea u32)) s32
   (let ((a (net-ref-a4 ea)))
     (if (= a #xFFFFFFFF)
