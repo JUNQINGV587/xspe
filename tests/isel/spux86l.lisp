@@ -32,7 +32,7 @@
             xsbh xshw avgb and or xor andc orc nand nor eqv andi andhi andbi ori orhi orbi xori xorhi xorbi
             il ilh ilhu ila iohl selb shli shlhi roti rothi rotmi rothmi rotmai rotmahi
             ceq ceqh ceqb ceqi ceqhi ceqbi cgt cgth cgtb cgti cgthi cgtbi clgt clgth clgtb clgti clgthi clgtbi)))
-(defparameter *lane-tilings* (spu-x86-search *lane-names*))
+(defparameter *lane-tilings* (spu-x86-tilings-of *lane-names*))
 (print-spu-x86 0 *lane-names*)
 (print-spu-x86-proofs *lane-names*)
 

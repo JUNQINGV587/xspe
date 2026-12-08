@@ -4,7 +4,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(spu-x86-search spu-x86-tilings verify-spu-x86 prove-spu-variant
+  (export '(spu-x86-search spu-x86-tilings spu-x86-tilings-of verify-spu-x86 prove-spu-variant
             prove-spu-x86 print-spu-x86 print-spu-x86-proofs dump-spu-x86-tilings))
 
   (defvar *spu-x86-tilings* nil
@@ -23,6 +23,14 @@
     "SPU-X86-SEARCH's result, from the build's file when there is one, its search limited (PAIR-SEARCH)"
     (or *spu-x86-tilings* (pair-search "SPU -> x86-64" #'spu-x86-search)))
 
+  (defun spu-x86-tilings-of (&optional names)
+    "SPU-X86-TILINGS, or with NAMES the plans of those instructions alone, through the build's search
+     cache too (PAIR-SEARCH): a test that asks for them again, or runs again on the same inputs, reads
+     them back instead of searching again"
+    (if names
+        (pair-search (format nil "SPU -> x86-64:~{ ~(~A~)~}" names) (lambda () (spu-x86-search names)))
+        (spu-x86-tilings)))
+
   (defun verify-spu-x86 (name variant samples)
     (verify-guest-variant 'isa.spu::spu (isel-host :x86) name variant samples))
 
@@ -34,12 +42,12 @@
 
   (defun print-spu-x86 (&optional (samples 0) names)
     (print-guest-tilings 'isa.spu::spu (isel-host :x86)
-                         (if names (spu-x86-search names) (spu-x86-tilings))
+                         (spu-x86-tilings-of names)
                          :samples samples))
 
   (defun print-spu-x86-proofs (&optional names)
     (print-guest-proofs "spu -> x86-64" 'isa.spu::spu (isel-host :x86)
-                        (if names (spu-x86-search names) (spu-x86-tilings))))
+                        (spu-x86-tilings-of names)))
 
   (defun dump-spu-x86-tilings ()
     (dump-guest-tilings 'isel::*spu-x86-tilings* (spu-x86-search)
