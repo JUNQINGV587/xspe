@@ -146,7 +146,11 @@
   (setq *horizon-ran* (kernel-run max))
   (let ((stop *sched-stop*))
     (cond ((= stop sched-stop-max-steps) 0)
-          ((= stop sched-stop-exit) (say 1 "nx: the process exited") 1)
-          (t (horizon-say-stop stop) 2))))
+          ((= stop sched-stop-exit) (say 1 "nx: the process exited")
+           (vm-say-heap)
+           1)
+          (t (horizon-say-stop stop)
+             (vm-say-heap)
+             2))))
 
 (defun horizon-clock () (clock-now))

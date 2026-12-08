@@ -27,8 +27,9 @@
     #:event-signaled-p #:event-unref
     #:handle-shmem #:shm-max #:shm-new #:shm-new-handle #:shm-at #:shm-unref
     #:handle-tmem #:tmem-max #:tmem-unref
-    ;; the memory map (vmem.lisp): the check of an IPC user buffer
-    #:vm-ipc-user-buffer
+    ;; the memory map (vmem.lisp): the check of an IPC user buffer, the heap a program sets and the line the end of a
+    ;; run gives it
+    #:vm-ipc-user-buffer #:vm-heap-set #:vm-say-heap
     ;; the process's code views (codemem.lisp) and the process's handle (info.lisp), for ldr:ro's NROs and NRRs;
     ;; the code that goes with an unload (thread.lisp)
     #:cm-map-code #:cm-unmap-code #:cm-find-free #:cm-set-code-perm #:info-process-handle-p #:perm-none #:perm-r
