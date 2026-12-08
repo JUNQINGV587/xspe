@@ -3128,7 +3128,9 @@ global(uint32_t n)
 
 	if (S_.kind[s] != CS_GLOBAL || (S_.stclass[s] == 'e' && A_.a[n] == 0))
 		return;
+	L.fname = sym_str(S_.name[s]);		/* what a refusal names */
 	static_init(s, S_.ty[s], A_.a[n]);
+	L.fname = NULL;
 }
 
 /* fn(n) with -k: a refusal is said, the words of n go, the next item is
