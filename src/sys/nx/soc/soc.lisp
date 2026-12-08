@@ -165,6 +165,8 @@
 (defparameter *soc-unmapped* 0)           ; accesses that reached no device
 (defparameter *dram-size* #x100000000)    ; 4 GiB, the original Switch's
 
+(defconstant +port-x+ 23)
+(defconstant +port-y+ 24)
 (defconstant +port-z+ 25)
 
 (defmacro soc-reset-devices ()
@@ -200,6 +202,12 @@
     (i2c-attach b5 #x1C +max77621+))
   ;; the SD slot's card detect: high (pulled up) with no card
   (tgpio-drive *gpio* +port-z+ 2 1)
+  ;; the pads Horizon's pinmux pulls up (58h at 7000_3230h-323Ch: PULL_UP, [HEKATE] bdk/soc/pinmux.h),
+  ;; with nothing on the board driving them low: BUTTON_POWER_ON PX5, VOL_UP PX6, VOL_DOWN PX7 (active
+  ;; low, [HEKATE] bdk/utils/btn.c: released) and BUTTON_SLIDE_SW PY0, which Horizon takes as an active-low
+  ;; level interrupt (its INT_LVL 0): idle *(the pad's use on the Switch unverified)*
+  (tgpio-drive *gpio* +port-x+ #xE0 1)
+  (tgpio-drive *gpio* +port-y+ 1 1)
   (setf (dev-reg *misc* #x804) (logior (ash 2 16) (ash #x21 8) (ash 1 4)))
   ;; the fuses: SKU_INFO (110h) 83h, the Switch's T210 (ODIN): Minerva checks it ([HEKATE]
   ;; modules/hekate_libsys_minerva, mtc_mc_emc_regs.h SKU_ODIN)
