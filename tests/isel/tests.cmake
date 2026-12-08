@@ -441,6 +441,11 @@ set_tests_properties(isel_a64x86 PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL
 xspe_eval_test(isel_cbcx86 ${XSPE_CORE} ${XSPE_CBC} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_CBCX86}
     ${CMAKE_CURRENT_LIST_DIR}/cbcx86.lisp)
 set_tests_properties(isel_cbcx86 PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS} PROCESSORS ${XSPE_CTIL_WORKERS})
+# the same in the native memory mode (XSPE_CBC_NATIVE: 64-bit addresses, the wide space at base 0), every plan proved
+xspe_eval_test(isel_cbcx86_native ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/cbcnative.lisp ${XSPE_CBC} ${XSPE_X86}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_CBCX86} ${CMAKE_CURRENT_LIST_DIR}/cbcx86.lisp)
+set_tests_properties(isel_cbcx86_native PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
+    PROCESSORS ${XSPE_CTIL_WORKERS})
 # the structurizer (src/isel/struct.lisp, Ramsey's placement, for any guest): named graphs, lowered to C
 # (structc.lisp, lower_struct) and evaluated, then random graphs walked through the graph and through
 # the tokens, and structured exactly when they are reducible (struct.lisp, isel_struct)
