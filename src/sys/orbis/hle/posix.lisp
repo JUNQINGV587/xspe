@@ -107,6 +107,20 @@
 (defhle "libkernel" "getpid" () 1)
 (defhle "libkernel" "_getpid" () 1)
 
+;; cpuset_getaffinity (level, which, id, size, *mask): the CPUs a game's process runs on, the APU's
+;; first six (the system keeps the other two; its seventh, which a game may ask for since 2015, as
+;; sceKernelGetCpumode says, is not given here: it answers 0, six cores), in FreeBSD 9's cpuset_t of
+;; 128 bits (CPU_LEVEL_WHICH 3, CPU_WHICH_PID 2 or CPU_WHICH_TID 1 of the current process or thread,
+;; id -1); a size under 16 or over it is ERANGE, as FreeBSD 9 answers, another level or id EINVAL,
+;; said with its values
+(defposix ("cpuset_getaffinity") (level which id size mask)
+  (cond ((/= size 16) (say 1 "kernel: cpuset_getaffinity of " (udec size) " bytes, not 16: ERANGE") (kerr -34))
+        ((not (and (= level 3) (or (= which 1) (= which 2)) (= id #xFFFFFFFFFFFFFFFF)))
+         (say 1 "kernel: cpuset_getaffinity level " (udec level) " which " (udec which) " id " (hex id 1)
+              " has no HLE: EINVAL")
+         (kerr -22))
+        (t (mem-write 64 mask #x3F :le) (mem-write 64 (+ mask 8) 0 :le) 0)))
+
 ;;; ---- memory ---------------------------------------------------------------------------------
 ;;; MAP_FIXED #x10, MAP_ANON #x1000 (FreeBSD); a fixed address is taken as it is (the kernel's range
 ;;; is the guest's, nothing else maps there).
