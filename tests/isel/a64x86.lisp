@@ -69,3 +69,15 @@
 ;; 5. Two stores (STP): one store's place hid the other's, so a plan of the second store alone was proved;
 ;;    the front refuses such an instruction, and it runs in the interpreter
 (format t "stp-64-off: ~D variants~%" (length (cdr (first (a64-x86-search '(isa.a64::stp-64-off))))))
+
+;; 6. The 64-bit arrangements (src/isel/match.lisp, VLANES-LE): a map of fewer lanes than the 128-bit
+;;    register it is written to holds is the low bits of the whole register's map, which the lane tiles
+;;    take; one written to a 64-bit register stays as written, and so does one whose body writes.
+(let ((*isa-context* 'isa.a64::a64) (*print-pretty* nil)
+      (lanes '(vlanes-le 16 4 (i) (logxor (lane-le 16 (reg isa.a64::vreg isa.a64::rn) i) 1))))
+  (format t "four halfwords into a V register: ~S~%" (canon `(set-reg isa.a64::vreg isa.a64::rd ,lanes)))
+  (format t "the same into an X register: ~S~%" (canon `(set-reg isa.a64::gpr isa.a64::rd ,lanes)))
+  ;; (its operator alone: the write of QC binds a variable CANON names anew at each reading)
+  (format t "four that set FPSR.QC, into a V register: ~S~%"
+          (first (third (canon '(set-reg isa.a64::vreg isa.a64::rd
+                                 (vlanes-le 16 4 (i) (progn (set-reg-field isa.a64::fpsr isa.a64::qc 1) i))))))))
