@@ -1302,6 +1302,14 @@
                (list `(if ,(second c) ,a (if ,(fourth c) ,a ,b))))
               ((and (eq (car c) 'if) (= (length c) 4) (equal (second c) (third c))) ; (or p q) as (if p p q)
                (list `(if ,(second c) ,a (if ,(fourth c) ,a ,b))))
+              ;; and the same as a float test's spelling writes them (FEXACT-SPELL-TEST: a denormal, a signaling
+              ;; NaN, an operation's invalid flag, a conversion's of one test)
+              ((and (member (car c) '(and or)) (null (cddr c)) (cdr c))
+               (list `(if ,(second c) ,a ,b)))
+              ((and (eq (car c) 'and) (cddr c))
+               (list `(if ,(second c) (if ,(if (cdddr c) (cons 'and (cddr c)) (third c)) ,a ,b) ,b)))
+              ((and (eq (car c) 'or) (cddr c))
+               (list `(if ,(second c) ,a (if ,(if (cdddr c) (cons 'or (cddr c)) (third c)) ,a ,b))))
               ((eq (car c) 'not) (list `(if ,(second c) ,b ,a)))))))
 
   (defun float-body (expr)

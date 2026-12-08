@@ -1,0 +1,34 @@
+;; The SPU's double-precision arithmetic on x86-64 with the FPSCR's flags kept (no build model, as an lle
+;; build keeps them; src/isa/spu/float.lisp's SPU-DP-WRITE): the covers the flags need.
+(in-package :isel)
+
+(defun double-plan-nodes (plan)
+  "the form nodes of PLAN, one for each read"
+  (if (and (consp plan) (eq (car plan) :op)) (cons plan (mapcan #'double-plan-nodes (cddddr plan))) nil))
+
+;; 1. What the flags of a slice need from the cover, each expression covered as dfa's writes are:
+;;    a denormal operand (its bits' test an AND) and an invalid operation (its operands' classes, tests
+;;    under OR)
+(let* ((isa 'isa.spu::spu) (host (isel-host :x86)) (sl (guest-slots isa)) (fl (guest-files isa))
+       (ra '(:reg isa.spu::ra)) (rb '(:reg isa.spu::rb)) (hi `(ash ,ra -64)) (lo `(wrap 64 ,rb))
+       (*print-pretty* nil))
+  (with-isel-host (host)
+    (let* ((*static-p* #'static-p) (*uwidth-leaf* (guest-uwidth-leaf-for isa :slots sl))
+           (*pure-fns* (guest-readers isa)) (*prove-isa* isa)
+           (*port-cover-memo* (make-hash-table :test 'equal))
+           (mine nil) (source *tile-source*)
+           (*tile-source* (lambda () (or mine (setq mine (guest-tiles isa source :slots sl :files fl
+                                                                        :narrow (host-entry host :narrow-tiles nil))))))
+           (insn (find-insn isa 'isa.spu::dfa)) (*field-widths* (guest-field-widths isa insn))
+           (*uwidth-memo* (make-hash-table :test 'equal)) (*synth-cache* (make-hash-table :test 'equal))
+           (*static-memo* (make-hash-table :test 'eq)))
+      (dolist (c (list (list "a denormal operand" :i64 `(if (fsubnormal-p :f64 ,hi) #x100 0))
+                       (list "an invalid operation" :i64
+                             `(if (/= (logand (fflags fadd :f64 :rne ,hi ,lo :tiny :before) 1) 0) #x400 0))))
+        (destructuring-bind (what kind expr) c
+          (let ((e (static-split (simp `(wrap ,(if (eq kind :v128) 128 64) ,expr)))))
+            (multiple-value-bind (cost plan) (cover e kind nil (make-hash-table :test 'equal))
+              (declare (ignore cost))
+              ;; the plan's last form, and how many forms it computes (each once)
+              (format t "~A: ~:[no cover~;~:*~(~A~), ~D forms~]~%" what (and plan (eq (car plan) :op) (second plan))
+                      (length (remove-duplicates (double-plan-nodes plan) :test #'eq))))))))))

@@ -1,0 +1,3 @@
+a denormal operand: (cc test.r/m64.r64 cmovbe.r64.r/m64), 7 forms
+an invalid operation: (cc cmp.r/m64.r64 cmova.r64.r/m64), 18 forms
+[exit 0]
