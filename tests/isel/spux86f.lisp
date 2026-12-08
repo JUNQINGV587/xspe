@@ -13,7 +13,7 @@
 (defparameter *float-names* (list 'isa.spu::fm 'isa.spu::fa 'isa.spu::fs 'isa.spu::fma 'isa.spu::fms 'isa.spu::fnms
                                    'isa.spu::fceq 'isa.spu::fcgt 'isa.spu::fcmeq 'isa.spu::fcmgt
                                    'isa.spu::csflt 'isa.spu::cuflt 'isa.spu::cflts 'isa.spu::cfltu 'isa.spu::frest 'isa.spu::frsqest))
-(defparameter *all-tilings* (spu-x86-search))
+(defparameter *all-tilings* (spu-x86-tilings))
 (defparameter *float-tilings* (remove-if-not (lambda (x) (member (car x) *float-names*)) *all-tilings*))
 (format t "spu -> x86-64 in a PS3 build (hle: the FPSCR's flags left out): ~D of ~D instructions covered~%"
         (count-if (lambda (x) (first (cdr x))) *all-tilings*) (length (isa-insn-list 'isa.spu::spu)))
