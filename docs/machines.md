@@ -14,7 +14,7 @@ checks that it does). Replace both when the machine's first area is written.
 | PlayStation 2 | `ps2` | `src/sys/ps2` |
 | PlayStation 3 | `ps3` | `src/sys/ps3` |
 | PlayStation 4 | `ps4` | `src/sys/ps4` |
-| PlayStation 5 (a stub) | `ps5` | `src/sys/ps5` |
+| PlayStation 5 (CPU-drawn programs; no GPU) | `ps5` | `src/sys/ps5` |
 | PlayStation Vita | `vita` | `src/sys/vita` |
 | PlayStation Portable (programs load and run their threads; files, the GE, the display and audio not described yet) | `psp` | `src/sys/psp` |
 | Nintendo Switch | `nx` | `src/sys/nx` |

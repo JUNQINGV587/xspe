@@ -1,39 +1,51 @@
-# src/sys/ps5: the PlayStation 5 (a stub)
+# src/sys/ps5: the PlayStation 5
 
 `XSPE_MACHINE=ps5`. Package `SYS.PS5` (the machine's own files) and
-`SYS.PS5.MAIN` (the binary's entry). This is a skeleton: the binary
-loads an executable and its modules through the Orbis loader it shares
-with the PS4 (`src/sys/orbis`), links them, and stops at the entry point,
-as there is no x86-64 interpreter yet. It is meant to grow on top of what
-the PS4 brings (x86-64 as a guest, the kernel HLE), adding only what the
-PS5 does differently. No PS5 executable, firmware or shader program is used or
-committed (docs/design.md, "Game content"); the fixtures are made by our
-own tooling.
+`SYS.PS5.MAIN` (the binary's entry). The machine is the PS4's Orbis
+machine (`src/sys/orbis`: the loader, the x86-64 interpreter's CPU state,
+the kernel and library HLE, the display's flip queue, VideoOut) with what
+the PS5 does differently: its module format (read by the shared loader),
+its 64-bit pixel formats and tiled scan-out buffers, VideoOut's version 2
+buffer calls, and libSceAgc, which is not described yet. No PS5
+executable, firmware or shader program is used or committed
+(docs/design.md, "Game content"); the fixtures are made by our own
+tooling.
 
 ```sh
 cmake -S . -B build-ps5 -DXSPE_MACHINE=ps5 && cmake --build build-ps5 --target kit
-build-ps5/kit.ps5.x86.hle --no-gpu eboot.bin          # or a game's directory
+build-ps5/kit.ps5.x86.hle --headless --frames 120 GAME_DIR   # eboot.bin, sce_module/libc.prx
 ```
 
-```
-orbis: module 0 eboot.bin at 00400000-0040C000 entry 00400000 type FE10 tls 0
-orbis: 1 modules, 0 exports; imports: 0 from modules, 0 HLE, 1 unknown (1 functions)
-ps5: entry 00400000 of 1 modules; imports: 0 from modules, 0 HLE, 1 unknown
-ps5: stopped at the entry point (no x86-64 interpreter yet)
-```
+A program that draws with the CPU into its VideoOut buffers and flips
+them runs to its main loop; its frames are shown (detiled from the
+render-target tiling, `src/isa/rdna/tile.lisp`). One that draws with the
+GPU stops at `sceAgcInit` (a TODO that says so).
 
-That is the fixture of `tests/sys/ps5/mkps5.c`, a program of ours: an
+`tests/sys/ps5/mkps5.c` writes the fixtures, programs of ours: an
 ET_SCE_DYNEXEC ELF whose code calls libSceAgc's `sceAgcInit` through a
-JUMP_SLOT, and the same in a SELF with the PS5's magic and with the
-PS4's (test `ps5_load`).
+JUMP_SLOT and exits with its result, in the PS4's dynamic format and the
+PS5's, as an ELF and in SELFs with the PS4's and the PS5's magic (test
+`ps5_load`).
 
 | File | What |
 |---|---|
-| `machine.cmake`, `files.cmake` | the guests (`x86`, `rdna`), interpreted; the Orbis area first (`XSPE_MACHINE_BASE sys/orbis`) with this machine's `params.lisp` (`XSPE_ORBIS_PARAMS`) |
+| `machine.cmake`, `files.cmake` | the guests (`x86`, `rdna`), interpreted; the Orbis area first (`XSPE_MACHINE_BASE sys/orbis`) with this machine's `params.lisp` (`XSPE_ORBIS_PARAMS`); the HLE areas `sys/orbis/hle` and `sys/ps5/hle` |
 | `params.lisp` | the PS5's constants of the shared area (in `SYS.ORBIS`): the SELF magics (`*self-magics*`, the PS5's and the PS4's) and version, the address layout |
-| `package.lisp` | `SYS.PS5` and its exports |
-| `hle/nid.lisp` | the PS5's own HLE functions by NID (`defps5hle`): one declared, `sceAgcInit`, which logs and returns `ORBIS_KERNEL_ERROR_ENOSYS` |
-| `main.lisp` | the binary's entry: the shared loader's `orbis-load-game`, then a stop at the entry point |
+| `package.lisp` | `SYS.PS5` |
+| `display.lisp` | `display-show`, the shared display's hook: the PS5's pixel formats by their 64-bit codes (8-bit sRGB RGBA and BGRA, 10-10-10-2, 16-bit float), the buffer detiled, to the presenter |
+| `hle/videoout.lisp` | `sceVideoOutSetBufferAttribute2`, `sceVideoOutRegisterBuffers2` ([KYTYPS5]'s layouts and checks) |
+| `hle/agc.lisp` | `sceAgcInit`: a TODO, `ORBIS_KERNEL_ERROR_ENOSYS` |
+| `hle/dispatch.lisp` | the NID dispatch of every HLE function of the build (`define-orbis-dispatch`) |
+| `main.lisp` | the binary's entry: the shared loader's `orbis-load-game`, then the interpreter, the HLE's tick and the display's |
+
+The PS5's module format ([KYTYPS5], `src/loader`): no
+PT_SCE_DYNLIBDATA; PT_DYNAMIC inside a PT_LOAD segment of no access; the
+tables by the standard tags (STRTAB, SYMTAB, RELA, JMPREL, relative to
+the base) and the modules and libraries by the `_1` tags
+(`0x61000043`..`0x61000049`), whose values are laid out as the PS4's. A
+game's `libc.prx` can be stubs that share one address (each returns 0):
+its C library's imports of the system's libSceLibcInternal reach the
+HLE, and those exports are not patched (`src/sys/orbis/hle/libc.lisp`).
 
 ## The hardware
 
@@ -85,26 +97,22 @@ kit:
 
 | Part | State |
 |---|---|
-| the CPU | `src/isa/x86` is in the build as a guest (`XSPE_GUESTS`), interpreted (`XSPE_MACHINE_INTERP`); the interpreter comes with the PS4 |
-| the GPU | `src/isa/rdna`: state and encoding families, no semantics |
-| the loader | the shared one (`src/sys/orbis`) with the PS5's constants (`params.lisp`): SELF or ELF, modules, relocations, imports by NID |
-| the kernel, the libraries | one HLE declaration (`nid.lisp`); the shared HLE dispatch (`hle-resolve`) is a stub, so every import of the system's libraries is linked as unknown |
-| the picture, pads, audio | nothing |
+| the CPU | `src/isa/x86` as a guest, interpreted (`XSPE_MACHINE_INTERP`) |
+| the GPU | `src/isa/rdna`: state, encoding families, the render-target tiling; no semantics; libSceAgc not described |
+| the loader | the shared one (`src/sys/orbis`), both module formats |
+| the kernel, the libraries | the shared Orbis HLE, the PS5's VideoOut calls; the PS5's other libraries by name where the PS4 has them |
+| the picture | VideoOut buffers the CPU writes; pads and audio as the PS4's |
 
 ## Plan
 
 1. The skeleton (this area, `src/isa/rdna`): done.
-2. The PS5's loader parts on the shared Orbis loader: its SELF magic,
-   its address layout, as build-time constants; a NID table of its own.
-   `ps5` loads an ELF or SELF that our tooling makes and stops at its
-   entry point: done. Next, with the PS4's x86-64 interpreter and HLE
-   dispatch, run it to the first HLE call that is not implemented
-   (`sceAgcInit`, bound through `defps5hle`).
-3. The kernel HLE the PS4 and PS5 share, then the PS5's own libraries.
-4. The GPU: the RDNA opcode tables generated from AMD's specification (a
-   gfx10 variant of the PS4's `tools/gcngen`), the semantics, the pair to
-   SPIR-V; the command processor's PM4 packets on the abstract graphics
-   state.
+2. The PS5's loader parts on the shared Orbis loader: done.
+3. The kernel HLE the PS4 and PS5 share, the PS5's VideoOut: done for a
+   program that draws with the CPU.
+4. libSceAgc and the GPU: the RDNA opcode tables generated from AMD's
+   specification (a gfx10 variant of the PS4's `tools/gcngen`), the
+   semantics, the pair to SPIR-V; the command processor's PM4 packets on
+   the abstract graphics state.
 
 ## The command line
 
