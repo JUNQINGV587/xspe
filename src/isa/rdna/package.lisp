@@ -6,6 +6,8 @@
   (:export
     ;; the render-target tiling (tile.lisp)
     #:rt-tile-offset #:+tile-mode-render-target+
+    ;; the descriptors' formats (desc.lisp)
+    #:rdna-desc-format
     ;; the state (state.lisp)
     #:rdna #:make-rdna #:rdna-p #:copy-rdna
     #:rdna-sgpr #:rdna-vgpr #:rdna-scc #:rdna-wave64 #:rdna-mode #:rdna-status #:rdna-trapsts

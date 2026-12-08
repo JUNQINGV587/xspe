@@ -3744,6 +3744,13 @@ code is never translated or copied. Cite the file and the commit.
   of libSceAgc's register-default tables (src/sys/ps5/hle/agcregs.lisp,
   tools/agcdefs/agcdefs.py): context registers at #x28000, SH at #xB000,
   UCONFIG at #x30000, four bytes each.
+- **[MESARSRC]** Mesa 26.3.1 (cpmfile `mesa`, the release tarball),
+  `src/amd/registers/gfx10-rsrc.json` (SHA-256
+  `ab6deb6cea2daf6ef546b8ae5eff105d5939c9d8cd76a710f9f8064e6a2cf820`), MIT:
+  gfx10's resource descriptors by word and field: the V#'s FORMAT (word 3
+  [18:12]), the T#'s BASE_ADDRESS, FORMAT, WIDTH, HEIGHT, DST_SEL,
+  SW_MODE and TYPE, the S#'s words, and the GFX10_FORMAT enumeration
+  (src/isa/rdna/desc.lisp).
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,
