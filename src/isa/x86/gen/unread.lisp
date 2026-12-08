@@ -124,8 +124,6 @@
     (vgf2p8mulb.ymm.ymm.ymm/m256 "the function gf2p8mul_byte")
     (vgf2p8mulb.xmm.xmm.xmm/m128~2 "the function gf2p8mul_byte")
     (hlt "a statement: Enter Halt state")
-    (idiv.r/m8 "a fault whatever the operands (#UD)")
-    (idiv.r/m16 "a fault whatever the operands (#UD)")
     (in.al.imm8 "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
     (in.ax.imm8 "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
     (in.eax.imm8 "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")

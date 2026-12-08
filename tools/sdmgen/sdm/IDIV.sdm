@@ -3,12 +3,34 @@
 # '(temp > 7FFFFFFFFFFFFFFFH) or (temp < 8000000000000000H)' compares a signed quotient with constants that read as
 # unsigned numbers, so every positive quotient fails. Here the dividend's signed value (SignExtend of it at twice the
 # operand size), the quotient truncated toward zero (the comment's 'Signed division'), and the check against the
-# signed range the comment states ('a positive result greater than 7F..FH or a negative result less than 80..0H').
+# signed range the comment states ('a positive result greater than 7F..FH or a negative result less than 80..0H'),
+# for every operand size: the byte form's dividend AX, its quotient AL and remainder AH; the word form's DX:AX, AX
+# and DX.
 @operation
 IF SRC = 0
     THEN #DE; (* Divide error *)
 FI;
-IF OperandSize = 32 (* Quadword/doubleword operation *)
+IF OperandSize = 8 (* Word/byte operation *)
+    THEN
+        temp := SInt(AX) / SInt(SRC); (* Signed division *)
+        rem := SInt(AX) SignedModulus SInt(SRC);
+        IF (temp > 127) or (temp < -128)
+            THEN #DE; (* Divide error *)
+            ELSE
+                AL := temp;
+                AH := rem;
+        FI;
+ELSE IF OperandSize = 16 (* Doubleword/word operation *)
+    THEN
+        temp := SInt(DX:AX) / SInt(SRC); (* Signed division *)
+        rem := SInt(DX:AX) SignedModulus SInt(SRC);
+        IF (temp > 32767) or (temp < -32768)
+            THEN #DE; (* Divide error *)
+            ELSE
+                AX := temp;
+                DX := rem;
+        FI;
+ELSE IF OperandSize = 32 (* Quadword/doubleword operation *)
     THEN
         temp := SInt(EDX:EAX) / SInt(SRC); (* Signed division *)
         rem := SInt(EDX:EAX) SignedModulus SInt(SRC);
@@ -28,6 +50,4 @@ IF OperandSize = 32 (* Quadword/doubleword operation *)
                     RAX := temp;
                     RDX := rem;
             FI;
-    ELSE
-        #UD; (* the 8- and 16-bit forms are not read here *)
 FI;
