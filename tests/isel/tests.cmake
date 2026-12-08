@@ -437,6 +437,10 @@ xspe_eval_test(isel_spux86_avx2 ${XSPE_CORE} ${XSPE_SPU} ${xspe_x86_zen3} ${XSPE
 xspe_eval_test(isel_a64x86 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86}
     ${CMAKE_CURRENT_LIST_DIR}/a64x86.lisp)
 set_tests_properties(isel_a64x86 PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS} PROCESSORS ${XSPE_CTIL_WORKERS})
+# the C bitcode's plans on x86-64 (src/isel/cbcx86.lisp): what tools/xcc's programs run as, each proved
+xspe_eval_test(isel_cbcx86 ${XSPE_CORE} ${XSPE_CBC} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_CBCX86}
+    ${CMAKE_CURRENT_LIST_DIR}/cbcx86.lisp)
+set_tests_properties(isel_cbcx86 PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS} PROCESSORS ${XSPE_CTIL_WORKERS})
 # the structurizer (src/isel/struct.lisp, Ramsey's placement, for any guest): named graphs, lowered to C
 # (structc.lisp, lower_struct) and evaluated, then random graphs walked through the graph and through
 # the tokens, and structured exactly when they are reducible (struct.lisp, isel_struct)

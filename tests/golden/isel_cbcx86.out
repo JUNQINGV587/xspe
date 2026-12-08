@@ -1,0 +1,176 @@
+x86 tiles: 1786 (cost model znver4)
+add8 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 255) verified 64/64
+add16 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 65535) verified 64/64
+add32 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M32.R32 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+add64 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+sub8 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::SUB.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 255) verified 64/64
+sub16 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::SUB.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 65535) verified 64/64
+sub32 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::SUB.R/M32.R32 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+sub64 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::SUB.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+mul8 [1006] (:GPR ISA.CBC::RD): (%1 ISA.X86::IMUL.R64.R/M64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 255) verified 64/64
+mul16 [1006] (:GPR ISA.CBC::RD): (%1 ISA.X86::IMUL.R64.R/M64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 65535) verified 64/64
+mul32 [1004] (:GPR ISA.CBC::RD): (%1 ISA.X86::IMUL.R32.R/M32 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+mul64 [1004] (:GPR ISA.CBC::RD): (%1 ISA.X86::IMUL.R64.R/M64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+and8 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 255) verified 64/64
+and16 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 65535) verified 64/64
+and32 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M32.R32 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+and64 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+or8 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::OR.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 255) verified 64/64
+or16 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::OR.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 65535) verified 64/64
+or32 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::OR.R/M32.R32 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+or64 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::OR.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+xor8 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::XOR.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 255) verified 64/64
+xor16 [504] (:GPR ISA.CBC::RD): (%1 ISA.X86::XOR.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) (%2 ISA.X86::AND.R/M64.IMM32 %1 65535) verified 64/64
+xor32 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::XOR.R/M32.R32 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+xor64 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::XOR.R/M64.R64 (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+shl8 [1007] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RA) 255) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 7) (%3 ISA.X86::SHLX.R64A.R/M64.R64B %1 %2) (%4 ISA.X86::AND.R/M64.IMM32 %3 255) verified 64/64
+shl16 [1007] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RA) 65535) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 15) (%3 ISA.X86::SHLX.R64A.R/M64.R64B %1 %2) (%4 ISA.X86::AND.R/M64.IMM32 %3 65535) verified 64/64
+shl32 [1007] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOV.R/M32.R32 (:REG ISA.CBC::RA)) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 31) (%3 ISA.X86::SHLX.R64A.R/M64.R64B %1 %2) (%4 ISA.X86::MOV.R/M32.R32 %3) verified 64/64
+shl64 [502] (:GPR ISA.CBC::RD): (%1 ISA.X86::SHLX.R64A.R/M64.R64B (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+shru8 [755] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RA) 255) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 7) (%3 ISA.X86::SHRX.R64A.R/M64.R64B %1 %2) verified 64/64
+shru16 [755] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RA) 65535) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 15) (%3 ISA.X86::SHRX.R64A.R/M64.R64B %1 %2) verified 64/64
+shru32 [755] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOV.R/M32.R32 (:REG ISA.CBC::RA)) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 31) (%3 ISA.X86::SHRX.R64A.R/M64.R64B %1 %2) verified 64/64
+shru64 [502] (:GPR ISA.CBC::RD): (%1 ISA.X86::SHRX.R64A.R/M64.R64B (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+shrs8 [1007] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOVSX.R64.R/M8 (:REG ISA.CBC::RA)) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 7) (%3 ISA.X86::SARX.R64A.R/M64.R64B %1 %2) (%4 ISA.X86::AND.R/M64.IMM32 %3 255) verified 64/64
+shrs16 [1007] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOVSX.R64.R/M16 (:REG ISA.CBC::RA)) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 15) (%3 ISA.X86::SARX.R64A.R/M64.R64B %1 %2) (%4 ISA.X86::AND.R/M64.IMM32 %3 65535) verified 64/64
+shrs32 [1007] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOVSXD.R64.R/M32 (:REG ISA.CBC::RA)) (%2 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RB) 31) (%3 ISA.X86::SARX.R64A.R/M64.R64B %1 %2) (%4 ISA.X86::MOV.R/M32.R32 %3) verified 64/64
+shrs64 [502] (:GPR ISA.CBC::RD): (%1 ISA.X86::SARX.R64A.R/M64.R64B (:REG ISA.CBC::RA) (:REG ISA.CBC::RB)) verified 64/64
+eq8 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M8.R8 ISA.X86::CMOVE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+eq16 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M16.R16 ISA.X86::CMOVE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+eq32 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M32.R32 ISA.X86::CMOVE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+eq64 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::CMOVE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+ne8 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M8.R8 ISA.X86::CMOVNE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+ne16 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M16.R16 ISA.X86::CMOVNE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+ne32 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M32.R32 ISA.X86::CMOVNE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+ne64 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::CMOVNE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+ltu8 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M8.R8 ISA.X86::CMOVB.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+ltu16 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M16.R16 ISA.X86::CMOVB.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+ltu32 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M32.R32 ISA.X86::CMOVB.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+ltu64 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::CMOVB.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+lts8 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M8.R8 ISA.X86::CMOVL.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+lts16 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M16.R16 ISA.X86::CMOVL.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+lts32 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M32.R32 ISA.X86::CMOVL.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+lts64 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::CMOVL.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+leu8 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M8.R8 ISA.X86::CMOVBE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+leu16 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M16.R16 ISA.X86::CMOVBE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+leu32 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M32.R32 ISA.X86::CMOVBE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+leu64 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::CMOVBE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+les8 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M8.R8 ISA.X86::CMOVLE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+les16 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M16.R16 ISA.X86::CMOVLE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+les32 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M32.R32 ISA.X86::CMOVLE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+les64 [1006] (:GPR ISA.CBC::RD): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::CMOVLE.R64.R/M64) (:REG ISA.CBC::RA) (:REG ISA.CBC::RB) 1 0) verified 64/64
+zext8 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RA) 255) verified 64/64
+zext16 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::AND.R/M64.IMM32 (:REG ISA.CBC::RA) 65535) verified 64/64
+zext32 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOV.R/M32.R32 (:REG ISA.CBC::RA)) verified 64/64
+zext64 [0] (:GPR ISA.CBC::RD): (:LEAF (:REG ISA.CBC::RA)) verified 64/64
+sext8 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOVSX.R64.R/M8 (:REG ISA.CBC::RA)) verified 64/64
+sext16 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOVSX.R64.R/M16 (:REG ISA.CBC::RA)) verified 64/64
+sext32 [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOVSXD.R64.R/M32 (:REG ISA.CBC::RA)) verified 64/64
+sext64 [0] (:GPR ISA.CBC::RD): (:LEAF (:REG ISA.CBC::RA)) verified 64/64
+li [252] (:GPR ISA.CBC::RD): (:LEAF (WRAP 64 (SEXT 32 ISA.CBC::IMM))) verified 64/64
+lih [755] (:GPR ISA.CBC::RD): (%1 ISA.X86::MOV.R/M32.R32 (:REG ISA.CBC::RD)) (%2 ISA.X86::OR.R/M64.R64 (ASH ISA.CBC::IMM 32) %1) verified 64/64
+addi [252] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M64.IMM32 (:REG ISA.CBC::RA) (SEXT 16 ISA.CBC::IMM)) verified 64/64
+ld8 [509] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.CBC::RA) (WRAP 32 (SEXT 16 ISA.CBC::IMM))) (%2 (:MEM ISA.X86::MOVZX.R32.R/M8) %1) verified 64/64
+ld16 [509] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.CBC::RA) (WRAP 32 (SEXT 16 ISA.CBC::IMM))) (%2 (:MEM ISA.X86::MOVZX.R32.R/M16) %1) verified 64/64
+ld32 [509] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.CBC::RA) (WRAP 32 (SEXT 16 ISA.CBC::IMM))) (%2 (:MEM ISA.X86::MOV.R32.R/M32) %1) verified 64/64
+ld64 [509] (:GPR ISA.CBC::RD): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.CBC::RA) (WRAP 32 (SEXT 16 ISA.CBC::IMM))) (%2 (:MEM ISA.X86::MOV.R64.R/M64) %1) verified 64/64
+st8 [504] (:STORE): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.CBC::RA) (WRAP 32 (SEXT 16 ISA.CBC::IMM))) (%2 (:MEM ISA.X86::MOV.R/M8.R8) (:REG ISA.CBC::RB) %1) verified 64/64
+st16 [504] (:STORE): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.CBC::RA) (WRAP 32 (SEXT 16 ISA.CBC::IMM))) (%2 (:MEM ISA.X86::MOV.R/M16.R16) (:REG ISA.CBC::RB) %1) verified 64/64
+st32 [504] (:STORE): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.CBC::RA) (WRAP 32 (SEXT 16 ISA.CBC::IMM))) (%2 (:MEM ISA.X86::MOV.R/M32.R32) (:REG ISA.CBC::RB) %1) verified 64/64
+st64 [504] (:STORE): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.CBC::RA) (WRAP 32 (SEXT 16 ISA.CBC::IMM))) (%2 (:MEM ISA.X86::MOV.R/M64.R64) (:REG ISA.CBC::RB) %1) verified 64/64
+br [252] (:SLOT NPC 64): (:LEAF (WRAP 64 (+ PC (SEXT 32 ISA.CBC::IMM)))) verified 64/64
+bnz [1006] (:SLOT NPC 64): (%1 (:CC ISA.X86::CMP.R/M64.IMM32 ISA.X86::CMOVNE.R64.R/M64) (:REG ISA.CBC::RA) 0 (WRAP 64 (+ PC (SEXT 32 ISA.CBC::IMM))) (WRAP 64 (+ PC 8))) verified 64/64
+bz [1006] (:SLOT NPC 64): (%1 (:CC ISA.X86::CMP.R/M64.IMM32 ISA.X86::CMOVE.R64.R/M64) (:REG ISA.CBC::RA) 0 (WRAP 64 (+ PC (SEXT 32 ISA.CBC::IMM))) (WRAP 64 (+ PC 8))) verified 64/64
+call [504] (:GPR ISA.CBC:+REG-LR+): (:LEAF (WRAP 64 (+ PC 8))) (:SLOT NPC 64): (:LEAF (WRAP 64 (+ PC (SEXT 32 ISA.CBC::IMM)))) verified 64/64
+callr [252] (:GPR ISA.CBC:+REG-LR+): (:LEAF (WRAP 64 (+ PC 8))) (:SLOT NPC 64): (:LEAF (:REG ISA.CBC::RA)) verified 64/64
+jr [0] (:SLOT NPC 64): (:LEAF (:REG ISA.CBC::RA)) verified 64/64
+cbc: 131 instructions, 85 with native code
+not native: divu8 divu16 divu32 divu64 divs8 divs16 divs32 divs64 remu8 remu16 remu32 remu64 rems8 rems16 rems32 rems64 halt fadd32 fadd64 fsub32 fsub64 fmul32 fmul64 fdiv32 fdiv64 fsqrt32 fsqrt64 feq32 feq64 fne32 fne64 flt32 flt64 fle32 fle64 fcvt32 fcvt64 itof32 itof64 utof32 utof64 ftoi32 ftoi64 ftou32 ftou64 sys
+add8: proved
+add16: proved
+add32: proved
+add64: proved
+sub8: proved
+sub16: proved
+sub32: proved
+sub64: proved
+mul8: proved
+mul16: proved
+mul32: proved
+mul64: proved
+and8: proved
+and16: proved
+and32: proved
+and64: proved
+or8: proved
+or16: proved
+or32: proved
+or64: proved
+xor8: proved
+xor16: proved
+xor32: proved
+xor64: proved
+shl8: proved
+shl16: proved
+shl32: proved
+shl64: proved
+shru8: proved
+shru16: proved
+shru32: proved
+shru64: proved
+shrs8: proved
+shrs16: proved
+shrs32: proved
+shrs64: proved
+eq8: proved
+eq16: proved
+eq32: proved
+eq64: proved
+ne8: proved
+ne16: proved
+ne32: proved
+ne64: proved
+ltu8: proved
+ltu16: proved
+ltu32: proved
+ltu64: proved
+lts8: proved
+lts16: proved
+lts32: proved
+lts64: proved
+leu8: proved
+leu16: proved
+leu32: proved
+leu64: proved
+les8: proved
+les16: proved
+les32: proved
+les64: proved
+zext8: proved
+zext16: proved
+zext32: proved
+zext64: proved
+sext8: proved
+sext16: proved
+sext32: proved
+sext64: proved
+li: proved
+lih: proved
+addi: proved
+ld8: proved
+ld16: proved
+ld32: proved
+ld64: proved
+st8: proved
+st16: proved
+st32: proved
+st64: proved
+br: proved
+bnz: proved
+bz: proved
+call: proved
+callr: proved
+jr: proved
+cbc -> x86-64: 85 coverings, 85 proved, 0 refuted, 0 unknown, 0 unsupported
+cbc -> x86-64: 0 proved only under the variant's register numbers
+[exit 0]

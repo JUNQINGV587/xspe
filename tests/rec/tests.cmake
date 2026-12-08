@@ -165,6 +165,23 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
         PROCESSORS ${XSPE_CTIL_WORKERS})
 endif()
 
+# The C bitcode recompiled onto x86-64 (src/rec/cbcx86.lisp, cbcx86m.lisp) against its interpreter (cbcdiff.lisp),
+# in any build on an x86-64 machine: 256 registers, the first 64 held in host registers and the rest in the state
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set(rec_cbc_x86_lisp ${XSPE_CORE} ${XSPE_CBC} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_CBCX86})
+    foreach(f package regmap cbcx86m hosts emit vec space gen block lcode guest place cbcx86)
+        list(APPEND rec_cbc_x86_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    add_test(NAME rec_cbc_x86
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_cbc_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/cbcdiff.lisp" -DNAME=rec_cbc_x86
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_cbc_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    # its plans' search (cbc-x86-tilings) in XSPE_CTIL_WORKERS workers
+    set_tests_properties(rec_cbc_x86 PROPERTIES LABELS golden ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
+        PROCESSORS ${XSPE_CTIL_WORKERS})
+endif()
+
 if(NOT XSPE_REC OR NOT "ppc" IN_LIST XSPE_GUESTS)
     return()
 endif()
