@@ -35,7 +35,7 @@ both (src/isa/x86/defx86.lisp, "modes").
 | `gen/gp.lisp`, `gen/sse.lisp` | the forms (generated: `sdmgen --mode 32`) |
 | `gen/unread.lisp` | `*x86-unread*`: the rows valid in 32-bit mode that are not forms, with why (generated) |
 | `bus.lisp` | `XSPE_I386_BUS`: the loads and stores through functions a machine defines again (its memory map) |
-| `x87.lisp`, `x87f.lisp` | the x87: src/isa/x86/x87stack.lisp's register stack and helpers and x87forms.lisp's forms defined here (one text for every x86 mode), FXSAVE's and FXRSTOR's rows |
+| `x87.lisp`, `x87f.lisp` | the x87: src/isa/x86/x87stack.lisp's register stack and helpers and x87forms.lisp's forms defined here (one text with x86-64's), FXSAVE's and FXRSTOR's rows |
 | `mmx.lisp` | MMX on the x87's registers, the MMX forms and SSE's on mm |
 | `enc.lisp`, `tables.lisp` | `i386-emit`, `i386-emit-mem`, `i386-decode` over `*i386-enc*` |
 

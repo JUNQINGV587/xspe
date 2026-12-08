@@ -1,0 +1,135 @@
+fadd m32fp 12
+fadd m64fp 12
+fiadd m32int 12
+fiadd m16int 12
+fadd st0, st1 12
+fadd st0, st0 12
+fmul m32fp 12
+fmul m64fp 12
+fimul m32int 12
+fimul m16int 12
+fmul st0, st1 12
+fmul st0, st0 12
+fsub m32fp 12
+fsub m64fp 12
+fisub m32int 12
+fisub m16int 12
+fsub st0, st1 12
+fsub st0, st0 12
+fsubr m32fp 12
+fsubr m64fp 12
+fisubr m32int 12
+fisubr m16int 12
+fsubr st0, st1 12
+fsubr st0, st0 12
+fdiv m32fp 12
+fdiv m64fp 12
+fidiv m32int 12
+fidiv m16int 12
+fdiv st0, st1 12
+fdiv st0, st0 12
+fdivr m32fp 12
+fdivr m64fp 12
+fidivr m32int 12
+fidivr m16int 12
+fdivr st0, st1 12
+fdivr st0, st0 12
+fadd st2, st0 12
+fmul st2, st0 12
+fsubr st2, st0 12
+fsub st2, st0 12
+fdivr st2, st0 12
+fdiv st2, st0 12
+faddp st2, st0 12
+fmulp st1, st0 12
+fsubrp st1, st0 12
+fsubp st3, st0 12
+fdivrp st1, st0 12
+fdivp st1, st0 12
+fsqrt 12
+frndint 12
+fscale 12
+fxtract 12
+fprem 12
+fprem1 12
+fchs 12
+fabs 12
+fld m32fp 12
+fld m64fp 12
+fld m80fp 12
+fld st2 12
+fild m16int 12
+fild m32int 12
+fild m64int 12
+fst m32fp 12
+fst m64fp 12
+fstp m32fp 12
+fstp m64fp 12
+fstp m80fp 12
+fst st3 12
+fstp st1 12
+fist m16int 12
+fist m32int 12
+fistp m16int 12
+fistp m32int 12
+fistp m64int 12
+fld1 12
+fldl2t 12
+fldl2e 12
+fldpi 12
+fldlg2 12
+fldln2 12
+fldz 12
+fcom m32fp 12
+fcom m64fp 12
+fcomp m32fp 12
+fcomp m64fp 12
+ficom m16int 12
+ficomp m32int 12
+fcom st2 12
+fcomp st1 12
+fcompp 12
+fucom st2 12
+fucomp st1 12
+fucompp 12
+ftst 12
+fxam 12
+fcomi st0, st1 12
+fcomip st0, st2 12
+fucomi st0, st1 12
+fucomip st0, st1 12
+fcmovb 12
+fcmove 12
+fcmovbe 12
+fcmovu 12
+fcmovnb 12
+fcmovne 12
+fcmovnbe 12
+fcmovnu 12
+fxch st1 12
+fxch st3 12
+ffree st1 12
+fincstp 12
+fdecstp 12
+fnop 12
+fldcw 12
+fnstcw 12
+fnstsw m16 12
+fnclex 12
+fninit 12
+fnstenv 12
+fldenv 12
+fnsave 12
+frstor 12
+fbld 12
+fbstp 12
+fsin 48
+fcos 48
+fsincos 48
+fptan 48
+fpatan 48
+f2xm1 48
+fyl2x 48
+fyl2xp1 48
+1884 cases, 0 differ
+[exit 0]

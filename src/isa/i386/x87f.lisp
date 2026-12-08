@@ -1,8 +1,8 @@
 ;;;; x87f.lisp - the x87's instruction forms on IA-32: src/isa/x86/x87forms.lisp's, and FXSAVE and FXRSTOR.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The forms are src/isa/x86/x87forms.lisp's, one text for every x86
-;;;; mode, defined here in the package of IA-32's mode. FXSAVE and FXRSTOR are this
+;;;; The forms are src/isa/x86/x87forms.lisp's, x86-64's as well, defined
+;;;; here in the package of IA-32's mode. FXSAVE and FXRSTOR are this
 ;;;; table's rows (their names, m~3 and m~2, are those sdmgen gave IA-32's
 ;;;; misread operand 'm'); their images are x87stack.lisp's.
 

@@ -50,7 +50,7 @@ xspe_eval_test(i386_cost ${XSPE_CORE} ${files_i686} ${i386_src}/cost/i486.lisp $
 
 # the x87 forms (src/isa/x86/x87forms.lisp) against this machine's own x87 (an x86 host only): x87diff.c
 # runs each instruction on random states and writes the cases, tests/isa/x86/x87case.lisp's runner runs them
-# through the step
+# through the step (x86_x87diff the same cases through x86-64's)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     set(x87_cases ${CMAKE_CURRENT_BINARY_DIR}/isa/i386/x87cases.lisp)
     add_test(NAME i386_x87diff_cases

@@ -147,16 +147,21 @@ or from a GPR, a store. A form with no class costs ucas's `:libm` estimate.
   AVX-512 state (XCR0[7:5]) and the cost models track (`cost.lisp`).
 * **x87**: the control, status and tag words are registers (`fcw`, `fsw`,
   `ftw`, state.lisp) that `FPUControlWord`, `FPUStatusWord`, `FPUTagWord`
-  name; a body that names them binds and writes them back. FLDCW, FNSTCW,
-  FNSTSW, FNINIT, FNCLEX and FWAIT read from their pages (`m2byte` is 16 bits
-  of memory; FWAIT's pending-exception check has nothing to find: no x87
-  exception is raised). The pointers and opcode FNINIT clears
+  name; a body that names them binds and writes them back. FNSTCW, FNSTSW,
+  FNINIT and FNCLEX read from their pages (`m2byte` is 16 bits of memory).
+  The pointers and opcode FNINIT clears
   (`FPUDataPointer`, ...) are not kept: they read 0. The `9B`-prefixed waiting
   forms (FSTCW, FINIT...) are two instructions, FWAIT and the no-wait form, and
-  decode so. FNSTENV, FLDENV, FNSAVE, FRSTOR are written in `guest.lisp`
-  from Vol. 1's Figure 8-9 (their Operations name the image's fields,
-  `DEST[FPUControlWord]`, which the figure lays out). The register stack
-  (`ST(i)`, `TOP`) is not modelled yet.
+  decode so. The register stack (`st`, `ST(i)`, `TOP`), its arithmetic, loads,
+  stores, compares, environment images (FNSTENV, FLDENV, FNSAVE, FRSTOR) and
+  the transcendental instructions are IA-32's description, one text for both
+  modes: `x87stack.lisp` (the stack and its helpers) and `x87forms.lisp` (the
+  forms), defined in this package by `x87x64.lisp` and in IA-32's by
+  src/isa/i386 (`define-x87-stack`, `define-x87-forms`); their values are
+  `x87.lisp`'s rules on core's `:ext80`. A pending unmasked exception raises
+  `:x87-float` at the next waiting instruction. Test `x86_x87diff` runs the
+  cases of the host's own x87 through `x86-step`, as `i386_x87diff` does through
+  IA-32's step.
 * **Signedness**: the SDM's notation has no types. Saturation functions say
   theirs; IMUL's and SAR's comments say theirs (E-9, S-5); a page whose lanes
   are signed integers says so with `@signed` in its override (L-5).
@@ -383,10 +388,10 @@ parentheses), `FORM <name>` sections in overrides.
 VEX.256 forms run as the SDM says, on 256-bit values (ctil's `<prefix>_u256`,
 docs/ctil.md): a ymm register is its `xmm` and `ymmh` halves (`x86-vreg`), a
 256-bit memory operand two 128-bit accesses (`x86-load`, `x86-store`).
-FXSAVE/FXRSTOR are written from their page's layout (x87 is not modelled),
+FXSAVE/FXRSTOR are written from their page's layout (`x87stack.lisp`'s image),
 VZEROALL/VZEROUPPER from their pages' prose (L-40). Not run: AH..BH (a stop),
 BZHI-like fields of a width known at run time (ctil's DPB takes a constant
-size), segment-register moves, CPUID (a model's table, still to come), x87,
+size), segment-register moves, CPUID (a model's table, still to come), MMX,
 and the ymm forms sdmgen doesn't read yet (`*x86-unread*`; among them
 VPSHUFB, VPMAXUB, VPMINUB, VPSUBUSB, VPSADBW (elided lanes), VPSRLW/VPSLLW/
 VPSRLQ (procedures named `..._256b` that no page defines), VPUNPCK*BW,

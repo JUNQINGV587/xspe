@@ -35,9 +35,9 @@
 ;;;; 4.9.2 *(unverified)*); the masked result is written instead, then #MF
 ;;;; stops a machine without a handler.
 ;;;;
-;;;; One text for every x86 mode: DEFINE-X87-STACK defines it in the
+;;;; One text for IA-32 and x86-64: DEFINE-X87-STACK defines it in the
 ;;;; package of an x86 mode (defx86.lisp's DEFINE-X86-MODE: :i386 in
-;;;; src/isa/i386/x87.lisp). X87-INSTANCE reads each
+;;;; src/isa/i386/x87.lisp, :x86 in x87x64.lisp). X87-INSTANCE reads each
 ;;;; symbol of this file's package again in the mode's, as the text would
 ;;;; read there, and gives these names the mode's: %STATE in a name its
 ;;;; state's (%STATE-FCW: I386-FCW, X86-FCW), %FLAGS and %PC its flags

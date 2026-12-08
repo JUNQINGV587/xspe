@@ -283,75 +283,15 @@
 
 ;;; ---- the executor ------------------------------------------------------------------------
 
-;; FXSAVE m512 ([SDM] FXSAVE, Table 3-53): FCW at 0, FSW at 2, the abridged tag word at 4 (bit i set
-;; when register i's tag isn't 11B, empty: FXSAVE's Operation note), MXCSR at 24, its mask at 28, the xmm
-;; registers at 160 + 16 n; FXRSTOR m512 reads FCW, FSW, the tags (an abridged 0 is empty, 1 valid),
-;; MXCSR and the xmm registers back
+;; FXSAVE m512 and FXRSTOR m512: x87stack.lisp's image (FCW, FSW, the abridged tags, MXCSR and its mask,
+;; ST(0)..ST(7), the 16 xmm registers), by opcode below
 (defun x86-fxsave (cpu memp ea)
   (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp))
-  (dotimes (i 32) (mem-write 128 (+ ea (* 16 i)) 0 :le))
-  (mem-write 16 ea (x86-fcw cpu) :le)
-  (mem-write 16 (+ ea 2) (x86-fsw cpu) :le)
-  (let ((t8 0))
-    (declare (type u8 t8))
-    (dotimes (i 8) (unless (= (ldb (byte 2 (* 2 i)) (x86-ftw cpu)) 3) (setq t8 (logior t8 (ash 1 i)))))
-    (mem-write 8 (+ ea 4) t8 :le))
-  (mem-write 32 (+ ea 24) (x86-mxcsr cpu) :le)
-  (mem-write 32 (+ ea 28) #xFFFF :le)
-  (dotimes (i 16) (mem-write 128 (+ ea 160 (* 16 i)) (aref (x86-xmm cpu) i) :le))
-  nil)
+  (x87-fxsave cpu ea))
 
 (defun x86-fxrstor (cpu memp ea)
   (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp))
-  (setf (x86-fcw cpu) (mem-read 16 ea :le) (x86-fsw cpu) (mem-read 16 (+ ea 2) :le))
-  (let ((t8 (mem-read 8 (+ ea 4) :le)) (w 0))
-    (declare (type u8 t8) (type u16 w))
-    (dotimes (i 8) (unless (logbitp i t8) (setq w (logior w (ash 3 (* 2 i))))))
-    (setf (x86-ftw cpu) w))
-  (setf (x86-mxcsr cpu) (mem-read 32 (+ ea 24) :le))
-  (dotimes (i 16) (setf (aref (x86-xmm cpu) i) (mem-read 128 (+ ea 160 (* 16 i)) :le)))
-  nil)
-
-;; the x87 environment image (FNSTENV, FLDENV, and the first 28 bytes of FNSAVE, FRSTOR): the 32-bit
-;; protected-mode format of [SDM] Vol. 1, Figure 8-9 (64-bit mode's at operand size 32): FCW at 0, FSW at 4,
-;; FTW at 8 (each in the low 16 bits of a doubleword), the instruction pointer at 12, the opcode and CS at 16,
-;; the data pointer at 20, DS at 24 (pointers and opcode not kept: 0). FNSTENV then masks every x87 exception
-;; (its Description: FCW bits 5..0 set); FNSAVE writes the eight 80-bit registers after it (the stack isn't
-;; modelled: 0) and then initializes the FPU as FNINIT (FSAVE/FNSAVE's Operation)
-(defun x86-fpu-env-store (cpu ea)
-  (declare (type x86 cpu) (type u64 ea))
-  (mem-write 32 ea (x86-fcw cpu) :le)
-  (mem-write 32 (+ ea 4) (x86-fsw cpu) :le)
-  (mem-write 32 (+ ea 8) (x86-ftw cpu) :le)
-  (dotimes (i 4) (mem-write 32 (+ ea 12 (* 4 i)) 0 :le))
-  nil)
-
-(defun x86-fpu-env-load (cpu ea)
-  (declare (type x86 cpu) (type u64 ea))
-  (setf (x86-fcw cpu) (mem-read 16 ea :le) (x86-fsw cpu) (mem-read 16 (+ ea 4) :le)
-        (x86-ftw cpu) (mem-read 16 (+ ea 8) :le))
-  nil)
-
-(defun x86-fnstenv (cpu memp ea)
-  (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp))
-  (x86-fpu-env-store cpu ea)
-  (setf (x86-fcw cpu) (logior (x86-fcw cpu) #x3F))
-  nil)
-
-(defun x86-fldenv (cpu memp ea)
-  (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp))
-  (x86-fpu-env-load cpu ea))
-
-(defun x86-fnsave (cpu memp ea)
-  (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp))
-  (x86-fpu-env-store cpu ea)
-  (dotimes (i 5) (mem-write 128 (+ ea 28 (* 16 i)) 0 :le))
-  (setf (x86-fcw cpu) #x37F (x86-fsw cpu) 0 (x86-ftw cpu) #xFFFF)
-  nil)
-
-(defun x86-frstor (cpu memp ea)
-  (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp))
-  (x86-fpu-env-load cpu ea))
+  (x87-fxrstor cpu ea))
 
 ;; VZEROALL and VZEROUPPER ([SDM] VZEROALL, VZEROUPPER: the register file zeroed, all of each register
 ;; or its bits above 127; the pages say it as a loop over 'simd_reg_file', the notation has no name for it)
@@ -367,12 +307,9 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   ;; FXSAVE and FXRSTOR, by opcode (their rows' operand 'm' is misread: the forms have odd names), whose
-  ;; Operation is the 512-byte layout of their page's Table 3-53: run on the state there is (the x87
-  ;; words; its register stack isn't modelled: its fields 0)
+  ;; Operation is the 512-byte layout of their page's Table 3-53; VZEROALL and VZEROUPPER
   (defparameter *x86-state-forms* '(("NP 0F AE /0" . x86-fxsave) ("NP 0F AE /1" . x86-fxrstor)
-                                    ("VEX.256.0F.WIG 77" . x86-vzeroall) ("VEX.128.0F.WIG 77" . x86-vzeroupper)
-                                    ("D9 /6" . x86-fnstenv) ("D9 /4" . x86-fldenv)
-                                    ("DD /6" . x86-fnsave) ("DD /4" . x86-frstor)))
+                                    ("VEX.256.0F.WIG 77" . x86-vzeroall) ("VEX.128.0F.WIG 77" . x86-vzeroupper)))
 
   (defun x86-exec-arm (f)
     (let* ((m (x86-mem-operand (x86f-operands f)))
