@@ -1299,12 +1299,20 @@
      over legacy SSE when AVX is present."
     (if (not (isa.x86:model-has-all 'isa.x86::host '(:avx)))
         0
-        (cond ((or (null plan) (eq (car plan) :leaf)) 0)
-              ((eq (car plan) :static)
-               (max (x86-plan-evex-penalty (third plan))
-                    (x86-plan-evex-penalty (fourth plan))))
-              (t (+ (x86-vec-encoding-penalty (second plan))
-                    (loop for c in (cddddr plan) sum (x86-plan-evex-penalty c)))))))
+        ;; a subplan the plan holds more than once counts each time, as a tree's walk counts it, but is
+        ;; walked once: the cover prices every candidate, and a single's flags share deep subplans
+        (let ((memo (make-hash-table :test 'eq)))
+          (labels ((walk (p)
+                     (cond ((or (null p) (eq (car p) :leaf)) 0)
+                           (t (multiple-value-bind (hit found) (gethash p memo)
+                                (if found
+                                    hit
+                                    (setf (gethash p memo)
+                                          (if (eq (car p) :static)
+                                              (max (walk (third p)) (walk (fourth p)))
+                                              (+ (x86-vec-encoding-penalty (second p))
+                                                 (loop for c in (cddddr p) sum (walk c)))))))))))
+            (walk plan)))))
 
   (defun x86-plan-cost-1 (plan kind model)
     (let ((*cost-cpu* model))
