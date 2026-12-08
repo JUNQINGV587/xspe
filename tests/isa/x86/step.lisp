@@ -20,6 +20,12 @@
 (check "xchg al, ch steps" (step-bytes #x1010 #x86 #xE8) +x86-ok+)
 (check "xchg al, ch" (list (gpr 0) (gpr 1)) (list #x0103 #x0204))
 
+;;; XCHG EAX, EDX in its one-byte form, 90+rd (92): the register is the opcode's (sdmgen read it as fixed at EAX from
+;;; the Op/En row of the other operand order, so 92 ran as XCHG EAX, EAX)
+(fresh 1 0 2)
+(check "xchg eax, edx (92) steps" (step-bytes #x1018 #x92) +x86-ok+)
+(check "xchg eax, edx (92)" (list (gpr 0) (gpr 2)) (list 2 1))
+
 ;;; REX.W over 66 (Vol. 2A, 2.2.1.2): the linker's TLS sequence, 66 66 66 64 48 8B 04 25 00 00 00 00, loads
 ;;; all of RAX from FS:[0]; 66 alone keeps a 16-bit load; 66 REX.W 0F 6F is MOVDQA, its 66 mandatory and W
 ;;; ignored

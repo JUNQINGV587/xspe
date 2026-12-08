@@ -1,4 +1,4 @@
   stopped 6 at 4600 on in.al.imm8
   stopped 1 at 4900 on sfence
-model i686: 41 checks, 0 failed
+model i686: 43 checks, 0 failed
 [exit 0]

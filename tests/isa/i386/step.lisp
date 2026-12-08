@@ -158,5 +158,10 @@
 (check "idiv r/m16 runs" (run-to #x4C00 #x4C12 '(#xB8 #xF9 #xFF 0 0 #xBA #xFF #xFF 0 0 #xB9 2 0 0 0 #x66 #xF7 #xF9))
        +i386-ok+)
 (check "idiv r/m16: AX and DX" (list (gpr 0) (gpr 2)) '(#xFFFD #xFFFF))
+;; XCHG EAX, EDX in its one-byte form, 90+rd (92): the register is the opcode's (sdmgen read it as fixed at EAX
+;;   from the Op/En row of the other operand order, so 92 ran as XCHG EAX, EAX)
+(fresh 1 0 2)
+(check "xchg eax, edx (92) runs" (run-to #x4D00 #x4D01 '(#x92)) +i386-ok+)
+(check "xchg eax, edx (92)" (list (gpr 0) (gpr 2)) '(2 1))
 (format t "model ~(~A~): ~D checks, ~D failed~%" (i386-model) *checks* *failed*)
 (unless (= *failed* 0) (error "~D i386 step checks failed" *failed*))

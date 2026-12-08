@@ -6326,7 +6326,7 @@
     (setq pf (even-parity 8 (wrap 32 temp)) zf (b2i (= (wrap 32 temp) 0)) sf (bit-at (wrap 32 temp) 31))))
 
 (defx86 xchg.ax.r16 "90+rw"
-  ((dest :fixed gpr 16 :rw :fixed 0) (src :fixed gpr 16 :rw :fixed 0))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :opreg gpr 16 :rw))
   (:asm "XCHG AX, r16") (:page "XCHG") (:opsize 16)
   (let ((temp 0))
     (setq temp dest)
@@ -6342,7 +6342,7 @@
     (setq src temp)))
 
 (defx86 xchg.eax.r32 "90+rd"
-  ((dest :fixed gpr 32 :rw :fixed 0) (src :fixed gpr 32 :rw :fixed 0))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :opreg gpr 32 :rw))
   (:asm "XCHG EAX, r32") (:page "XCHG") (:opsize 32)
   (let ((temp 0))
     (setq temp dest)

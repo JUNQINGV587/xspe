@@ -337,6 +337,29 @@ static int role_of(const char* s, int* read, int* write) {
     return R_FIXED;
 }
 
+/* the encoding tables of the pages with EVEX forms have a tuple type before the operands: 1 when ENC's first
+   entry is one (for a form of N operands), else 0 */
+static int enc_skipcol(const PEnc* enc, int n) {
+    return n && enc->nop > n &&
+           (!strcmp(enc->op[0], "N/A") || !strcmp(enc->op[0], "NA") || strstr(enc->op[0], "Tuple") ||
+            strstr(enc->op[0], "Full") || strstr(enc->op[0], "Half") || strstr(enc->op[0], "Quarter") ||
+            strstr(enc->op[0], "Eighth") || strstr(enc->op[0], "Mem") || strstr(enc->op[0], "Scalar") ||
+            strstr(enc->op[0], "MOVDDUP"));
+}
+
+/* does Op/En row ENC fit form F's N operands: is each column that names a fixed register (AX/EAX/RAX) an operand
+   the form names as one, not a register it takes from the encoding (r16 in 'XCHG AX, r16')? */
+static int enc_fits(const Form* f, const PEnc* enc, int n) {
+    int k, skip = enc_skipcol(enc, n), rd, wr;
+    for (k = 0; k < n && k + skip < enc->nop; ++k) {
+        const Opnd* o = &f->op[k];
+        if (role_of(enc->op[k + skip], &rd, &wr) == R_FIXED && o->role != R_FIXED && o->role != R_MOFFS &&
+            o->cls != CL_PORT && o->cls != CL_IMM && o->cls != CL_REL)
+            return 0;
+    }
+    return 1;
+}
+
 /* an EVEX row's instruction column as its forms read it: the opmask ('{k1}{z}', '{k1}') dropped, the forms having
    none (EVEX.aaa = 000: no masking, Vol. 2A, 2.7.3), and the operand marked '{er}' a register with the mark
    removed, embedded rounding being of the register-to-register forms only (2.7.8: 'Static rounding control ...
@@ -576,15 +599,18 @@ static void forms_of(const Page* p, Forms* out) {
             continue;
         }
         snprintf(f.feature, sizeof f.feature, "%s", !strcmp(p->name, "POPCNT") ? "POPCNT" : row->c[5]);
-        for (k = 0; k < (int)p->nenc; ++k)
-            if (!strcmp(p->enc[k].open, row->c[2])) enc = &p->enc[k];
-        /* the encoding tables of the pages with EVEX forms have a tuple type before the operands */
-        if (enc && n && enc->nop > n &&
-            (!strcmp(enc->op[0], "N/A") || !strcmp(enc->op[0], "NA") || strstr(enc->op[0], "Tuple") ||
-             strstr(enc->op[0], "Full") || strstr(enc->op[0], "Half") || strstr(enc->op[0], "Quarter") ||
-             strstr(enc->op[0], "Eighth") || strstr(enc->op[0], "Mem") || strstr(enc->op[0], "Scalar") ||
-             strstr(enc->op[0], "MOVDDUP")))
-            skipcol = 1;
+        /* the row's Op/En; of several rows of one name (XCHG's two O rows, one per operand order: an override's),
+           the last whose fixed registers are those the form names (enc_fits), else the last */
+        {
+            const PEnc* last = NULL;
+            for (k = 0; k < (int)p->nenc; ++k)
+                if (!strcmp(p->enc[k].open, row->c[2])) {
+                    last = &p->enc[k];
+                    if (enc_fits(&f, last, n)) enc = last;
+                }
+            if (!enc) enc = last;
+        }
+        skipcol = enc ? enc_skipcol(enc, n) : 0;
         for (k = 0; k < n; ++k) {
             Opnd* o = &f.op[k];
             if (enc) {
