@@ -136,6 +136,81 @@ ct_unqual(uint32_t t)
 	return ct_uq[t];
 }
 
+/* the derived types by what makes each (1 a pointer to a, 2 an array of b
+ * elements of a, 3 the type a with the qualifiers b), one of each, found in
+ * one step: a kit's C makes thousands of types, and asks for them at every
+ * name of an array */
+enum { DT_PTR = 1, DT_ARRAY, DT_QUAL };
+static struct {
+	uint32_t *at;		/* the type + 1; 0 a free slot */
+	uint8_t *tag;
+	uint32_t n, cap;
+} DT;
+
+static uint32_t
+dt_hash(int tag, uint32_t a, uint64_t b)
+{
+	uint64_t h = (uint64_t)tag * 0x9E3779B97F4A7C15ull ^ (uint64_t)a * 0xC2B2AE3D27D4EB4Full ^
+	    b * 0x165667B19E3779F9ull;
+
+	return (uint32_t)(h ^ h >> 29);
+}
+
+/* the key of the type t made as tag */
+static void
+dt_key(int tag, uint32_t t, uint32_t *a, uint64_t *b)
+{
+	*a = tag == DT_QUAL ? ct_uq[t] : CT.base[t];
+	*b = tag == DT_QUAL ? CT.qual[t] : tag == DT_ARRAY ? (uint64_t)CT.count[t] : 0;
+}
+
+/* the type made as tag from a and b: its index, or UINT32_MAX for none */
+static uint32_t
+dt_find(int tag, uint32_t a, uint64_t b)
+{
+	uint32_t j, ka;
+	uint64_t kb;
+
+	if (DT.cap == 0)
+		return UINT32_MAX;
+	for (j = dt_hash(tag, a, b) & (DT.cap - 1); DT.at[j]; j = (j + 1) & (DT.cap - 1)) {
+		if (DT.tag[j] != tag)
+			continue;
+		dt_key(tag, DT.at[j] - 1, &ka, &kb);
+		if (ka == a && kb == b)
+			return DT.at[j] - 1;
+	}
+	return UINT32_MAX;
+}
+
+static void
+dt_add(int tag, uint32_t t)
+{
+	uint32_t j, a;
+	uint64_t b;
+
+	if (2 * (DT.n + 1) > DT.cap) {
+		uint32_t *at = DT.at, cap = DT.cap, k;
+		uint8_t *tg = DT.tag;
+
+		DT.cap = cap ? 2 * cap : 1024;
+		DT.at = xcalloc(DT.cap, sizeof *DT.at);
+		DT.tag = xcalloc(DT.cap, 1);
+		DT.n = 0;
+		for (k = 0; k < cap; k++)
+			if (at[k])
+				dt_add(tg[k], at[k] - 1);
+		free(at);
+		free(tg);
+	}
+	dt_key(tag, t, &a, &b);
+	for (j = dt_hash(tag, a, b) & (DT.cap - 1); DT.at[j]; j = (j + 1) & (DT.cap - 1))
+		;
+	DT.at[j] = t + 1;
+	DT.tag[j] = (uint8_t)tag;
+	DT.n++;
+}
+
 uint32_t
 ct_qual(uint32_t t, int q)
 {
@@ -144,9 +219,8 @@ ct_qual(uint32_t t, int q)
 	q |= CT.qual[t];
 	if (q == 0)
 		return u;
-	for (i = 0; i < CT.n; i++)
-		if (ct_uq[i] == u && CT.qual[i] == q)
-			return i;
+	if ((i = dt_find(DT_QUAL, u, (uint64_t)q)) != UINT32_MAX)
+		return i;
 	i = ct_new(CT.kind[u]);
 	CT.qual[i] = (uint8_t)q;
 	CT.base[i] = CT.base[u];
@@ -159,6 +233,7 @@ ct_qual(uint32_t t, int q)
 	CT.complete[i] = CT.complete[u];
 	CT.variadic[i] = CT.variadic[u];
 	ct_uq[i] = u;
+	dt_add(DT_QUAL, i);
 	return i;
 }
 
@@ -167,12 +242,12 @@ ct_ptr(uint32_t base)
 {
 	uint32_t i;
 
-	for (i = 0; i < CT.n; i++)
-		if (CT.kind[i] == CT_PTR && CT.base[i] == base && CT.qual[i] == 0)
-			return i;
+	if ((i = dt_find(DT_PTR, base, 0)) != UINT32_MAX)
+		return i;
 	i = ct_new(CT_PTR);
 	CT.base[i] = base;
 	CT.size[i] = CT.align[i] = cc_target->size_ptr;
+	dt_add(DT_PTR, i);
 	return i;
 }
 
@@ -181,13 +256,12 @@ ct_array(uint32_t base, int64_t n)
 {
 	uint32_t i;
 
-	for (i = 0; i < CT.n; i++)
-		if (CT.kind[i] == CT_ARRAY && CT.base[i] == base &&
-		    CT.count[i] == n && CT.qual[i] == 0)
-			return i;
+	if ((i = dt_find(DT_ARRAY, base, (uint64_t)n)) != UINT32_MAX)
+		return i;
 	i = ct_new(CT_ARRAY);
 	CT.base[i] = base;
 	CT.count[i] = n;
+	dt_add(DT_ARRAY, i);
 	CT.size[i] = n >= 0 ? (uint32_t)(n * CT.size[base]) : 0;
 	CT.align[i] = CT.align[base];
 	CT.complete[i] = n >= 0;
@@ -555,6 +629,10 @@ static struct {
 	/* the scope stack: ordinary identifiers and tags */
 	uint32_t *sc_name, *sc_sym;
 	uint8_t *sc_tag;
+	/* the latest binding of each name (2 * name + tag) + 1, and each
+	 * binding's earlier one of its name + 1: a lookup is one step, a
+	 * scope's end puts back what its bindings hid */
+	uint32_t *sc_head, nhead, *sc_prev;
 	uint32_t nsc, sccap;
 	uint32_t depth;
 	uint32_t fn_sym;	/* the function being parsed */
@@ -732,38 +810,55 @@ sym_new(uint32_t name, uint32_t ty, int kind)
 static void
 sc_bind(uint32_t name, uint32_t sym, int tag)
 {
+	uint32_t key = 2 * name + (uint32_t)tag;
+
 	if (PS.nsc == PS.sccap) {
 		PS.sccap = newcap(PS.sccap, PS.nsc + 1);
 		PS.sc_name = xrealloc(PS.sc_name, PS.sccap * sizeof *PS.sc_name);
 		PS.sc_sym = xrealloc(PS.sc_sym, PS.sccap * sizeof *PS.sc_sym);
 		PS.sc_tag = xrealloc(PS.sc_tag, PS.sccap);
+		PS.sc_prev = xrealloc(PS.sc_prev, PS.sccap * sizeof *PS.sc_prev);
+	}
+	if (key >= PS.nhead) {
+		uint32_t n = newcap(PS.nhead, key + 1);
+
+		PS.sc_head = xrealloc(PS.sc_head, n * sizeof *PS.sc_head);
+		memset(PS.sc_head + PS.nhead, 0, (n - PS.nhead) * sizeof *PS.sc_head);
+		PS.nhead = n;
 	}
 	PS.sc_name[PS.nsc] = name;
 	PS.sc_sym[PS.nsc] = sym;
 	PS.sc_tag[PS.nsc] = (uint8_t)tag;
-	PS.nsc++;
+	PS.sc_prev[PS.nsc] = PS.sc_head[key];
+	PS.sc_head[key] = ++PS.nsc;
+}
+
+/* the scope stack back to n bindings: each one above, its name's earlier
+ * binding visible again */
+static void
+sc_pop(uint32_t n)
+{
+	while (PS.nsc > n) {
+		PS.nsc--;
+		PS.sc_head[2 * PS.sc_name[PS.nsc] + PS.sc_tag[PS.nsc]] = PS.sc_prev[PS.nsc];
+	}
+}
+
+/* the latest binding of name, at index from or above: its symbol */
+static uint32_t
+sc_find_here(uint32_t name, int tag, uint32_t from)
+{
+	uint32_t key = 2 * name + (uint32_t)tag, k;
+
+	if (key >= PS.nhead || (k = PS.sc_head[key]) == 0 || k - 1 < from)
+		return CC_NONE;
+	return PS.sc_sym[k - 1];
 }
 
 static uint32_t
 sc_find(uint32_t name, int tag)
 {
-	uint32_t k = PS.nsc;
-
-	while (k-- > 0)
-		if (PS.sc_name[k] == name && PS.sc_tag[k] == tag)
-			return PS.sc_sym[k];
-	return CC_NONE;
-}
-
-static uint32_t
-sc_find_here(uint32_t name, int tag, uint32_t from)
-{
-	uint32_t k = PS.nsc;
-
-	while (k-- > from)
-		if (PS.sc_name[k] == name && PS.sc_tag[k] == tag)
-			return PS.sc_sym[k];
-	return CC_NONE;
+	return sc_find_here(name, tag, 0);
 }
 
 static int
@@ -2634,7 +2729,7 @@ block_items(uint32_t t0)
 		lpush(stmt());
 	}
 	PS.depth--;
-	PS.nsc = sc;
+	sc_pop(sc);
 	n = node(CA_BLOCK, t0);
 	A_.a[n] = lfinish(mk, &cnt);
 	A_.b[n] = cnt;
@@ -2711,7 +2806,7 @@ declaration(int top)
 					body = block_items(bt0);
 				}
 				PS.depth--;
-				PS.nsc = sc;
+				sc_pop(sc);
 				A_.iv[fn] = s;
 				A_.a[fn] = body;
 				A_.c[fn] = lfinish(mkp, &c2);
@@ -2880,7 +2975,7 @@ stmt(void)
 		expect(")");
 		b = stmt();
 		PS.depth--;
-		PS.nsc = sc;
+		sc_pop(sc);
 		n = node(CA_FOR, t0);
 		A_.a[n] = i;
 		A_.b[n] = c;
@@ -3003,6 +3098,8 @@ cf_parse(struct cf_unit *u)
 		free(PS.sc_name);
 		free(PS.sc_sym);
 		free(PS.sc_tag);
+		free(PS.sc_prev);
+		free(PS.sc_head);
 		free(PS.lbuf);
 		return 0;
 	}
@@ -3027,6 +3124,8 @@ cf_parse(struct cf_unit *u)
 	free(PS.sc_name);
 	free(PS.sc_sym);
 	free(PS.sc_tag);
+	free(PS.sc_prev);
+	free(PS.sc_head);
 	free(PS.lbuf);
 	return 1;
 }

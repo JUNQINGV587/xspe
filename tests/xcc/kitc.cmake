@@ -10,6 +10,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DOUT=${CMAKE_CURRENT_BINARY_DIR} -DN=200000
             -DLIMIT=30 -P ${cc_t}/lines.cmake)
     set_tests_properties(xcc_lines PROPERTIES TIMEOUT 60)
+    # 200,000 names with linkage and a function of 4,000 short lives: the
+    # parser's names and types, the definitions and the registers stay near
+    # linear (many.c), under a time limit
+    add_test(NAME xcc_many
+        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DKITC=${cc_t}/many.c -DINC= -DLIMIT=30
+            -P ${cc_t}/kitc_check.cmake)
+    set_tests_properties(xcc_many PROPERTIES TIMEOUT 60)
     # attributes: kept, constructor, or refused with the name
     xspe_cc_test(xcc_attr_bad --tree attr_bad.c)
     # the atomic built-ins and thread-local objects, a word a line, and what
