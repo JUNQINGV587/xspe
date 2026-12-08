@@ -66,4 +66,11 @@ if(XSPE_MACHINE STREQUAL "ps4" AND XSPE_MODE STREQUAL "hle")
     set_tests_properties(ps4_orbisfs PROPERTIES ENVIRONMENT "${XSPE_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/orbisfs")
     # libkernel's calls a homebrew C library makes (orbiskernel.lisp)
     xspe_lower_run(ps4_orbiskernel orbiskernel NO_ECL ${XSPE_LISP} ${ps4_t}/orbiskernel.lisp)
+    # libkernel's BSD sockets on the network state's loopback (orbisnet.lisp); a build with the host's network
+    # (XSPE_NET_HOST) has its backend in the program, and so the resolute's sockets
+    set(ps4_net_c)
+    if(XSPE_NET_HOST)
+        set(ps4_net_c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/net.c)
+    endif()
+    xspe_lower_run(ps4_orbisnet orbisnet NO_ECL ${XSPE_LISP} ${ps4_t}/orbisnet.lisp ${ps4_net_c})
 endif()

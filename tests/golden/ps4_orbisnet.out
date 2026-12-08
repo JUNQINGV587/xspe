@@ -1,0 +1,31 @@
+socket stream 3
+bind 127.0.0.1:7000 0
+listen 0
+getsockname 0
+  port 7000
+socket stream 4
+connect 127.0.0.1:7000 0
+accept 5
+  peer port nonzero 1
+sendto c 5 5
+poll, 0 ms 1
+  revents 1 0
+recvfrom a 5
+hello
+recvfrom a again, MSG_DONTWAIT FFFFFFFFFFFFFFFF errno 35
+close c 0
+recvfrom a after the close 0
+close a 0
+close l 0
+socket dgram 3
+bind 127.0.0.1:7001 0
+sendto itself 5 5
+recvfrom 5
+dgram from port 7001
+close d 0
+socket AF_INET6 (no HLE: EAFNOSUPPORT) FFFFFFFFFFFFFFFF errno 47
+socket stream 3
+connect 127.0.0.1:7002 (nobody listens) FFFFFFFFFFFFFFFF errno 61
+close 0
+bind 40 (no descriptor) FFFFFFFFFFFFFFFF errno 9
+bind 1 (not a socket) FFFFFFFFFFFFFFFF errno 38
