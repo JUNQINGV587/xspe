@@ -11,9 +11,9 @@
 (defvar *now* 0)
 (defun cpu-incr (id) (maxwell-syncpt-incr id) (maxwell-run *now*))
 (defvar *marks* nil)
-(defvar *calls* nil)                    ; every engine call: (ch sub class method value last)
+(defvar *engine-calls* nil)             ; every engine call: (ch sub class method value last)
 (defun maxwell-method (ch sub class method value last)
-  (setq *calls* (append *calls* (list (list ch sub class method value last))))
+  (setq *engine-calls* (append *engine-calls* (list (list ch sub class method value last))))
   (when (= method #x674) (setq *marks* (append *marks* (list value)))))
 
 ;;; gpu_park.c's helpers: the GPU's pages 0x0000-0xFFFF show guest memory at 0x10_0000_0000 (as its gmmu_map does
@@ -108,7 +108,7 @@
 
 ;; the modes of a command header (pushbuffer.h): BIND_OBJECT on subchannel 3, increasing (3 words), non-increasing
 ;; (2), increase once (3), inline; a count that runs past its entry into the next; a header of mode 0 is skipped
-(setq *calls* nil)
+(setq *engine-calls* nil)
 (submit (list (pbuf (pb-header 1 3 0 1) +class-3d+
                     (pb-header 1 3 #x100 3) 10 11 12
                     (pb-header 3 3 #x200 2) 20 21
@@ -117,7 +117,7 @@
                     (pb-header 1 3 #x500 2) 50)
               (pbuf 51 #x00000123))
         28)
-(check "the calls of each mode" *calls*
+(check "the calls of each mode" *engine-calls*
        (list '(28 3 #xB197 #x100 10 0) '(28 3 #xB197 #x101 11 0) '(28 3 #xB197 #x102 12 1)
              '(28 3 #xB197 #x200 20 0) '(28 3 #xB197 #x200 21 1)
              '(28 3 #xB197 #x300 30 0) '(28 3 #xB197 #x301 31 0) '(28 3 #xB197 #x301 32 1)
