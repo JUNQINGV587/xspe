@@ -263,6 +263,18 @@
                (multiple-value-setq (written all) (x86-body-symbols x written all)))
              (values written all))))
 
+  (defun x86-set-order (form)
+    "the symbols FORM sets (SETQ, PSETQ), in the order of their last setting in its text"
+    (let ((seen nil))
+      (labels ((walk (f)
+                 (when (consp f)
+                   (when (member (car f) '(setq psetq))
+                     (do ((tail (cdr f) (cddr tail))) ((null tail))
+                       (setq seen (cons (car tail) (remove (car tail) seen)))))
+                   (dolist (x f) (walk x)))))
+        (walk form)
+        (reverse seen))))
+
   (defparameter *x86-gpr-names* '(rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15))
   ;; the status flags a body names, fields of RFLAGS (state.lisp's defregs)
   (defparameter *x86-flag-names* '(cf pf af zf sf of))
@@ -370,7 +382,12 @@
              (block x86-sem
                ,@body
                ,@(when fp '((x86-fp-end)))
-               ,@(loop for o in ops
+               ;; the operands written in the order of their last setting: of two that name one
+               ;; register, the one set last is kept (MULX's high half, [SDM] Vol. 2B, MULX: "If the
+               ;; first and second operand are identical, it will contain the high half"; XADD's sum)
+               ,@(loop for o in (let ((order (x86-set-order body)))
+                                  (stable-sort (copy-list ops) #'<
+                                               :key (lambda (o) (or (position (first o) order) -1))))
                        when (and (member (first o) written) (not (member (third o) '(imm rel one fpr))))
                          collect (x86-operand-write o vex memop mode))
                ,@(loop for r in regs when (member r written)

@@ -87,5 +87,16 @@
 (check "vmovhlps xmm0, xmm1, xmm2 steps" (step-bytes #x1410 #xC5 #xF0 #x12 #xC2) +x86-ok+)
 (check "vmovhlps xmm0, xmm1, xmm2" (aref (x86-xmm *cpu*) 0) #x22222222222222224444444444444444)
 
+;;; Two written operands naming one register: the one the operation sets last is kept. MULX rsi, rsi, rsi
+;;; (C4 E2 CB F6 F6): the high half ([SDM] Vol. 2B, MULX), as a Unity game's string growth reads
+;;; 0x2F * 0xAAAAAAAAAAAAAAAB's (31: it divides by 1.5); XADD rax, rax (48 0F C1 C0): the sum
+(fresh 0)
+(setf (aref (x86-gprs *cpu*) 2) #x2F (aref (x86-gprs *cpu*) 6) #xAAAAAAAAAAAAAAAB)
+(check "mulx rsi, rsi, rsi steps" (step-bytes #x1420 #xC4 #xE2 #xCB #xF6 #xF6) +x86-ok+)
+(check "mulx rsi, rsi, rsi: the high half" (gpr 6) #x1F)
+(setf (aref (x86-gprs *cpu*) 0) 5)
+(check "xadd rax, rax steps" (step-bytes #x1430 #x48 #x0F #xC1 #xC0) +x86-ok+)
+(check "xadd rax, rax: the sum" (gpr 0) 10)
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 step checks failed" *failed*))
