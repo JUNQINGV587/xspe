@@ -244,6 +244,8 @@
     (declare (type u32 off entry slot))
     (rec-reset)
     (rec-lock)
+    ;; run alone (host-code-run): no chain record, no position for an interpreter call
+    (setq *rec-chain* 0 *rec-step-pos* 0)
     (setq entry (rec-emit-prologue))
     (rec-x86 (rec-form push.r64) 0 3 0 0)
     (rec-x86 (rec-form push.r64) 0 6 0 0)
@@ -286,10 +288,7 @@
 ;; (rec-chain-arg), above its pushes, not at the stack pointer. A block made by hand, linked, whose one instruction,
 ;; SYSCALL, the interpreter runs (it raises, so the block leaves there), with 3 native ones said to come before it,
 ;; run through host-code-run-chain: it ran 1 instruction, and the run's record holds 3 natives. Only lowered code
-;; runs it: a Lisp runs no machine code.
-(defhost host-code-run-chain ((entry u32) (cpu isa.mips::mips) (left u32)) u32
-  (declare (ignore entry cpu left))
-  (error "host-code-run-chain: a block made by hand runs only in lowered code"))
+;; runs it: a Lisp runs no machine code (n64.lisp's host-code-run-chain).
 
 (defun linked-exit ()
   (let ((entry 0) (slot 0) (n 0) (native 0))
@@ -297,7 +296,7 @@
     (rec-reset)
     (isa.mips::mips-bus-write32 0 #x0000000C)
     (rec-lock)
-    (setq *rec-chain* 1 *rec-native-before* 3)
+    (setq *rec-chain* 1 *rec-step-pos* 0 *rec-native-before* 3)
     (setq entry (rec-emit-prologue))
     (rec-emit-fallback #x80000000 0 #x0000000C)
     (rec-x86 (rec-form mov.r32.imm32) 0 0 0 1)
@@ -325,6 +324,7 @@
     (run-one k (+ 3 (mod k 7))))
   (host-write-string "blocks ") (host-write-udec *rec-blocks*)
   (host-write-string ", run ") (host-write-udec *rec-entered*)
+  (host-write-string " (went on through links ") (host-write-udec (rec-linked)) (host-write-string ")")
   (host-write-string "; instructions native ") (host-write-udec *rec-native*)
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
   (host-write-string "; branches ") (host-write-udec *rec-branches*)
