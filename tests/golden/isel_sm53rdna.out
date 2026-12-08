@@ -58,13 +58,13 @@ v_xnor_b32 :u32 (:u32 :u32) [1000]: (WRAP 32 (LOGNOT (LOGXOR S0 S1)))
 v_xor3_b32 :u32 (:u32 :u32 :u32) [1000]: (LOGXOR (LOGXOR S0 S1) S2)
 v_xor_b32 :u32 (:u32 :u32) [1000]: (LOGXOR S0 S1)
 guest view shared with :spv-scalar: leaf-p alternatives write-kind operand
-iadd-r [2933] (:GPR ISA.SM53::RD): 11 steps when 3 guards verified 8/8
+iadd-r [2933] (:GPR ISA.SM53::RD): 16 steps when 3 guards verified 8/8
 iadd-r [0] when 1 guards verified 8/8
-iadd-c [2933] (:GPR ISA.SM53::RD): 11 steps when 3 guards verified 8/8
+iadd-c [2933] (:GPR ISA.SM53::RD): 16 steps when 3 guards verified 8/8
 iadd-c [0] when 1 guards verified 8/8
-iadd-i [1933] (:GPR ISA.SM53::RD): 9 steps when 3 guards verified 8/8
+iadd-i [1933] (:GPR ISA.SM53::RD): 14 steps when 3 guards verified 8/8
 iadd-i [0] when 1 guards verified 8/8
-iadd32i [1933] (:GPR ISA.SM53::RD): 9 steps when 3 guards verified 8/8
+iadd32i [1933] (:GPR ISA.SM53::RD): 14 steps when 3 guards verified 8/8
 iadd32i [0] when 1 guards verified 8/8
 iadd3-r [3938] (:GPR ISA.SM53::RD): 58 steps when 21 guards verified 8/8
 iadd3-r [0] when 2 guards verified 8/8
@@ -141,11 +141,11 @@ bfi-rc [0] when 2 guards verified 8/8
 bfi-cr [0] when 2 guards verified 8/8
 bfi-i [0] (:GPR ISA.SM53::RD): 1 steps when 3 guards verified 8/8
 bfi-i [0] when 2 guards verified 8/8
-iscadd-r [3938] (:GPR ISA.SM53::RD): 15 steps when 2 guards verified 8/8
+iscadd-r [3938] (:GPR ISA.SM53::RD): 21 steps when 2 guards verified 8/8
 iscadd-r [0] when 1 guards verified 8/8
-iscadd-c [3938] (:GPR ISA.SM53::RD): 15 steps when 2 guards verified 8/8
+iscadd-c [3938] (:GPR ISA.SM53::RD): 21 steps when 2 guards verified 8/8
 iscadd-c [0] when 1 guards verified 8/8
-iscadd-i [2938] (:GPR ISA.SM53::RD): 13 steps when 2 guards verified 8/8
+iscadd-i [2938] (:GPR ISA.SM53::RD): 19 steps when 2 guards verified 8/8
 iscadd-i [0] when 1 guards verified 8/8
 iscadd32i [1005] (:GPR ISA.SM53::RD): 1 steps when 2 guards verified 8/8
 iscadd32i [0] when 1 guards verified 8/8
