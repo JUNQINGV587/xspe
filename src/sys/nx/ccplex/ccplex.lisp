@@ -233,14 +233,23 @@
   (declare (type a64 c))
   (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)))
 
+(declaim (type u32 *ccplex-waiting-next*))
+(defparameter *ccplex-waiting-next* 0)
+
 (defun ccplex-wait-reply (c)
-  "SendSyncRequest from the thread on core C: its reply said when the thread is back at EL0"
+  "SendSyncRequest from the thread on core C: its reply said when the thread is back at EL0. The thread's own
+   slot is taken again, else a free one, else the oldest in turn (a thread whose server never answers is left
+   behind)"
   (declare (type a64 c))
-  (let ((done 0))
+  (let ((slot 16) (tid (a64-tpidrro c)) (asid (ccplex-asid c)))
     (dotimes (i 16)
-      (when (and (= done 0) (= (aref *ccplex-waiting* (* 2 i)) 0))
-        (setf (aref *ccplex-waiting* (* 2 i)) (a64-tpidrro c) (aref *ccplex-waiting* (+ (* 2 i) 1)) (ccplex-asid c))
-        (setq done 1))))
+      (when (and (= slot 16) (= (aref *ccplex-waiting* (* 2 i)) tid) (= (aref *ccplex-waiting* (+ (* 2 i) 1)) asid))
+        (setq slot i)))
+    (dotimes (i 16)
+      (when (and (= slot 16) (= (aref *ccplex-waiting* (* 2 i)) 0)) (setq slot i)))
+    (when (= slot 16)
+      (setq slot *ccplex-waiting-next* *ccplex-waiting-next* (logand (+ *ccplex-waiting-next* 1) 15)))
+    (setf (aref *ccplex-waiting* (* 2 slot)) tid (aref *ccplex-waiting* (+ (* 2 slot) 1)) asid))
   nil)
 
 (declaim (type u32 *ccplex-in-svc-next*))
