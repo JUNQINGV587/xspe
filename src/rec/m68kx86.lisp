@@ -88,6 +88,11 @@
   (declare (type u64 at) (ignore at))
   nil)
 
+(defun rec-block-counted (n)
+  "the block's instructions after its first pass (block.lisp): all N, none counted from the last"
+  (declare (type u32 n))
+  n)
+
 (defun rec-block-end-pc (at)
   (declare (type u64 at) (ignore at))
   nil)
