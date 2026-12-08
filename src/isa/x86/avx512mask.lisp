@@ -33,6 +33,8 @@
   ((dest :reg vec 128 :w) (src :rm kreg 16 :r))
   (:asm "VPMOVM2B xmm1, k1") (:page "VPMOVM2B") (:vlen 128) (:cpuid :avx512bw :avx512vl)
   (let ((r 0))
+    ;; R at its width (gfni.lisp's OUT says why)
+    (declare (type (unsigned-byte 128) r))
     (setq r (dpb (if (= (bit-at src 0) 1) #xFF 0) (byte 8 0) r))
     (setq r (dpb (if (= (bit-at src 1) 1) #xFF 0) (byte 8 8) r))
     (setq r (dpb (if (= (bit-at src 2) 1) #xFF 0) (byte 8 16) r))

@@ -8,6 +8,8 @@ xspe_eval_test(x86_semall ${XSPE_CORE} ${XSPE_X86} ${x86_t}/semall.lisp)
 
 # the emitter and decoder lowered to C (as the recompiler uses them)
 xspe_lower_test(x86 ${XSPE_CORE} ${XSPE_X86} ${x86_t}/lower.lisp)
+# forms whose temporaries are wider than 64 bits, lowered and run (lowerwide.lisp)
+xspe_lower_test(x86wide ${XSPE_CORE} ${XSPE_X86} ${x86_t}/lowerwide.lisp)
 
 # the generated Lisp against its generator (the SDM's PDF and pdftotext, -DXSPE_REGEN=ON)
 if(XSPE_REGEN AND TARGET sdmgen)
