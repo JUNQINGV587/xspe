@@ -89,10 +89,20 @@
                    (if tail (rplacd tail rest) (setq head rest))))
                head))))
 
+  (defun rec-word-type (guest ib)
+    "the type of GUEST's instruction word, from DEFCONTROL's :insn-bytes IB: u32 for 4 bytes (every guest
+     with words), u64 for 8 (the C bitcode's)"
+    (case ib
+      (4 'u32)
+      (8 'u64)
+      (t (error "the recompiler takes instruction words of 4 or 8 bytes; ~S's DEFCONTROL :insn-bytes is ~S"
+                guest ib))))
+
   (defun rec-guest-emitters (guest isa prefix plans)
     "GUEST's emitters from PLANS ((name variant...) ...): (values the
      definitions, the native dispatch's cases, the names covered)"
-    (let ((state (getf (guest-context guest) :state)) (defs nil) (cases nil) (names nil))
+    (let ((state (getf (guest-context guest) :state)) (defs nil) (cases nil) (names nil)
+          (*rec-gen-word-type* (rec-word-type guest (getf (guest-context guest) :insn-bytes))))
       (dolist (x plans)
         (destructuring-bind (name &rest variants) x
           ;; one that isel covers and the map cannot hold says so, with the numbers
@@ -147,7 +157,7 @@
          (defun ,(rec-guest-name prefix "NATIVE") (insn emit)
            "INSN's native emitter (EMIT: write its code, else count its
             registers) -> t, or nil: no plan or a guard fails"
-           (declare (type u32 insn))
+           (declare (type ,(rec-word-type guest (getf c :insn-bytes)) insn))
            (case (,decode insn)
              ,@cases
              (t nil)))
@@ -285,30 +295,31 @@
          (ib (getf c :insn-bytes)))
     (unless (integerp ib)
       (error "define-rec-guest: ~S's instructions have no fixed size (DEFCONTROL :insn-bytes ~S)" guest ib))
+    (let ((wt (rec-word-type guest ib)))
     (flet ((step-name (i) (rec-guest-name prefix (format nil "STEP/~A" (symbol-name (insn-name i))))))
       `(progn
          (define-rec-emitters ,guest :isa ,isa :prefix ,prefix :decode ,decode :plans ,plans)
          (defun ,ends (insn)
-           (declare (type u32 insn))
+           (declare (type ,wt insn))
            (case (,decode insn)
              (,(loop for i in insns when (funcall ends-block-p i) collect (insn-index i)) t)
              (t nil)))
          (defun ,hook (insn)
-           (declare (type u32 insn))
+           (declare (type ,wt insn))
            (case (,decode insn)
              (,(loop for i in insns when (funcall hook-p i) collect (insn-index i)) t)
              (t nil)))
          ,@(loop for i in insns
                  collect `(define-entry ,(step-name i) ,(format nil "~A_step_~D" cprefix (insn-index i)) (cpu insn)
-                            (declare (type ,state cpu) (type u32 insn))
+                            (declare (type ,state cpu) (type ,wt insn))
                             (,step ,(insn-fn i))))
          (defun ,step-address (insn)
            "the interpreter entry for INSN: (cpu insn) -> true to leave the block"
-           (declare (type u32 insn))
+           (declare (type ,wt insn))
            (case (,decode insn)
              ,@(loop for i in insns collect `(,(insn-index i) (entry-address ,(step-name i))))
              (t (entry-address ,step-default))))
          ,@(rec-guest-translator table chain begin translate lookup fetch hook native ends step-address ib
                                  ;; a byte of the state that must be 0 for an exit to follow its link
                                  (if chain-guard `(slot-offset ,state ,chain-guard) -1)
-                                 call-hook call-hook-if stop-p)))))
+                                 call-hook call-hook-if stop-p))))))

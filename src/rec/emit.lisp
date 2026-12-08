@@ -471,7 +471,7 @@
    (rec-choose-hot)")
 
 (declaim (type u64 *rec-call-hook*)
-         (type u32 *rec-insn-word*)
+         (type u64 *rec-insn-word*)
          (type u8 *rec-call-hook-on* *rec-call-result* *rec-insn-bytes*))
 (defparameter *rec-call-hook* 0
   "host entry (cpu insn) called right before a native defcall, or 0 for none")
@@ -1107,7 +1107,7 @@
       (when (/= *rec-call-hook-on* 0)
         (when (oddp nargs) (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 8))
         (rec-mov 7 (rec-reg :context))
-        (rec-x86 (rec-form mov.r32.imm32) 0 6 0 *rec-insn-word*)
+        (rec-insn-arg *rec-insn-word*)
         (rec-x86 (rec-form mov.r64.imm64) 0 0 0 *rec-call-hook*)
         (rec-x86 (rec-form call.r/m64) 0 0 0 0)
         (when (oddp nargs) (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 8)))
@@ -1145,12 +1145,20 @@
   (rec-load-hot)
   nil)
 
-(defun rec-emit-fallback (pc i insn &optional (step (rec-step-address insn)))
+(defun rec-insn-arg (insn)
+  "the instruction word INSN into rsi, a C call's second argument: its 32 bits into esi (the upper half
+   cleared), or the 64 of a guest whose words have 8 bytes"
+  (declare (type u64 insn))
+  (if (= *rec-insn-bytes* 8)
+      (rec-x86 (rec-form mov.r64.imm64) 0 6 0 insn)
+      (rec-x86 (rec-form mov.r32.imm32) 0 6 0 (ldb (byte 32 0) insn))))
+
+(defun rec-emit-fallback (pc i insn &optional (step (rec-step-address (ldb (byte 32 0) insn))))
   "guest instruction I of the block (at PC, the word INSN) through the
    interpreter: the state is made exact, then the guest's step entry for
    INSN (at STEP; a guest through block.lisp's hooks: its rec-step-address's) runs it; a nonzero result (it branched or raised an
    exception) leaves the block with I + 1 run"
-  (declare (type u64 pc step) (type u32 i insn))
+  (declare (type u64 pc step insn) (type u32 i))
   (rec-flush-dirty)
   (rec-store-pc (rec-pc-off) pc)
   (if (= *rec-no-sync* 1)
@@ -1161,18 +1169,20 @@
     :x86-64 ((rec-x86 (rec-form push.r64) 0 (rec-reg :membase) 0 0)
              (rec-x86 (rec-form push.r64) 0 (rec-reg :context) 0 0)
              (rec-mov 7 (rec-reg :context))                                  ; rdi: the state
-             (rec-x86 (rec-form mov.r32.imm32) 0 6 0 insn)                   ; esi: the instruction word
+             (rec-insn-arg insn)                                             ; rsi: the instruction word
              (rec-x86 (rec-form mov.r64.imm64) 0 0 0 step)
              (rec-x86 (rec-form call.r/m64) 0 0 0 0)
              (rec-x86 (rec-form pop.r64) 0 (rec-reg :context) 0 0)
              (rec-x86 (rec-form pop.r64) 0 (rec-reg :membase) 0 0))
     ;; cdecl: the arguments pushed right to left, popped by the caller;
     ;; context (callee-saved) survives the call
-    :i386 ((rec-x86 (rec-form push.imm32) 0 0 0 insn)
+    :i386 ((when (= *rec-insn-bytes* 8)
+             (rec-x86 (rec-form push.imm32) 0 0 0 (ldb (byte 32 32) insn)))     ; a 64-bit word's high half
+           (rec-x86 (rec-form push.imm32) 0 0 0 (ldb (byte 32 0) insn))
            (rec-x86 (rec-form push.r32) 0 (rec-reg :context) 0 0)
            (rec-x86 (rec-form mov.r32.imm32) 0 0 0 step)
            (rec-x86 (rec-form call.r/m32) 0 0 0 0)
-           (rec-x86 (rec-form add.r/m32.imm8) 0 4 0 8)))
+           (rec-x86 (rec-form add.r/m32.imm8) 0 4 0 (if (= *rec-insn-bytes* 8) 12 8))))
   (rec-x86 (rec-form test.r/m8.r8) 0 0 0 0)                ; the result is a C bool in al
   (rec-x86 (rec-form je.rel8) 0 0 0 0)
   (let ((patch (- *rec-pos* 1)))

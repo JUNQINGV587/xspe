@@ -1361,6 +1361,8 @@
                    g slot *rec-note-slots*))
           `(rec-field-dead-p (rec-state-off ,slot) ,mask))
         g))
+  (defvar *rec-gen-word-type* 'u32
+    "the type of the instruction word of the guest GEN-EMITTER writes for (REC-WORD-TYPE)")
 
   (defun gen-emitter (fn insn variants)
     "(FN insn emit) for INSN's VARIANTS ((cost guards writes assume) ...):
@@ -1369,7 +1371,7 @@
      (*REC-CONTRACT-NATIVES*)"
     (let ((fields (insn-fields insn)) (isel::*prove-isa* (insn-isa insn)))
       `(defun ,fn (insn emit)
-         (declare (type u32 insn) (ignorable insn))
+         (declare (type ,*rec-gen-word-type* insn) (ignorable insn))
          (let ((isel::pc *rec-insn-pc*) ,@*rec-statics*
                ,@(mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) insn))) fields))
            (declare (type u64 isel::pc ,@(mapcar #'first *rec-statics*))
