@@ -1,0 +1,347 @@
+;;;; aot.lisp - the C bitcode ahead of time: every block of an image translated by the cbcx86 pair into an ELF object.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Liz's C1 to C5 on #214. An image xcc wrote with --native (CBCEXE04, flag
+;;;; bit 0: the native memory mode, XSPE_CBC_NATIVE) is read into this
+;;;; program's flat memory; its blocks are translated by the JIT's own
+;;;; translator with *rec-aot* 1, which hands each one to rec-aot-commit
+;;;; instead of the code region; elfout.lisp writes the object. A block starts
+;;;; at every place control may reach: the entry, each function the symbol
+;;;; table names, each direct branch's and call's target, the word after a
+;;;; call (its return), and each address constant of the code (li) or word of
+;;;; the data that falls on a code word (function pointers, switch tables).
+;;;; The object holds:
+;;;;
+;;;;   cbc_aot_text   the blocks (.text), each a function (cpu, membase)
+;;;;   cbc_aot_table  a 32-bit word per code word: its block's offset in .text
+;;;;                  + 1, 0 where no block starts (Liz's C5 (a): dense)
+;;;;   cbc_aot_image  the image's words, which the runtime puts at their base
+;;;;   cbc_aot_desc   the image's base, entry, words, code words, zeroed bytes,
+;;;;                  TLS block size, its initial values' address and size
+;;;;
+;;;; and calls kit_rec_step (the interpreter's step at pc, for what has no
+;;;; plan) and each host function an hcall names, by the SysV convention from
+;;;; its signature (rec-aot-hcall). The runtime that runs the blocks is
+;;;; another file's (tools/cbcaot).
+
+(in-package :rec)
+
+;;; where things sit in this program's flat memory
+(defconstant +aot-stage+ #x1000)        ; the image's path, then its header
+(defconstant +aot-names+ #x100000)      ; names this program writes for elf-symbol
+(defconstant +aot-syms+ #x1000000)      ; the image's symbol table (the file's trailer), up to the words
+(defconstant +aot-load+ #x10000000)     ; the image's words, up to .text
+(defconstant +aot-text+ #x40000000)     ; the object's .text, .data and string table (elfout)
+(defconstant +aot-data+ #x50000000)
+(defconstant +aot-strtab+ #x60000000)
+(defconstant +aot-mark+ #x70000000)     ; a byte per code word: 1 where a block starts
+(defconstant +aot-out+ #x80000000)      ; the object
+(defconstant +aot-magic+ #x3430455845434243) ; "CBCEXE04"
+(defconstant +aot-head+ 112)
+
+(declaim (type u64 *aot-base* *aot-words* *aot-ncode* *aot-entry* *aot-hosts* *aot-nhosts* *aot-bss*
+               *aot-tls-size* *aot-tls-init* *aot-tls-init-size* *aot-nsyms* *aot-table-off*)
+         (type u32 *aot-step-sym* *aot-blocks*) (type u8 *aot-bad*))
+(defparameter *aot-base* 0)
+(defparameter *aot-words* 0)
+(defparameter *aot-ncode* 0)
+(defparameter *aot-entry* 0)
+(defparameter *aot-hosts* 0)
+(defparameter *aot-nhosts* 0)
+(defparameter *aot-bss* 0)
+(defparameter *aot-tls-size* 0)
+(defparameter *aot-tls-init* 0)
+(defparameter *aot-tls-init-size* 0)
+(defparameter *aot-nsyms* 0)
+(defparameter *aot-table-off* 0 "cbc_aot_table's place in .data")
+(defparameter *aot-step-sym* 0 "kit_rec_step's symbol")
+(defparameter *aot-blocks* 0)
+(defparameter *aot-bad* 0 "1 once something was refused (said then): no object is written")
+
+(defun aot-word (a)
+  "the 64-bit little-endian word at A of this program's flat memory"
+  (declare (type u64 a))
+  (let ((w 0))
+    (declare (type u64 w))
+    (dotimes (i 8) (setq w (logior w (ash (mem-read 8 (+ a i)) (* 8 i)))))
+    w))
+
+(defun aot-put-word (a w)
+  (declare (type u64 a w))
+  (dotimes (i 8) (mem-write 8 (+ a i) (ldb (byte 8 (* 8 i)) w)))
+  nil)
+
+(defun aot-image-at (addr)
+  "where the image's address ADDR sits in this program's flat memory"
+  (declare (type u64 addr))
+  (+ +aot-load+ (- addr *aot-base*)))
+
+(defun aot-code-p (addr)
+  (declare (type u64 addr))
+  (and (>= addr *aot-base*) (< addr (+ *aot-base* (* 8 *aot-ncode*))) (= (logand (- addr *aot-base*) 7) 0)))
+
+;; the instruction word the translator reads: the image's, from where it was loaded (cbcx86.lisp's reads
+;; the guest's memory, which in the native memory mode is this program's own at the raw address)
+(defun rec-fetch (addr)
+  (declare (type u64 addr))
+  (if (and (>= addr *aot-base*) (< addr (+ *aot-base* (* 8 *aot-words*))))
+      (aot-word (aot-image-at addr))
+      0))
+
+(defun aot-refuse-start ()
+  (setq *aot-bad* 1)
+  (host-write-string "cbcaot: "))
+
+(defun aot-strlen (a)
+  (declare (type u64 a))
+  (let ((n 0))
+    (declare (type u32 n))
+    (loop (when (or (= (mem-read 8 (+ a n)) 0) (>= n 4096)) (return n)) (setq n (+ n 1)))))
+
+;; (aot-symbol "name" ...): the name's bytes at +aot-names+, then elfout's symbol of them -> its index
+(defmacro aot-symbol (name section value size kind global)
+  `(progn ,@(loop for c across name for i from 0 collect `(mem-write 8 (+ +aot-names+ ,i) ,(char-code c)))
+          (elfout:elf-symbol +aot-names+ ,(length name) ,section ,value ,size ,kind ,global)))
+
+;; the runtime's step entry, cbcx86.lisp's rec-step as the runtime defines it: its C name takes the
+;; generated code's prefix (ctil --prefix, XSPE_PREFIX), which the tool's build model gives
+(defmacro aot-step-symbol ()
+  `(aot-symbol ,(format nil "~A_rec_step" (build-value :prefix "kit")) elfout:+elf-undef+ 0 0 elfout:+elf-func+ 1))
+
+;; a character's code, as a constant
+(defmacro aot-ch (c) (char-code c))
+
+;;; ---- the image ---------------------------------------------------------------------------------
+
+(defun aot-load (arg)
+  "the image named by command-line argument ARG into the flat memory -> 1, or 0 after saying why"
+  (declare (type u32 arg))
+  (let ((n (lib::host-arg arg +aot-stage+ 4000)))
+    (when (<= n 0)
+      (aot-refuse-start) (host-write-string "usage: cbcaot IMAGE > OBJECT, IMAGE made by xcc --native --exe")
+      (host-newline)
+      (return-from aot-load 0))
+    (let ((h (lib::host-file-open +aot-stage+ (wrap 32 n))))
+      (when (< h 0)
+        (aot-refuse-start) (host-write-string "the image does not open") (host-newline)
+        (return-from aot-load 0))
+      (let ((size (lib::host-file-size h)))
+        (when (or (< size +aot-head+) (/= (lib::host-file-read h 0 +aot-stage+ +aot-head+) +aot-head+))
+          (aot-refuse-start) (host-write-string "the image is shorter than its header of fourteen words")
+          (host-newline) (lib::host-file-close h)
+          (return-from aot-load 0))
+        (let ((magic (aot-word +aot-stage+)) (flags (aot-word (+ +aot-stage+ 32))))
+          (setq *aot-base* (aot-word (+ +aot-stage+ 8)) *aot-entry* (aot-word (+ +aot-stage+ 16))
+                *aot-words* (aot-word (+ +aot-stage+ 24)) *aot-tls-size* (aot-word (+ +aot-stage+ 40))
+                *aot-tls-init* (aot-word (+ +aot-stage+ 48)) *aot-tls-init-size* (aot-word (+ +aot-stage+ 56))
+                *aot-bss* (aot-word (+ +aot-stage+ 64)) *aot-hosts* (aot-word (+ +aot-stage+ 72))
+                *aot-nhosts* (aot-word (+ +aot-stage+ 80)) *aot-ncode* (aot-word (+ +aot-stage+ 88))
+                *aot-nsyms* (aot-word (+ +aot-stage+ 104)))
+          (cond ((/= magic +aot-magic+)
+                 (aot-refuse-start) (host-write-string "the image starts with ") (host-write-hex magic 16)
+                 (host-write-string ", not xcc --exe's magic CBCEXE04") (host-newline))
+                ((/= (logand flags 1) 1)
+                 (aot-refuse-start)
+                 (host-write-string "the image is in the bitcode's own memory (flags 0): an object takes one made with xcc --native")
+                 (host-newline))
+                ((or (< size (+ +aot-head+ (* 8 *aot-words*))) (> *aot-ncode* *aot-words*)
+                     (> (* 8 *aot-words*) (- +aot-text+ +aot-load+))
+                     (> (- size (+ +aot-head+ (* 8 *aot-words*))) (- +aot-load+ +aot-syms+))
+                     (< *aot-base* #x10000) (>= (+ *aot-base* (* 8 *aot-words*) *aot-bss*) #x80000000))
+                 (aot-refuse-start) (host-write-string "the image's words (") (host-write-udec *aot-words*)
+                 (host-write-string ", ") (host-write-udec *aot-ncode*)
+                 (host-write-string " of code) and its symbols do not fit its file of ") (host-write-udec size)
+                 (host-write-string " bytes, this tool's room or the addresses from 2^16 to 2^31 from its base ")
+                 (host-write-hex *aot-base* 8) (host-newline))
+                ((/= (lib::host-file-read h +aot-head+ +aot-load+ (wrap 32 (* 8 *aot-words*))) (* 8 *aot-words*))
+                 (aot-refuse-start) (host-write-string "the image's words do not read") (host-newline))
+                (t
+                 (let ((rest (- size (+ +aot-head+ (* 8 *aot-words*)))))
+                   (when (> rest 0)
+                     (lib::host-file-read h (+ +aot-head+ (* 8 *aot-words*)) +aot-syms+ (wrap 32 rest))))))
+          (lib::host-file-close h)
+          (if (= *aot-bad* 0) 1 0))))))
+
+;;; ---- where blocks start ----------------------------------------------------------------------------
+
+(defun aot-mark (addr)
+  (declare (type u64 addr))
+  (when (aot-code-p addr)
+    (mem-write 8 (+ +aot-mark+ (floor (- addr *aot-base*) 8)) 1))
+  nil)
+
+(defun aot-mark-all ()
+  "every code word a block starts at (the comment at the top)"
+  (dotimes (i *aot-ncode*) (mem-write 8 (+ +aot-mark+ i) 0))
+  (aot-mark *aot-entry*)
+  (let ((at +aot-syms+))
+    (declare (type u64 at))
+    (dotimes (k *aot-nsyms*)
+      (let ((value (aot-word at)) (flags (aot-word (+ at 8))) (len (aot-word (+ at 16))))
+        (when (= (logand flags 1) 1) (aot-mark value))
+        (setq at (+ at 24 (* 8 (ceiling len 8)))))))
+  (dotimes (i *aot-words*)
+    (let* ((pc (+ *aot-base* (* 8 i))) (w (aot-word (+ +aot-load+ (* 8 i)))) (op (ldb (byte 8 56) w))
+           (imm (wrap 64 (sext 32 (ldb (byte 32 0) w)))))
+      (declare (type u64 pc w imm) (type u8 op))
+      (if (< i *aot-ncode*)
+          (cond ((and (>= op #x30) (<= op #x33))  ; br bnz bz call
+                 (aot-mark (wrap 64 (+ pc imm)))
+                 (when (= op #x33) (aot-mark (+ pc 8))))
+                ((= op #x34) (aot-mark (+ pc 8)))  ; callr: its return
+                ((= op #x37) (aot-mark (+ pc 8)))  ; hcall ends its block
+                ((= op #x1A) (aot-mark imm)))      ; li of an address in the code
+          (aot-mark w))))
+  nil)
+
+;;; ---- the blocks --------------------------------------------------------------------------------
+
+(defun aot-table-set (addr at)
+  (declare (type u64 addr) (type u32 at))
+  (let ((p (+ +aot-data+ *aot-table-off* (* 4 (floor (- addr *aot-base*) 8)))))
+    (dotimes (i 4) (mem-write 8 (+ p i) (ldb (byte 8 (* 8 i)) (+ at 1))))))
+
+;; the block just written (*rec-code*, *rec-pos* bytes, ENTRY its entry) for KEY, its address: its bytes
+;; at the end of .text, its noted entries the object's relocations, its place in cbc_aot_table
+(defun rec-aot-commit (key n entry mask)
+  (declare (type u64 key mask) (type u32 n entry) (ignore n mask))
+  (when (> *rec-aot-nrel* 256)
+    (aot-refuse-start) (host-write-string "the block at ") (host-write-hex key 8)
+    (host-write-string " calls more than 256 runtime entries") (host-newline)
+    (return-from rec-aot-commit 0))
+  (loop while (/= (logand elfout:*elf-ntext* 15) 0) do (elfout:elf-text-byte #xCC))
+  (let ((at elfout:*elf-ntext*))
+    (declare (type u32 at))
+    (dotimes (i *rec-pos*) (elfout:elf-text-byte (aref *rec-code* i)))
+    ;; each a call's rel32: the step (kind 0), a host function (2, its symbol noted); a call effect's entry
+    ;; (1) has no name in the object
+    (dotimes (k *rec-aot-nrel*)
+      (let ((kind (aref *rec-aot-rel-kind* k)))
+        (if (= kind 1)
+            (progn (aot-refuse-start) (host-write-string "the block at ") (host-write-hex key 8)
+                   (host-write-string " calls a call effect's entry, which the object has no name for")
+                   (host-newline))
+            (elfout:elf-reloc elfout:+elf-text+ (+ at (aref *rec-aot-rel-pos* k))
+                              (if (= kind 0) *aot-step-sym* (wrap 32 (aref *rec-aot-rel-addr* k)))
+                              elfout:+r-x86-64-plt32+ (ldb (byte 64 0) -4)))))
+    (aot-table-set key (+ at entry))
+    (setq *aot-blocks* (+ *aot-blocks* 1))
+    1))
+
+;;; ---- hcall: a host function by the SysV convention --------------------------------------------------
+
+(declaim (type (simple-array u32 (65536)) *aot-host-sym*))
+(defparameter *aot-host-sym* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0)
+  "each host table entry's symbol, 0 before its first call")
+
+(defun aot-host-symbol (k)
+  "the symbol of host function K (its name from the image's table)"
+  (declare (type u32 k))
+  (when (= (aref *aot-host-sym* k) 0)
+    (let* ((e (aot-image-at (+ *aot-hosts* (* 24 k)))) (name (aot-image-at (aot-word e))))
+      (setf (aref *aot-host-sym* k)
+            (elfout:elf-symbol name (aot-strlen name) elfout:+elf-undef+ 0 0 elfout:+elf-func+ 1))))
+  (aref *aot-host-sym* k))
+
+(defun aot-int-reg (k)
+  "SysV's integer argument K: rdi rsi rdx rcx r8 r9"
+  (declare (type u8 k))
+  (case k (0 7) (1 6) (2 2) (3 1) (4 8) (t 9)))
+
+(defun aot-extend-rax (r)
+  "rax's low bits extended to 64 by the result class R (tools/xcc/README.md, Calls of the host)"
+  (declare (type u8 r))
+  (cond ((= r (aot-ch #\b)) (rec-x86 (rec-form movsx.r64.r/m8) 0 0 0 0))
+        ((= r (aot-ch #\B)) (rec-x86 (rec-form movzx.r32.r/m8) 0 0 0 0))
+        ((= r (aot-ch #\h)) (rec-x86 (rec-form movsx.r64.r/m16) 0 0 0 0))
+        ((= r (aot-ch #\H)) (rec-x86 (rec-form movzx.r32.r/m16) 0 0 0 0))
+        ((= r (aot-ch #\w)) (rec-x86 (rec-form movsxd.r64.r/m32) 0 0 0 0))
+        ((= r (aot-ch #\W)) (rec-x86 (rec-form mov.r32.r/m32) 0 0 0 0)))
+  nil)
+
+;; hcall K at PC: the arguments from r0 to r7 of the state (exact after the flush; the host registers that
+;; hold aliases are not read, as an argument register may be one) into the SysV registers the signature
+;; says, the call (a PLT32 relocation to the name), the result into r0, extended by its class. Context
+;; (r10) is no argument register; membase (r9) is pushed with it, which keeps rsp aligned. hcall ends its
+;; block: the translator ends it after this, at the next word
+(defun rec-aot-hcall (pc i insn)
+  (declare (type u64 pc insn) (type u32 i) (ignore i))
+  (let ((k (ldb (byte 32 0) insn)))
+    (when (>= k *aot-nhosts*)
+      (aot-refuse-start) (host-write-string "hcall ") (host-write-udec k) (host-write-string " at ")
+      (host-write-hex pc 8) (host-write-string ": the host table has ") (host-write-udec *aot-nhosts*)
+      (host-write-string " entries") (host-newline)
+      (return-from rec-aot-hcall nil))
+    (let* ((e (aot-image-at (+ *aot-hosts* (* 24 k)))) (sig (aot-image-at (aot-word (+ e 8))))
+           (nsig (aot-strlen sig)) (ni 0) (nf 0) (a 2))
+      (declare (type u8 ni nf) (type u32 a))
+      (rec-flush-dirty)
+      (rec-x86 (rec-form push.r64) 0 (rec-reg :membase) 0 0)
+      (rec-x86 (rec-form push.r64) 0 (rec-reg :context) 0 0)
+      (loop
+        (when (>= a nsig) (return))
+        (let ((c (mem-read 8 (+ sig a))) (g (- a 2)))
+          (declare (type u8 c) (type u16 g))
+          (cond ((= c (aot-ch #\i))
+                 (rec-load-gpr (aot-int-reg ni) g) (setq ni (+ ni 1)))
+                ((= c (aot-ch #\d))
+                 (rec-x86-ctx (rec-form movq.xmm.xmm/m64) nf (rec-gpr-off g)) (setq nf (+ nf 1)))
+                ((= c (aot-ch #\f))
+                 (rec-x86-ctx (rec-form movd.xmm.r/m32) nf (rec-gpr-off g)) (setq nf (+ nf 1)))))
+        (setq a (+ a 1)))
+      (rec-x86 (rec-form call.rel32) 0 0 0 0)
+      (rec-aot-note (aot-host-symbol k) 2)
+      (rec-x86 (rec-form pop.r64) 0 (rec-reg :context) 0 0)
+      (rec-x86 (rec-form pop.r64) 0 (rec-reg :membase) 0 0)
+      (let ((r (mem-read 8 sig)))
+        (declare (type u8 r))
+        (cond ((= r (aot-ch #\i)) (rec-store-gpr 0 0))
+              ((= r (aot-ch #\d)) (rec-x86-ctx (rec-form movq.xmm/m64.xmm) 0 (rec-gpr-off 0)))
+              ((= r (aot-ch #\f))
+               (rec-x86 (rec-form movd.r/m32.xmm) 0 0 0 0)   ; movd eax, xmm0: the high half cleared
+               (rec-store-gpr 0 0))
+              ((= r (aot-ch #\v)) nil)
+              (t (aot-extend-rax r) (rec-store-gpr 0 0))))
+      (rec-load-hot)
+      nil)))
+
+;;; ---- the object --------------------------------------------------------------------------------
+
+(defun aot-data-word (w)
+  "the 64-bit little-endian word W at the end of .data"
+  (declare (type u64 w))
+  (dotimes (i 8) (elfout:elf-data-byte (ldb (byte 8 (* 8 i)) w))))
+
+(defun aot-run (arg)
+  "the object of the image named by command-line argument ARG to stdout -> the process's status"
+  (declare (type u32 arg))
+  (when (= (aot-load arg) 0)
+    (return-from aot-run 2))
+  (elfout:elf-reset +aot-text+ +aot-data+ +aot-strtab+)
+  (setq *aot-step-sym* (aot-step-symbol))
+  ;; .data: the table, the image's words, the descriptor
+  (setq *aot-table-off* 0)
+  (dotimes (i (* 4 *aot-ncode*)) (elfout:elf-data-byte 0))
+  (let ((image elfout:*elf-ndata*))
+    (dotimes (i (* 8 *aot-words*)) (elfout:elf-data-byte (mem-read 8 (+ +aot-load+ i))))
+    (loop while (/= (logand elfout:*elf-ndata* 7) 0) do (elfout:elf-data-byte 0))
+    (let ((desc elfout:*elf-ndata*))
+      (aot-data-word *aot-base*) (aot-data-word *aot-entry*) (aot-data-word *aot-words*)
+      (aot-data-word *aot-ncode*) (aot-data-word *aot-bss*) (aot-data-word *aot-tls-size*)
+      (aot-data-word *aot-tls-init*) (aot-data-word *aot-tls-init-size*)
+      (aot-symbol "cbc_aot_table" elfout:+elf-data+ 0 (* 4 *aot-ncode*) elfout:+elf-object+ 1)
+      (aot-symbol "cbc_aot_image" elfout:+elf-data+ image (* 8 *aot-words*) elfout:+elf-object+ 1)
+      (aot-symbol "cbc_aot_desc" elfout:+elf-data+ desc 64 elfout:+elf-object+ 1)
+      (aot-symbol "cbc_aot_text" elfout:+elf-text+ 0 0 elfout:+elf-func+ 1)))
+  (aot-mark-all)
+  (setq *rec-aot* 1 *rec-chain* 0)
+  (dotimes (i *aot-ncode*)
+    (when (= (mem-read 8 (+ +aot-mark+ i)) 1)
+      (rec-translate (+ *aot-base* (* 8 i)))))
+  (setq *rec-aot* 0)
+  (if (= *aot-bad* 1)
+      2
+      (let ((size (elfout:elf-write +aot-out+)))
+        (if (= size 0)
+            2
+            (progn (lib::host-write-bytes +aot-out+ size) 0)))))

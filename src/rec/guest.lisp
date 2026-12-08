@@ -182,7 +182,8 @@
           "translate the block at PC -> its slot"
           ,decl
           (,begin)
-          (setq *rec-chain* ,(if chain 1 0) *rec-cell-per-inst* ,(if (and chain local) 1 0)
+          ;; an ahead-of-time block (aot.lisp) returns at each exit: no link cells in an object
+          (setq *rec-chain* ,(if chain '(if (= *rec-aot* 1) 0 1) 0) *rec-cell-per-inst* ,(if (and chain local) 1 0)
                 *rec-chain-guard* ,guard
                 *rec-call-hook-on* ,(if call-hook
                                         (if call-hook-if `(if ,call-hook-if 1 0) 1)
@@ -236,7 +237,7 @@
                         (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
                         (rec-emit-end ,(funcall at 'n) n nil)
                         (lcode-commit inst mem pc n entry mask cell)))
-                    `((let ((cell ,(if chain '(rec-new-cell) 0)))
+                    `((let ((cell ,(if chain '(if (= *rec-aot* 1) 0 (rec-new-cell)) 0)))
                         (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
                         (rec-emit-end ,(funcall at 'n) n nil)
                         (rec-commit-block pc n entry mask cell)))))))

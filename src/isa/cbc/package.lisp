@@ -9,7 +9,7 @@
     #:+exc-none+ #:+exc-illegal+ #:+exc-divide+ #:+exc-halt+
     #:+reg-sp+ #:+reg-lr+ #:+reg-fp+ #:+reg-tp+
     ;; the guest role (exec.lisp, asm.lisp)
-    #:cbc-execute #:cbc-decode #:cbc-step #:cbc-run #:cbc-fetch
+    #:cbc-execute #:cbc-decode #:cbc-step #:cbc-step-leaves #:cbc-run #:cbc-fetch
     #:cbc-assemble #:cbc-load-program
     ;; code outside an instruction (loaders: src/sys/cbc), and where a program's arguments are (sys.lisp)
     #:cbc-load #:cbc-store #:*cbc-arg-name* #:*cbc-arg-rest* #:+cbc-arg-self+

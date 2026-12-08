@@ -30,6 +30,14 @@
       (when (= (cbc-exc cpu) 0)
         (step-end)))))
 
+(defun cbc-step-leaves (cpu)
+  "one step at pc for recompiled code (src/rec/cbcx86.lisp, tools/cbcaot): true when its block must be left,
+   an exception pending or pc elsewhere than the next word"
+  (declare (type cbc cpu))
+  (let ((pc (cbc-pc cpu)))
+    (cbc-step cpu)
+    (or (/= (cbc-exc cpu) 0) (/= (cbc-pc cpu) (wrap 64 (+ pc 8))))))
+
 ;; step until an exception is pending (halt is one) or MAX steps ran; -> the number of steps
 (defun cbc-run (cpu max)
   (declare (type cbc cpu) (type (unsigned-byte 32) max))
