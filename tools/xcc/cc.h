@@ -277,6 +277,9 @@ struct cc_image {
 	 * thread pointer (r252) plus its place in the block */
 	uint64_t tls_init;
 	uint32_t tls_init_size, tls_size, tls_align;
+	/* the bytes after the words that start as zeros: the objects with
+	 * static storage that nothing initialises, from a 64-byte boundary */
+	uint64_t bss;
 };
 /* flags: CC_LOWER_REGS, objects in registers; CC_LOWER_KEEP_GOING (-k),
  * every refusal said and no image */

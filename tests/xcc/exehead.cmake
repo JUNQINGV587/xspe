@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# xcc --exe's header (tools/xcc/README.md): the magic CBCEXE02, the flags 0
+# xcc --exe's header (tools/xcc/README.md): the magic CBCEXE03, the flags 0
 # unless --native asks for bit 0, and the thread-local block of exe.c (4
-# bytes of initial values, then 8 zero, 16 in all); --native without --exe
-# is refused, saying so.
+# bytes of initial values, then 8 zero, 16 in all); the library's buffers in
+# the zeroed bytes after the words, and no host table (its address and count
+# 0); --native without --exe is refused, saying so.
 # cmake -DXCC=... -DSRC=<the source tree> -DOUT=DIR -P exehead.cmake
 set(lib)
 foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c)
@@ -14,7 +15,7 @@ function(head native out)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "xcc ${native} --exe exe.c: ${rc}\n${o}${e}")
     endif()
-    file(READ ${OUT}/xcc_exehead.exe hex LIMIT 64 HEX)
+    file(READ ${OUT}/xcc_exehead.exe hex LIMIT 88 HEX)
     set(${out} "${hex}" PARENT_SCOPE)
 endfunction()
 # word k of the header, as 16 hex digits, little-endian as in the file
@@ -31,9 +32,12 @@ word("${native}" 4 nflags)
 word("${plain}" 5 size)
 word("${plain}" 6 init)
 word("${plain}" 7 initsize)
+word("${plain}" 8 bss)
+word("${plain}" 9 hosts)
+word("${plain}" 10 nhosts)
 set(bad)
-if(NOT magic STREQUAL "4342434558453032")
-    string(APPEND bad "the magic is ${magic}, not CBCEXE02 (4342434558453032)\n")
+if(NOT magic STREQUAL "4342434558453033")
+    string(APPEND bad "the magic is ${magic}, not CBCEXE03 (4342434558453033)\n")
 endif()
 if(NOT flags STREQUAL "0000000000000000")
     string(APPEND bad "the flags are ${flags} without --native, not 0\n")
@@ -49,6 +53,12 @@ if(NOT initsize STREQUAL "0400000000000000")
 endif()
 if(init STREQUAL "0000000000000000")
     string(APPEND bad "the initial values' address is 0\n")
+endif()
+if(bss STREQUAL "0000000000000000")
+    string(APPEND bad "no zeroed bytes after the words, and the library's stdio holds buffers nothing initialises\n")
+endif()
+if(NOT hosts STREQUAL "0000000000000000" OR NOT nhosts STREQUAL "0000000000000000")
+    string(APPEND bad "a host table at ${hosts}, ${nhosts} entries (little-endian), in a program that calls no host\n")
 endif()
 execute_process(COMMAND ${XCC} --native --bitcode ${SRC}/tests/xcc/exe.c
     OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE rc)

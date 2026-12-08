@@ -19,9 +19,11 @@ xcc --exe hello.exe hello.c tools/xcc/libc/start.c tools/xcc/libc/stdio.c tools/
 build-cbc/kit --deterministic --log 0 hello.exe -- one two
 ```
 
-IMAGE is what `xcc --exe` writes (tools/xcc/README.md): eight 64-bit little-endian words (the magic `CBCEXE02`,
-the base, the entry, the number of words, the flags, the TLS block's size, the address and size of its initial
-values), then the words, loaded at the base. An image with the old header (`CBCEXE01`) is refused: rebuild it.
+IMAGE is what `xcc --exe` writes (tools/xcc/README.md): eleven 64-bit little-endian words (the magic
+`CBCEXE03`, the base, the entry, the number of words, the flags, the TLS block's size, the address and size of its
+initial values, the bytes after the words that start as zeros, the host table's address and number of entries),
+then the words, loaded at the base; the zeroed bytes follow them. An image with an older header (`CBCEXE01`,
+`CBCEXE02`) is refused: rebuild it. An image with a host table is refused too: this machine calls no host function.
 The flags must be 0: bit 0, the native memory mode, is an ahead-of-time image's. The one thread's TLS block (at
 most 1 MiB) is from the stack's top to 1 GiB, its initial values copied and the rest zero, and r252, the thread
 pointer, holds its address. The program starts at its entry,

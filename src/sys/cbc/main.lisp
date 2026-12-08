@@ -4,10 +4,12 @@
 ;;;; The C bitcode's part of the emulator binary of XSPE_MACHINE=cbc: kit
 ;;;; [options] IMAGE [-- ARGS]; the command line's shared options and the run
 ;;;; loop are the run interface's (src/run/machine.lisp). IMAGE is xcc --exe's
-;;;; file (tools/xcc/main.c): eight 64-bit little-endian words (the magic
-;;;; CBCEXE02, the base, the entry, the number of words, the flags, the TLS
-;;;; block's size, the address and size of its initial values), then the words,
-;;;; read through the resolute's host files to the base. The flags must be 0
+;;;; file (tools/xcc/main.c): eleven 64-bit little-endian words (the magic
+;;;; CBCEXE03, the base, the entry, the number of words, the flags, the TLS
+;;;; block's size, the address and size of its initial values, the bytes after
+;;;; the words that start as zeros, the host table's address and count), then
+;;;; the words, read through the resolute's host files to the base; the zeroed
+;;;; bytes after them are guest memory that nothing wrote. The flags must be 0
 ;;;; (bit 0, the native memory mode, is an ahead-of-time image's); the one
 ;;;; thread's TLS block is from the stack's top to 1 GiB, r252 its address
 ;;;; (the thread pointer, src/isa/cbc/state.lisp). The program starts at
@@ -38,9 +40,10 @@
 (defconstant +stack+ #x3FF00000)          ; the stack's top: below the pages map gives (1 GiB and up)
 (defconstant +tls+ #x3FF00000)            ; the one thread's TLS block, from the stack's top to 1 GiB
 (defconstant +tls-room+ #x100000)
-(defconstant +magic+ #x3230455845434243)  ; "CBCEXE02"
+(defconstant +magic+ #x3330455845434243)  ; "CBCEXE03"
+(defconstant +magic-v2+ #x3230455845434243) ; "CBCEXE02", refused: no image keeps it
 (defconstant +magic-old+ #x3130455845434243) ; "CBCEXE01", refused: no image keeps it
-(defconstant +head+ 64)                   ; the header's eight words
+(defconstant +head+ 88)                   ; the header's eleven words
 (defconstant +slice+ 1000000)
 
 (defvar *cpu* (make-cbc))
@@ -79,16 +82,26 @@
               fmt-e-io
               (let ((size (host-file-size h)))
                 (if (or (< size +head+) (/= (host-file-read h 0 +stage+ +head+) +head+))
-                    (progn (host-file-close h) (say-image "is shorter than xcc --exe's header of eight words")
+                    (progn (host-file-close h) (say-image "is shorter than xcc --exe's header of eleven words")
                            fmt-e-format)
                     (let* ((magic (cbc-load 64 +stage+)) (base (cbc-load 64 (+ +stage+ 8)))
                            (entry (cbc-load 64 (+ +stage+ 16))) (words (cbc-load 64 (+ +stage+ 24)))
                            (flags (cbc-load 64 (+ +stage+ 32))) (tls-size (cbc-load 64 (+ +stage+ 40)))
                            (tls-init (cbc-load 64 (+ +stage+ 48))) (tls-init-size (cbc-load 64 (+ +stage+ 56)))
+                           (bss (cbc-load 64 (+ +stage+ 64))) (nhosts (cbc-load 64 (+ +stage+ 80)))
                            (top (+ base (* 8 words))))
                       (cond ((= magic +magic-old+)
                              (host-file-close h)
-                             (say-image "has CBCEXE01, the old header: rebuild it with this xcc")
+                             (say-image "has CBCEXE01, an old header: rebuild it with this xcc")
+                             fmt-e-format)
+                            ((= magic +magic-v2+)
+                             (host-file-close h)
+                             (say-image "has CBCEXE02, an old header: rebuild it with this xcc")
+                             fmt-e-format)
+                            ((/= nhosts 0)
+                             (host-file-close h)
+                             (say 0 "cbc: IMAGE calls " (udec nhosts) " host functions: this machine calls none (an"
+                                  " ahead-of-time object does)")
                              fmt-e-format)
                             ((/= magic +magic+)
                              (host-file-close h)
@@ -104,9 +117,10 @@
                              (say 0 "cbc: IMAGE has " (udec size) " bytes, and its header says " (udec words)
                                   " words after it: " (udec (+ +head+ (* 8 words))))
                              fmt-e-format)
-                            ((or (< base #x10000) (> top +stack+) (< entry base) (>= entry top))
+                            ((or (< base #x10000) (> (+ top bss) +stack+) (< entry base) (>= entry top))
                              (host-file-close h)
-                             (say 0 "cbc: IMAGE's words at " (hex base 8) " to " (hex top 8)
+                             (say 0 "cbc: IMAGE's words at " (hex base 8) " to " (hex top 8) " and " (udec bss)
+                                  " zeroed bytes after them"
                                   " and its entry " (hex entry 8) " are not within " (hex #x10000 8) " to "
                                   (hex +stack+ 8))
                              fmt-e-space)
