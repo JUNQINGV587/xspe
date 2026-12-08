@@ -330,6 +330,11 @@
                           (1+ (length (register-field-names isa)))
                           (1- (core::rf-count gpr)))))
            (zero (core::rf-zero gpr))
+           (fixed-gprs (loop for (target . nil) in plans
+                             for x = (and (member (car target) '(:gpr :reg)) (second target))
+                             when (integerp x) collect x
+                             when (and x (symbolp x) (constantp x) (integerp (symbol-value x)))
+                               collect (symbol-value x)))
            (control (find-control isa))
            ;; a sample's pc: a multiple of the instruction size: an explicit
            ;; BYTES, else the control's, else 2 bytes (the smallest unit, for a
@@ -385,6 +390,12 @@
                  (vals (append (cons pc fv) (mapcar #'cdr statics)))
                  (field-reg (lambda (f) (nth (position f fields) fv)))
                  (regs (loop for r from 1 to nregs collect (cons r (rnd gw))))
+                 ;; a GPR a plan writes by a constant number, not a field (the C bitcode's call: r254), sampled
+                 ;; too, its value from the sample's index and not the random draws: theirs stay as they were
+                 (regs (append regs (loop for n in fixed-gprs
+                                          unless (assoc n regs)
+                                            collect (cons n (ldb (byte gw 0)
+                                                                 (* (+ s 1) (+ n 1) #x9E3779B97F4A7C15))))))
                  (addr-regs (remove 0 (mapcar field-reg address-fields)))
                  (regs (if (< (mod s 8) 6)
                            (mapcar (lambda (r)
