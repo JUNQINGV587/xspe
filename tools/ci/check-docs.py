@@ -88,6 +88,7 @@ OTHER_OPTIONS = {
     '--fw': 'tools/emummc',
     '--mariko': 'tools/emummc',
     '--exfat': 'tools/emummc',
+    '--fuse-patched': 'tools/emummc',
     '--disassemble': 'llvm-mc',
     '--cpu-caches': 'the aether64 emulator',
     '--base-build': 'tools/ci/affected-tests.py',
