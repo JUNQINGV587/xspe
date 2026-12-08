@@ -42,6 +42,10 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/avx512mask.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gfni.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/unread.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/x87.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/x87stack.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/x87forms.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/x87x64.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tables.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cost/xclass.lisp)

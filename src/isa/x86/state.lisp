@@ -26,10 +26,14 @@
   (rflags 2 :type u64)                            ; bit 1 is reserved and reads 1 ([SDM] Vol. 1, 3.4.3)
   (mxcsr #x1F80 :type u32)                        ; SSE/AVX control and status (fp.lisp): at reset
   ;; the x87 FPU's control, status and tag words ([SDM] Vol. 1, 8.1.5, 8.1.3, 8.1.7), as FNINIT sets them
-  ;; (FINIT/FNINIT's Operation); the register stack itself is not modelled yet
+  ;; (FINIT/FNINIT's Operation)
   (fcw #x37F :type u16)
   (fsw 0 :type u16)
   (ftw #xFFFF :type u16)
+  ;; the x87's eight data registers R0-R7 (80 bits each; ST(i) is R((TOP + i) mod 8), TOP in FSW bits
+  ;; 13-11: x87stack.lisp)
+  (st (make-array 8 :element-type '(unsigned-byte 128) :initial-element 0)
+   :type (simple-array (unsigned-byte 128) (8)))
   (fault 0 :type u8)
   (mval 0 :type (unsigned-byte 256))              ; a memory-only operand (m64 ... m256)
   ;; the guest role (src/isa/x86/guest.lisp): the instruction's address, the next one's (a branch
@@ -55,7 +59,8 @@
   (fcw :width 16 :fields ((im 0) (dm 1) (zm 2) (om 3) (um 4) (pm 5) (pc 8 2) (rc 10 2)))
   (fsw :width 16 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (sf 6) (es 7) (c0 8) (c1 9) (c2 10)
                           (top 11 3) (c3 14) (b 15)))
-  (ftw :width 16))
+  (ftw :width 16)
+  (st :count 8 :width 80 :storage 128 :slot x86-st))
 
 ;; the faults a form raises, by meaning ((raise kind) in a body: docs/norm.md,
 ;; topic 3), with the code X86-FAULT records: the vector + 1 of [SDM] Vol. 3A,

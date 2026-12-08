@@ -14,9 +14,9 @@
 ;;;; defx86.lisp). A waiting form starts with X87-WAIT; FNINIT, FNCLEX,
 ;;;; FNSTCW, FNSTSW (gen/gp.lisp), FNSTENV, FNSAVE, FXSAVE and FXRSTOR do
 ;;;; not wait. FXSAVE and FXRSTOR are each mode's (their rows' odd names
-;;;; differ): src/isa/i386/x87f.lisp's.
+;;;; differ): src/isa/i386/x87f.lisp's, and x86-64's by opcode in guest.lisp.
 ;;;;
-;;;; One text for every x86 mode, as x87stack.lisp's: DEFINE-X87-FORMS
+;;;; One text for IA-32 and x86-64, as x87stack.lisp's: DEFINE-X87-FORMS
 ;;;; defines the forms in an x86 mode's package (X87-INSTANCE).
 
 (in-package :isa.x86)

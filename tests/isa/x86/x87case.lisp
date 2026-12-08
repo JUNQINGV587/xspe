@@ -2,12 +2,14 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The cases tests/isa/i386/x87diff.c had the host CPU run (x87cases.lisp,
-;;;; loaded before the mode's x87diff.lisp): each
+;;;; in the mode's package, loaded before the mode's x87diff.lisp): each
 ;;;; one's state made again in the guest (R7..R0 the eight values, TOP and
 ;;;; the tags of the N pushed, the FCW, the flags, the memory operand at
-;;;; [EAX]), its bytes run by the mode's step (the decoder and the
+;;;; [EAX] or [RAX]), its bytes run by the mode's step (the decoder and the
 ;;;; form), and the FCW, the FSW (the bits the page defines), the tag word,
 ;;;; ST(0) to ST(7), the flags' status bits and the memory compared with the
+;;;; CPU's. The host runs them in 64-bit mode, where an x87 instruction
+;;;; without REX is IA-32's, so the same cases check both descriptions.
 ;;;; The transcendental instructions' pages give each result within an
 ;;;; accuracy only (src/isa/x86/x87.lisp): a finite register of theirs may be
 ;;;; one unit in the last place from the CPU's (an Intel and an AMD core differ
