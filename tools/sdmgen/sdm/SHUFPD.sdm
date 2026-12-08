@@ -1,0 +1,32 @@
+# SHUFPD—Packed Interleave Shuffle of Pairs of Double Precision Floating-Point Values -- override
+# Erratum L-74: the Operation names the immediate IMM0, which the encoding calls imm8, and its legacy version names
+# its operands SRC1 and SRC2, which that form calls DEST and SRC. The same per form, under 'FORM <its Lisp name>'.
+@operation
+FORM shufpd.xmm.xmm/m128.imm8
+IF imm8[0] = 0
+    THEN TEMP[63:0] := DEST[63:0];
+    ELSE TEMP[63:0] := DEST[127:64]; FI;
+IF imm8[1] = 0
+    THEN TEMP[127:64] := SRC[63:0];
+    ELSE TEMP[127:64] := SRC[127:64]; FI;
+DEST[127:0] := TEMP[127:0];
+FORM vshufpd.xmm.xmm.xmm/m128.imm8
+IF imm8[0] = 0
+    THEN DEST[63:0] := SRC1[63:0];
+    ELSE DEST[63:0] := SRC1[127:64]; FI;
+IF imm8[1] = 0
+    THEN DEST[127:64] := SRC2[63:0];
+    ELSE DEST[127:64] := SRC2[127:64]; FI;
+FORM vshufpd.ymm.ymm.ymm/m256.imm8
+IF imm8[0] = 0
+    THEN DEST[63:0] := SRC1[63:0];
+    ELSE DEST[63:0] := SRC1[127:64]; FI;
+IF imm8[1] = 0
+    THEN DEST[127:64] := SRC2[63:0];
+    ELSE DEST[127:64] := SRC2[127:64]; FI;
+IF imm8[2] = 0
+    THEN DEST[191:128] := SRC1[191:128];
+    ELSE DEST[191:128] := SRC1[255:192]; FI;
+IF imm8[3] = 0
+    THEN DEST[255:192] := SRC2[191:128];
+    ELSE DEST[255:192] := SRC2[255:192]; FI;
