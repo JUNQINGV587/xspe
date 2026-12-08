@@ -12,3 +12,9 @@ if(XSPE_MACHINE STREQUAL "ps5" AND TARGET ${XSPE_PREFIX})
             -P ${CMAKE_CURRENT_LIST_DIR}/load.cmake)
     set_tests_properties(ps5_load PROPERTIES TIMEOUT 120)
 endif()
+
+# the kernel's virtual ranges (sceKernelReserveVirtualRange, sceKernelVirtualQuery) lowered with the unix
+# resolute, in a build of the PS5 with its HLE (vrange.lisp)
+if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
+    xspe_lower_run(ps5_vrange vrange NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/vrange.lisp)
+endif()

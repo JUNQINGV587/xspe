@@ -1,0 +1,21 @@
+sceKernelReserveVirtualRange 1 MiB 0
+  aligned 1
+sceKernelMapFlexibleMemory 64 KiB 0
+sceKernelSetVirtualRangeName 0
+sceKernelVirtualQuery the reserved range's middle, flags 0 0
+  start +0 end +100000 prot 0 flags 0 name ''
+sceKernelVirtualQuery size 64 80020016
+sceKernelVirtualQuery next 0
+  start +0 end +100000 prot 0 flags 0 name ''
+sceKernelVirtualQuery next 0
+  start +100000 end +110000 prot 3 flags 11 name 'Heap'
+sceKernelVirtualQuery next 8002000D
+sceKernelAllocateMainDirectMemory 2 MiB type 3 0
+sceKernelAllocateDirectMemory 16 KiB type 0 0
+sceKernelDirectMemoryQuery size 16 80020016
+sceKernelDirectMemoryQuery the first block's end, flags 0 0
+sceKernelDirectMemoryQuery next 0
+  start +0 end +200000 type 3
+sceKernelDirectMemoryQuery next 0
+  start +200000 end +204000 type 0
+sceKernelDirectMemoryQuery next 8002000D

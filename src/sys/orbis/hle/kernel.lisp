@@ -81,19 +81,149 @@
 
 (defhle "libkernel" "sceKernelGetDirectMemorySize" () +direct-memory-size+)
 
-;; (start end len align type *out): the range's offset (its address less +kmem-base+)
-(defhle "libkernel" "sceKernelAllocateDirectMemory" (start end len align type out)
+;;; The direct memory allocated, as sceKernelDirectMemoryQuery reports it: each block's offset,
+;;; length and memory type. The query (offset flags *info size): the block holding the offset (flags
+;;; 0) or that or the next one (1); info {start, end: offsets; memory type, s32} of 24 bytes; no
+;;; block, EACCES ([KYTYPS5] src/kernel/memory.cpp). Releasing does not remove one.
+(defconstant +dblocks+ 512)
+(declaim (type (simple-array u64 (512)) *db-start* *db-len*) (type (simple-array u32 (512)) *db-type*)
+         (type u32 *db-count*))
+(defparameter *db-start* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *db-len* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *db-type* (make-array 512 :element-type 'u32 :initial-element 0))
+(defparameter *db-count* 0)
+
+(defun direct-alloc (len align type out)
+  "LEN bytes of direct memory, ALIGN-aligned, of memory TYPE; their offset to *OUT -> 0 or EAGAIN"
+  (declare (type u64 len align type out))
   (let ((p (kmem-alloc len (if (= align 0) #x4000 align))))
     (if (= p 0)
         #x80020009                       ; SCE_KERNEL_ERROR_EAGAIN
-        (progn (mem-write 64 out (- p +kmem-base+) :le) 0))))
+        (let ((i (min *db-count* (- +dblocks+ 1))))
+          (setf (aref *db-start* i) (- p +kmem-base+) (aref *db-len* i) len (aref *db-type* i) (wrap 32 type))
+          (setq *db-count* (min +dblocks+ (+ i 1)))
+          (mem-write 64 out (- p +kmem-base+) :le)
+          0))))
+
+;; (start end len align type *out): the range's offset (its address less +kmem-base+)
+(defhle "libkernel" "sceKernelAllocateDirectMemory" (start end len align type out)
+  (direct-alloc len align type out))
+;; (len align type *out): the same, anywhere in the direct memory
+(defhle "libkernel" "sceKernelAllocateMainDirectMemory" (len align type out)
+  (direct-alloc len align type out))
+
+(defhle "libkernel" "sceKernelDirectMemoryQuery" (offset flags info size)
+  (let ((r -1))
+    (declare (type (signed-byte 32) r))
+    (dotimes (i *db-count*)
+      (when (and (> (+ (aref *db-start* i) (aref *db-len* i)) offset)
+                 (or (= flags 1) (<= (aref *db-start* i) offset))
+                 (or (< r 0) (< (aref *db-start* i) (aref *db-start* r))))
+        (setq r i)))
+    (cond ((or (= info 0) (/= size 24) (> flags 1) (logbitp 63 offset)) #x80020016)   ; EINVAL
+          ((< r 0) #x8002000D)                                                        ; EACCES
+          (t (mem-write 64 info (aref *db-start* r) :le)
+             (mem-write 64 (+ info 8) (+ (aref *db-start* r) (aref *db-len* r)) :le)
+             (mem-write 32 (+ info 16) (aref *db-type* r) :le)
+             (mem-write 32 (+ info 20) 0 :le)
+             0))))
+(defhle "libkernel" "sceKernelCheckedReleaseDirectMemory" (start len) 0)
+;; (*size): the flexible memory the process is given, the first part of the kernel's range
+(defhle "libkernel" "sceKernelConfiguredFlexibleMemorySize" (out)
+  (mem-write 64 out (- +kmem-end+ +kmem-base+) :le)
+  0)
+;; (addr *start *end): the thread stacks' range when ADDR lies in it, else 0 and 0
+(defhle "libkernel" "sceKernelIsStack" (addr start end)
+  (let ((in (and (>= addr +stack-base+) (< addr +stack-end+))))
+    (when (/= start 0) (mem-write 64 start (if in +stack-base+ 0) :le))
+    (when (/= end 0) (mem-write 64 end (if in +stack-end+ 0) :le))
+    0))
+;; no sanitizer: none enabled, no replacement functions
+(defhle "libkernel" "sceKernelIsAddressSanitizerEnabled" () 0)
+(defhle "libkernel" "sceKernelGetSanitizerMallocReplaceExternal" () 0)
+(defhle "libkernel" "sceKernelGetSanitizerNewReplaceExternal" () 0)
+
+;;; The ranges a program mapped or reserved, as sceKernelVirtualQuery reports them (a program walks
+;;; them, asking each time for the range at or after an address). A range is its start and end, its
+;;; direct memory offset, protection and kind; its name is the guest's string the call named (32
+;;; bytes at most), 0 when none. Unmapping does not remove one (nothing is freed: kmem-alloc).
+;;; struct SceKernelVirtualQueryInfo (72 bytes): start 0, end 8, offset 16, protection 24 (s32),
+;;; memory type 28, the bits flexible 0, direct 1, stack 2, pooled 3, committed 4 at 32, the name at
+;;; 36 (32 bytes); the flags 0 (the range holding the address) and 1 (that, or the next one); no
+;;; range, EACCES ([KYTYPS5] src/kernel/memory.h, memory.cpp).
+(defconstant +vranges+ 512)
+(defconstant +vr-flexible+ 0)
+(defconstant +vr-direct+ 1)
+(defconstant +vr-reserved+ 2)
+(declaim (type (simple-array u64 (512)) *vr-start* *vr-end* *vr-offset* *vr-name*)
+         (type (simple-array u32 (512)) *vr-prot* *vr-kind*) (type u32 *vr-count*))
+(defparameter *vr-start* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *vr-end* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *vr-offset* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *vr-name* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *vr-prot* (make-array 512 :element-type 'u32 :initial-element 0))
+(defparameter *vr-kind* (make-array 512 :element-type 'u32 :initial-element 0))
+(defparameter *vr-count* 0)
+
+(defun vrange-add (start len offset prot kind name)
+  "record the range of LEN bytes at START (the last one dropped when the table is full)"
+  (declare (type u64 start len offset prot kind name))
+  (when (and (/= start 0) (/= len 0))
+    (let ((i (min *vr-count* (- +vranges+ 1))))
+      (setf (aref *vr-start* i) start (aref *vr-end* i) (+ start len) (aref *vr-offset* i) offset
+            (aref *vr-prot* i) (wrap 32 prot) (aref *vr-kind* i) (wrap 32 kind) (aref *vr-name* i) name)
+      (setq *vr-count* (min +vranges+ (+ i 1)))))
+  nil)
+
+(defun vrange-find (addr next)
+  "the range holding ADDR, or (NEXT 1) the first that ends after it -> its index, or -1"
+  (declare (type u64 addr next))
+  (let ((r -1))
+    (declare (type (signed-byte 32) r))
+    (dotimes (i *vr-count*)
+      (when (and (> (aref *vr-end* i) addr) (or (= next 1) (<= (aref *vr-start* i) addr))
+                 (or (< r 0) (< (aref *vr-start* i) (aref *vr-start* r))))
+        (setq r i)))
+    r))
+
+(defhle "libkernel" "sceKernelVirtualQuery" (addr flags info size)
+  (let ((i (if (or (= info 0) (/= size 72) (> flags 1)) -2 (vrange-find addr flags))))
+    (cond ((= i -2) #x80020016)                                  ; EINVAL
+          ((< i 0) #x8002000D)                                   ; EACCES
+          (t (let ((k (aref *vr-kind* i)) (name (aref *vr-name* i)))
+               (guest-zero (wrap 32 info) 72)
+               (mem-write 64 info (aref *vr-start* i) :le)
+               (mem-write 64 (+ info 8) (aref *vr-end* i) :le)
+               (mem-write 64 (+ info 16) (aref *vr-offset* i) :le)
+               (mem-write 32 (+ info 24) (aref *vr-prot* i) :le)
+               (mem-write 32 (+ info 32) (case k (0 #b10001) (1 #b10010) (t 0)) :le)
+               (when (/= name 0)
+                 (guest-move (wrap 32 (+ info 36)) (wrap 32 name) (cstr-len (wrap 32 name) 31)))
+               0)))))
+
+;; (*addr len flags align): a range of addresses kept for later fixed mappings; MAP_FIXED (#x10)
+;; takes *addr as it is
+(defhle "libkernel" "sceKernelReserveVirtualRange" (addr len flags align)
+  (let ((p (if (and (logbitp 4 flags) (/= (mem-read 64 addr :le) 0))
+               (mem-read 64 addr :le)
+               (kmem-alloc len (if (= align 0) #x4000 align)))))
+    (if (= p 0)
+        #x8002000C
+        (progn (mem-write 64 addr p :le) (vrange-add p len 0 0 +vr-reserved+ 0) 0))))
+;; (addr len name): the name of a range
+(defhle "libkernel" "sceKernelSetVirtualRangeName" (addr len name)
+  (let ((i (vrange-find addr 0)))
+    (when (>= i 0) (setf (aref *vr-name* i) name))
+    0))
 
 ;; (*addr len prot flags offset align): mapped where it was allocated
 (defhle "libkernel" "sceKernelMapDirectMemory" (addr len prot flags offset align)
   (mem-write 64 addr (+ +kmem-base+ offset) :le)
+  (vrange-add (+ +kmem-base+ offset) len offset prot +vr-direct+ 0)
   0)
 (defhle "libkernel" "sceKernelMapNamedDirectMemory" (addr len prot flags offset align)
   (mem-write 64 addr (+ +kmem-base+ offset) :le)
+  (vrange-add (+ +kmem-base+ offset) len offset prot +vr-direct+ (stack-arg 0))
   0)
 (defhle "libkernel" "sceKernelReleaseDirectMemory" (start len) 0)
 (defhle "libkernel" "sceKernelMunmap" (addr len) 0)
@@ -102,11 +232,13 @@
 (defhle "libkernel" "sceKernelMapFlexibleMemory" (addr len prot flags)
   (let ((p (kmem-alloc len #x4000)))
     (mem-write 64 addr p :le)
+    (vrange-add p len 0 prot +vr-flexible+ 0)
     (if (= p 0) #x8002000C 0)))      ; SCE_KERNEL_ERROR_ENOMEM
-;; (*addr len prot flags name): the same, the name kept nowhere
+;; (*addr len prot flags name): the same, named
 (defhle "libkernel" "sceKernelMapNamedFlexibleMemory" (addr len prot flags name)
   (let ((p (kmem-alloc len #x4000)))
     (mem-write 64 addr p :le)
+    (vrange-add p len 0 prot +vr-flexible+ name)
     (if (= p 0) #x8002000C 0)))
 
 ;;; ---- files ----------------------------------------------------------------------------------
