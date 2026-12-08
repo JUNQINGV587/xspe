@@ -919,6 +919,7 @@ for instruction, its time included.
 | events: a block runs when the most its instructions but the last may cost (7 a fetch, 6 a load, 45 a wait) ends before the next event, so every event falls between two blocks as between the same two steps | `rec-worst`, `rec-run-block` |
 | a block starts with no interrupt pending, no DMA burst running, the cache not isolated, no load in flight and no delay slot; an interpreted instruction that makes an interrupt pending (MTC0, RFE) leaves it | `rec-may-run-p`, `rec-step` |
 | code written in RAM (the CPU, DMA, the HLE BIOS: every `ram-write`) drops the blocks that can hold it, per 256-byte line; a block's store into one leaves it | `src/sys/ps1/sched.lisp` (`code-write`), `rec-code-check` |
+| blocks link (above, "A guest through block.lisp's hooks") within the cycles before the next event, less one, each block counted at the most all its instructions may cost (`rec-chain-cost`); the exit tests what a normal end may leave otherwise than a block's start asks: a load in flight (the last instruction a load) and SR.IsC (an interpreted MTC0); the run's cycles are charged block after block, found by their cells, and an interpreted instruction gets its place in the run | `rec-emit-link-guard`, `rec-account`, `rec-run-block` |
 
 **Coverage** (`isel_r3000ax86`, every plan proved by SAT): 23 of 24
 instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
@@ -936,7 +937,8 @@ instructions (the covered ones, loads from RAM and the scratchpad, I_STAT,
 stores, LWL and LWR, the multiplier, overflows and address errors into an
 exception handler, forward branches), each run for 6000 instructions on
 the machine with its events, cached and uncached, and a loop that rewrites
-its own code: the recompiled machine ends in the interpreted machine's
+its own code, and one whose loop rewrites a block that a block of the next
+line goes on into: the recompiled machine ends in the interpreted machine's
 state, time and cache tags.
 
 ## The Allegrex on x86-64 (the PSP)
