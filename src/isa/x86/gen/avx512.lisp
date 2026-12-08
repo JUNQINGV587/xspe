@@ -1914,7 +1914,7 @@
 (defx86 vshufpd.xmm.xmm.xmm/m128.imm8~2 "EVEX.128.66.0F.W1 C6 /r ib"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))
   (:asm "VSHUFPD xmm1, xmm2, xmm3/m128, imm8") (:page "SHUFPD") (:vlen 128) (:cpuid :avx512vl :avx512f)
-  (:unread "two Operation sections for this form"))
+  (:unread "no FORM section of the override for this form"))
 
 (defx86 vshufps.xmm.xmm.xmm/m128.imm8~2 "EVEX.128.0F.W0 C6 /r ib"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))

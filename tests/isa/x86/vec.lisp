@@ -235,8 +235,8 @@
   (check "vgf2p8affineqb q1=id ^ 0x63 on 0x53" (ldb (byte 8 64) (xmm 0)) (logxor #x53 #x63))
   (check "vgf2p8affineqb clears upper ymmh" (aref (x86-ymmh *cpu*) 0) 0))
 
-;;; the forms tools/sdmgen/sdm's override pages read (PTEST, VTESTPD/VTESTPS, PMINUD), each value worked out
-;;; from the SDM's Operation by hand
+;;; the forms tools/sdmgen/sdm's override pages read (PTEST, VTESTPD/VTESTPS, PMINUD, SHUFPD), each value worked
+;;; out from the SDM's Operation by hand
 (defun flags-on ()
   "PF, AF, SF and OF set, by an ADD that overflows, so that a form that clears them shows it"
   (setf (aref (x86-gprs *cpu*) 0) #x7FFFFFFFFFFFFFFF (aref (x86-gprs *cpu*) 1) 1)
@@ -286,6 +286,18 @@
 (fresh 0 (lanes 32 9 0 0 0 0 0 0 #xFFFFFFFF) (lanes 32 3 0 0 0 0 0 0 7))
 (x86-run vpminud.ymm.ymm.ymm/m256 0 1 2)
 (check "vpminud ymm" (ymm 0) (lanes 32 3 0 0 0 0 0 0 7))
+(fresh 0 (lanes 64 10 11) (lanes 64 20 21))
+(x86-run vshufpd.xmm.xmm.xmm/m128.imm8 0 1 2 2)
+(check "vshufpd xmm imm 2" (ymm 0) (lanes 64 10 21))
+(fresh 0 (lanes 64 10 11) (lanes 64 20 21))
+(x86-run vshufpd.xmm.xmm.xmm/m128.imm8 0 1 2 1)
+(check "vshufpd xmm imm 1" (ymm 0) (lanes 64 11 20))
+(fresh 0 (lanes 64 10 11 12 13) (lanes 64 20 21 22 23))
+(x86-run vshufpd.ymm.ymm.ymm/m256.imm8 0 1 2 #b1010)
+(check "vshufpd ymm imm 1010b" (ymm 0) (lanes 64 10 21 12 23))
+(fresh (lanes 64 10 11) (lanes 64 20 21))
+(x86-run shufpd.xmm.xmm/m128.imm8 0 1 1)
+(check "shufpd" (xmm 0) (lanes 64 11 20))
 
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 vector checks failed" *failed*))

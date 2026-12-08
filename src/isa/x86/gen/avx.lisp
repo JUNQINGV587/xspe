@@ -4495,12 +4495,28 @@
 (defx86 vshufpd.xmm.xmm.xmm/m128.imm8 "VEX.128.66.0F.WIG C6 /r ib"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))
   (:asm "VSHUFPD xmm1, xmm2, xmm3/m128, imm8") (:page "SHUFPD") (:vlen 128) (:cpuid :avx)
-  (:unread "the name IMM0"))
+  (if (= (bit-at src3 0) 0)
+      (setq dest (dpb (wrap 64 src1) (byte 64 0) dest))
+      (setq dest (dpb (bit-field src1 64 64) (byte 64 0) dest)))
+  (if (= (bit-at src3 1) 0)
+      (setq dest (dpb (wrap 64 src2) (byte 64 64) dest))
+      (setq dest (dpb (bit-field src2 64 64) (byte 64 64) dest))))
 
 (defx86 vshufpd.ymm.ymm.ymm/m256.imm8 "VEX.256.66.0F.WIG C6 /r ib"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256) (src3 :imm imm 8 :r))
   (:asm "VSHUFPD ymm1, ymm2, ymm3/m256, imm8") (:page "SHUFPD") (:vlen 256) (:cpuid :avx)
-  (:unread "the name IMM0"))
+  (if (= (bit-at src3 0) 0)
+      (setq dest (dpb (wrap 64 src1) (byte 64 0) dest))
+      (setq dest (dpb (bit-field src1 64 64) (byte 64 0) dest)))
+  (if (= (bit-at src3 1) 0)
+      (setq dest (dpb (wrap 64 src2) (byte 64 64) dest))
+      (setq dest (dpb (bit-field src2 64 64) (byte 64 64) dest)))
+  (if (= (bit-at src3 2) 0)
+      (setq dest (dpb (bit-field src1 128 64) (byte 64 128) dest))
+      (setq dest (dpb (bit-field src1 192 64) (byte 64 128) dest)))
+  (if (= (bit-at src3 3) 0)
+      (setq dest (dpb (bit-field src2 128 64) (byte 64 192) dest))
+      (setq dest (dpb (bit-field src2 192 64) (byte 64 192) dest))))
 
 (defx86 vshufps.xmm.xmm.xmm/m128.imm8 "VEX.128.0F.WIG C6 /r ib"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))
@@ -6786,4 +6802,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 688 forms: 580 with semantics, 108 unread
+;;; 688 forms: 582 with semantics, 106 unread

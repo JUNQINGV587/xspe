@@ -2210,7 +2210,14 @@
 (defx86 shufpd.xmm.xmm/m128.imm8 "66 0F C6 /r ib"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
   (:asm "SHUFPD xmm1, xmm2/m128, imm8") (:page "SHUFPD") (:vlen 128) (:cpuid :sse2)
-  (:unread "the name IMM0"))
+  (let ((temp 0))
+    (if (= (bit-at src2 0) 0)
+        (setq temp (dpb (wrap 64 dest) (byte 64 0) temp))
+        (setq temp (dpb (bit-field dest 64 64) (byte 64 0) temp)))
+    (if (= (bit-at src2 1) 0)
+        (setq temp (dpb (wrap 64 src1) (byte 64 64) temp))
+        (setq temp (dpb (bit-field src1 64 64) (byte 64 64) temp)))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 shufps.xmm.xmm/m128.imm8 "NP 0F C6 /r ib"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -2401,4 +2408,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 281 forms: 240 with semantics, 41 unread
+;;; 281 forms: 241 with semantics, 40 unread
