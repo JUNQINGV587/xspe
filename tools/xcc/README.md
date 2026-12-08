@@ -78,7 +78,7 @@ of the first word (`0x10000`). The image is the code, then the data.
 (`src/sys/cbc`, `kit [options] OUT [-- ARGS]`): eight 64-bit little-endian
 words, the magic `CBCEXE02`, the base, the entry, the number of words, the
 flags (bit 0 the native memory mode of an ahead-of-time image), the size of
-the TLS block and the address and size of its initial values, then the
+the TLS block and the address and size of its initial values (below), then the
 words. The entry is `__xcc_start` (`libc/start.c`, which calls
 `main` and `exit`), so the files must hold it; without it the program is
 refused. `--exe` takes no `--tree`, `--lisp`, `--image` or `-o`.
