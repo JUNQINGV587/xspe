@@ -280,6 +280,8 @@
   (rec-emit-m form 0 (rec-reg :context) (rec-no-index) 1 disp 0 imm)
   nil)
 
+;; a guest's glue (a32x86.lisp, mips.lisp, ppci386.lisp) defines these again over its own state
+(declaim (notinline rec-gpr-off rec-fpr-off rec-pc-off rec-npc-off))
 (defun rec-gpr-off (g)
   "the offset of the translated guest's GPR G in its state"
   (declare (type u16 g))

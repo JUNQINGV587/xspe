@@ -131,6 +131,7 @@
 
 (when-a32-has (:cp15)
 
+(declaim (notinline arm-cp15-written))
 (defun arm-cp15-written (cpu key value)
   "a CP15 register written by MCR (or a wait for interrupt, KEY #x0704 or #x0782):
    the machine's hook (the header); this default does nothing"

@@ -369,6 +369,7 @@
 ;; A thread's A64 code: until an exception, a jump to 0 or MAX instructions -> how many ran. The
 ;; interpreter runs them; the recompiler (src/rec/a64x86.lisp, loaded after this) redefines it to run
 ;; blocks of recompiled code, with the same contract.
+(declaim (notinline os-run))
 (defun os-run (cpu max)
   (declare (type a64 cpu) (type (unsigned-byte 32) max))
   (a64-run cpu 0 max))

@@ -228,6 +228,7 @@
 ;; ran. The interpreter steps one; the recompiler (src/rec/a32x86.lisp,
 ;; loaded after this) redefines it to run a block of recompiled code. A
 ;; block never holds a thunk (an address the loop below dispatches first).
+(declaim (notinline cpu-steps))
 (defun cpu-steps (c max)
   (declare (type arm c) (type u64 max) (ignore max))
   (arm-step c)

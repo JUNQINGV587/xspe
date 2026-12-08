@@ -32,6 +32,7 @@
 (defparameter *present-input-refused* 0); buffers not staged: no room, or the machine gave no bytes
 (defparameter *present-input-cut* 0)    ; buffers staged for their first +PRESENT-INPUT-MOST+ bytes only
 
+(declaim (notinline present-guest-put))
 (defun present-guest-put (at address bytes)
   "BYTES of guest memory at ADDRESS into the upload space at AT -> 1, or 0 when no machine gives them (here). A
    machine defines it again over its memory"

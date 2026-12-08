@@ -84,6 +84,7 @@
   (ds2-reset)
   nil)
 
+(declaim (notinline sio2-device)) ; a test plugs in its own (tests/sys/ps2/sio2.lisp)
 (defun sio2-device (port n)
   "the device on PORT answers the N bytes of *SIO2-CMD* in *SIO2-ANS* -> 1, or 0 with no device there: the pads on
    ports 0 and 1 (ds2.lisp), the memory cards on 2 and 3 (mcard.lisp)"
