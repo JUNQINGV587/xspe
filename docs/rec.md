@@ -956,6 +956,7 @@ instruction.
 | a block starts from RAM through the segments 00000000h and 80000000h, outside a delay slot (bd, slotk) and with no FPU compare's hazard counting (fcch: the step counts it, a native instruction does not); an interpreted compare leaves the block | `rec-phys`, `rec-may-run-p`, `rec-step` |
 | the run's slice (up to the next vblank): a block runs only when its length fits in what is left, so the vblank and the HLE's calls come between the same two instructions | `sys.psp::cpu-steps` (cpu.lisp, redefined by psp.lisp) |
 | code written in RAM (a store of the CPU, an HLE call's: `hle-write`) drops the blocks that can hold it, per 256-byte line; a block's store into one leaves it | `src/sys/psp/bus.lisp` (`code-write`), `rec-code-check` |
+| blocks link (above, "A guest through block.lisp's hooks") within what is left of the slice: a normal end leaves no delay slot, no hazard and no store into code (an instruction that would leaves) | `sys.psp::cpu-steps` |
 
 **Coverage** (`isel_allegrexx86`, every plan proved by SAT): 36 of 39
 instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
@@ -975,7 +976,8 @@ instructions (the covered ones, loads from RAM, VRAM and the scratchpad,
 aligned and not, stores, LWL and LWR, the multiplier with MADD, CLZ, SEB,
 SEH, MTC1 and C.EQ.S, overflows, forward branches and jumps, likely ones
 too), each run for 6000 instructions or to its first exception by the
-machine's `cpu-steps`, and a loop that rewrites its own code: the
+machine's `cpu-steps`, a loop that rewrites its own code, and one whose loop
+rewrites a block that a block of the next line goes on into: the
 recompiled machine ends in the interpreted machine's state (slotk, slota
 and fcch included). The pspautotests programs (`psp_auto_*`) run
 recompiled.
