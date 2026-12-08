@@ -134,6 +134,20 @@ RUNNER = {
                                 '    ${CMAKE_CURRENT_LIST_DIR}/../aa/main.lisp)\n',
     'src/sys/dd/README.md': '# dd\n\nIts options are aa\'s.\n\n<!-- modes -->\nModes: `hle`.\n',
 }
+# a shared option a build may leave out: refused there with its words (src/run/cli.lisp's :refuse), its row in
+# docs/run.md all the same
+REFUSES = {
+    'src/run/machine.lisp': (
+        '(defparameter *shared-settings*',
+        '(defun probe-option ()\n'
+        '  (if (member :probe (core::build-features))\n'
+        '      \'(:path "--probe" *opt-probe* "FILE" "a probe")\n'
+        '      \'(:refuse "--probe" "this kit was built without --probe (-DX_PROBE=ON puts it in a build)")))\n'
+        '(defparameter *shared-settings*',
+    ),
+    'docs/run.md': ('| `--help` | off | this text |\n', '| `--help` | off | this text |\n| `--probe FILE` | none | a probe |\n'),
+}
+REFUSAL = 'kit: this kit was built without --probe (-DX_PROBE=ON puts it in a build); kit --help lists the options'
 
 # CASE: name, {file: (old, new) or new text or None to remove}, the text one failure line must hold ('' for none),
 # and whether the failures are that one alone
@@ -404,12 +418,32 @@ def main():
             kit.write_text(f'#!/bin/sh\ncat "{root}/help.txt"\n', encoding='utf-8')
             kit.chmod(kit.stat().st_mode | stat.S_IXUSR)
             bad.append(verdict(name, want, *run(root, '--kit', str(kit), '--machine', 'dd')))
+    # a build without an option that may be left out: --help does not list it, and the binary refuses it
+    for name, text, refuses, want in [
+        ('a binary built without an option it refuses', HELP, True, ''),
+        ('a binary built with an option a build may leave out', HELP.replace('  --help ', '  --probe FILE           a probe\n  --help '), False, ''),
+        (
+            'a binary that neither lists nor refuses an option a build may leave out',
+            HELP,
+            False,
+            'docs/run.md: --probe is in the shared table, ',
+        ),
+    ]:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            make(root, REFUSES)
+            kit = root / 'kit'
+            (root / 'help.txt').write_text(text, encoding='utf-8')
+            refusal = f'if [ "$1" = --probe ]; then echo "{REFUSAL}" >&2; exit 1; fi\n' if refuses else ''
+            kit.write_text(f'#!/bin/sh\n{refusal}cat "{root}/help.txt"\n', encoding='utf-8')
+            kit.chmod(kit.stat().st_mode | stat.S_IXUSR)
+            bad.append(verdict(name, want, *run(root, '--kit', str(kit), '--machine', 'aa')))
     bad = [b for b in bad if b]
     for b in bad:
         print(b)
     if bad:
         return 1
-    print(f'OK: {len(CASES)} trees (a new machine among them), --index, {len(KIT_CASES) + 2} binaries')
+    print(f'OK: {len(CASES)} trees (a new machine among them), --index, {len(KIT_CASES) + 5} binaries')
     return 0
 
 
