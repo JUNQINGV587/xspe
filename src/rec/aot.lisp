@@ -214,7 +214,7 @@
 ;; the block just written (*rec-code*, *rec-pos* bytes, ENTRY its entry) for KEY, its address: its bytes
 ;; at the end of .text, its noted entries the object's relocations, its place in cbc_aot_table
 (defun rec-aot-commit (key n entry mask)
-  (declare (type u64 key mask) (type u32 n entry) (ignore n mask))
+  (declare (type u64 key mask) (type u32 n entry) (ignore mask))
   (when (> *rec-aot-nrel* 256)
     (aot-refuse-start) (host-write-string "the block at ") (host-write-hex key 8)
     (host-write-string " calls more than 256 runtime entries") (host-newline)
@@ -235,6 +235,9 @@
                               (if (= kind 0) *aot-step-sym* (wrap 32 (aref *rec-aot-rel-addr* k)))
                               elfout:+r-x86-64-plt32+ (ldb (byte 64 0) -4)))))
     (aot-table-set key (+ at entry))
+    ;; the word after it starts a block too: a conditional branch's fallthrough, a block cut at its length,
+    ;; the return of an hcall (aot-run goes on to it, a later address)
+    (aot-mark (+ key (* 8 n)))
     (setq *aot-blocks* (+ *aot-blocks* 1))
     1))
 
