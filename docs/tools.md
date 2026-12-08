@@ -28,6 +28,7 @@ documentation holds this page to the folders of `tools/`
 |---|---|---|
 | `tools/ctil` | The Clisp TranspILer, C99: the reader, the evaluator that runs the build-time Lisp (macros, `src/isel`'s searches and proofs, its SAT solver), the lowering of the static subset to C99, and the resolutes (`resolute/`), the C that implements the host interfaces of a platform | [ctil.md](ctil.md), [lisp.md](lisp.md) |
 | `tools/xcc` | C source to the C bitcode of `src/isa/cbc`, so that a test builds its program with no toolchain for the guest; built with `-DXSPE_BUILD_XCC=ON` | [tools/xcc/README.md](../tools/xcc/README.md), [src/isa/cbc/README.md](../src/isa/cbc/README.md) |
+| `tools/cbcaot` | an image `xcc --native --exe` made, ahead of time: every block through the recompiler's cbc pair (`src/rec/aot.lisp`) into an ELF object, which links with its runtime (`libcbcaot_rt.a`) into a binary of its own; built with `-DXSPE_BUILD_XCC=ON`, on x86-64 with the unix resolute | [tools/xcc/README.md](../tools/xcc/README.md#ahead-of-time) |
 
 ## Generators: an ISA from its specification
 
