@@ -14,10 +14,10 @@
   (ask h what 3)
   (list (sext 32 (reply32 0)) (reply32 1)))
 ;; a buffer in (0x21, AutoSelect) comes as an A descriptor and an empty X one, as the SDK sends a large one
-(defun fill (a n b) (dotimes (i n) (ww8 (+ a i) b)))
+(defun buf-fill (a n b) (dotimes (i n) (ww8 (+ a i) b)))
 (defun sockaddr (a family port-be b0 b1 b2 b3)
   "the guest's sockaddr_in at A: FreeBSD's layout"
-  (fill a 16 0)
+  (buf-fill a 16 0)
   (ww8 a 16) (ww8 (+ a 1) family) (ww8 (+ a 2) (ldb (byte 8 8) port-be)) (ww8 (+ a 3) (ldb (byte 8 0) port-be))
   (ww8 (+ a 4) b0) (ww8 (+ a 5) b1) (ww8 (+ a 6) b2) (ww8 (+ a 7) b3))
 (defun timeval (a sec usec) (ww64 a (ldb (byte 64 0) sec)) (ww64 (+ a 8) (ldb (byte 64 0) usec)))
@@ -57,12 +57,12 @@
 (sockaddr +in+ 2 0 127 0 0 1)
 (check "Bind to 127.0.0.1, port 0" (bsd *bsd* "Bind" 13 (list *l*) :a (list (list +in+ 16)) :x (list (list 0 0 0))) '(0 0))
 (check "a second Bind: EINVAL" (bsd *bsd* "Bind again" 13 (list *l*) :a (list (list +in+ 16)) :x (list (list 0 0 0))) '(-1 22))
-(fill +out+ 32 #xEE)
+(buf-fill +out+ 32 #xEE)
 (check "GetSockName: 16 bytes" (bsd *bsd* "GetSockName" 16 (list *l*) :b (list (list +out+ 16))) '(0 0))
 (check "the length 16" (reply32 2) 16)
 (check "16, AF_INET, a port of the kit's (49152), 127.0.0.1"
        (loop for i below 8 collect (wr8 (+ +out+ i))) '(16 2 #xC0 0 127 0 0 1))
-(fill +out+ 32 #xEE)
+(buf-fill +out+ 32 #xEE)
 (check "GetSockName into 8 bytes" (bsd *bsd* "GetSockName, 8 bytes" 16 (list *l*) :b (list (list +out+ 8))) '(0 0))
 (check "the address cut, and the length cut: 8, the byte after it as it was"
        (list (reply32 2) (wr8 (+ +out+ 4)) (wr8 (+ +out+ 8))) '(8 127 #xEE))
@@ -94,7 +94,7 @@
 (timeval +in+ 0 250000)
 (check "SO_RCVTIMEO {0, 250000}" (bsd *bsd* "SetSockOpt SO_RCVTIMEO" 21 (list *u* #xFFFF #x1006) :a (list (list +in+ 16)) :x (list (list 0 0 0)))
        '(0 0))
-(fill +out+ 32 #xEE)
+(buf-fill +out+ 32 #xEE)
 (bsd *bsd* "GetSockOpt SO_RCVTIMEO" 17 (list *u* #xFFFF #x1006) :b (list (list +out+ 16)))
 (check "read back, a timeval of 16 bytes" (list (reply32 2) (wr64 +out+) (wr64 (+ +out+ 8))) '(16 0 250000))
 (timeval +in+ 0 1000000)
@@ -145,7 +145,7 @@
 (defparameter *k* (first (bsd *bsd* "Socket(AF_INET, SOCK_STREAM)" 2 '(2 1 0))))
 (sockaddr +in+ 2 *port* 127 0 0 1)
 (check "Connect to the listener" (bsd *bsd* "Connect" 14 (list *k*) :a (list (list +in+ 16)) :x (list (list 0 0 0))) '(0 0))
-(fill +out+ 32 #xEE)
+(buf-fill +out+ 32 #xEE)
 (defparameter *a* (bsd *bsd* "Accept" 12 (list *l*) :b (list (list +out+ 16))))
 (check "Accept: a new descriptor, the peer's address of 16 bytes, 127.0.0.1"
        (list (> (first *a*) *k*) (second *a*) (reply32 2) (wr8 (+ +out+ 1)) (wr8 (+ +out+ 4))) '(t 0 16 2 127))
@@ -160,13 +160,13 @@
 ;; pollfds: fd, events, revents
 (defun pollfd (a fd events) (ww32 a (ldb (byte 32 0) fd)) (ww32 (+ a 4) events))
 (pollfd +in+ *a* #x41) (pollfd (+ +in+ 8) *k* #x4) (pollfd (+ +in+ 16) 77 1) (pollfd (+ +in+ 24) -1 1)
-(fill +out+ 32 #xEE)
+(buf-fill +out+ 32 #xEE)
 (check "Poll: IN on the accepted end, OUT on the other, NVAL for 77 (counted), none for -1"
        (list (bsd *bsd* "Poll" 6 (list 4 0) :a (list (list +in+ 32)) :x (list (list 0 0 0)) :b (list (list +out+ 32)))
              (loop for i below 4 collect (ldb (byte 16 16) (wr32 (+ +out+ (* 8 i) 4)))))
        '((3 0) (#x41 4 #x20 0)))
 (check "Poll of no entries: -1, errno 0 (Eden)" (bsd *bsd* "Poll, none" 6 (list 0 0) :a (list (list 0 0)) :x (list (list 0 0 0)) :b (list (list 0 0))) '(-1 0))
-(fill +in+ 32 0) (fill +out+ 32 #xEE)
+(buf-fill +in+ 32 0) (buf-fill +out+ 32 #xEE)
 (ww8 +in+ (ash 1 *a*)) (ww8 (+ +in+ 8) (ash 1 *k*))
 (defun select-raw (nfds sec usec null) (list nfds 0 (lo sec) (hi sec) (lo usec) (hi usec) null 0))
 (check "Select: the accepted end readable, the other writable, 2 bits"
@@ -179,7 +179,7 @@
 (check "Select of a descriptor not open: EBADF"
        (bsd *bsd* "Select, 77" 5 (select-raw 78 0 0 0) :a (list (list +in+ 10) (list 0 0) (list 0 0))
             :x (list (list 0 0 0) (list 0 0 1) (list 0 0 2)) :b (list (list 0 0) (list 0 0) (list 0 0))) '(-1 9))
-(fill +out+ 16 0)
+(buf-fill +out+ 16 0)
 (check "Recv: the 5 bytes" (list (bsd *bsd* "Recv" 8 (list *a* 0) :b (list (list +out+ 16)))
                                  (map 'string #'code-char (loop for i below 5 collect (wr8 (+ +out+ i)))))
        '((5 0) "hello"))
