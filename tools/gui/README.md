@@ -256,13 +256,9 @@ words, so it works for every ISA.
 The kit does the translating, so the GUI needs no objdump and no assembler
 of its own. A kit built without the option says so in the out pane.
 
-**What the kit is asked for.** No kit has `--explore` yet. Kits leave both
-the guest assembler and the host disassembler out by default, and xspe does
-not have a run-time version of either:
-
-- The guest assemblers (`src/isa/*/asm.lisp`) are compile-time Common Lisp
-  that the tests use.
-- No x86-64 disassembler runs in a kit.
+**What the kit is asked for.** A kit built with `-DXSPE_WITH_EXPLORE=ON`
+has `--explore` (docs/run.md, "Explore"); the GUI's builds set it. Which
+machines have it, and what the others lack, is in docs/run.md.
 
 The GUI's side of the interface:
 
@@ -411,6 +407,7 @@ files and does not copy any of them.
    - `XSPE_MODE`
    - `XSPE_VK_LIMITS` (`spec` by default)
    - `XSPE_WITH_FFMPEG=OFF`
+   - `XSPE_WITH_EXPLORE=ON` (the Explore tab runs `KIT --explore`)
    - `XSPE_ENABLE_TESTING=OFF`
 
    The files run as they do under CMake:

@@ -966,6 +966,7 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 		cmk_cache(m, "XSPE_VK_LIMITS", o->vk_limits);
 	for (size_t i = 0; i < sizeof fixed / sizeof *fixed; i++)
 		cmk_cache(m, fixed[i].name, fixed[i].value);
+	cmk_cache(m, "XSPE_WITH_EXPLORE", "ON"); /* the Explore tab runs KIT --explore; a -D below can turn it off */
 	for (const char **d = o->defs; d && *d; d++) {
 		char *k = xstrdup(*d), *eq = strchr(k, '=');
 		if (eq) {
@@ -982,7 +983,7 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 		free(k);
 	}
 	printf("-- %s/CMakeLists.txt, read by the GUI (no cmake binary): XSPE_MACHINE=%s XSPE_MODE=%s XSPE_VK_LIMITS=%s "
-	       "XSPE_WITH_FFMPEG=OFF\n",
+	       "XSPE_WITH_FFMPEG=OFF XSPE_WITH_EXPLORE=ON\n",
 	       o->src, o->machine, o->mode && *o->mode ? o->mode : "(the machine's first)",
 	       o->vk_limits && *o->vk_limits ? o->vk_limits : "(its default)");
 	fflush(stdout);
