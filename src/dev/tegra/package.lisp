@@ -2,10 +2,12 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :dev.tegra
-  (:use :cl :core :lib :dev :dev.i2c :dev.gpio :dev.fb :dev.sdcard :dev.sdhci)
+  (:use :cl :core :lib :dev :dev.i2c :dev.spi :dev.gpio :dev.fb :dev.sdcard :dev.sdhci)
   (:export
     ;; I2C (i2c.lisp)
     #:tegra-i2c #:make-tegra-i2c #:ti2c-bus #:ti2c-read #:ti2c-write
+    ;; SPI (spi.lisp)
+    #:tegra-spi #:make-tegra-spi #:tspi-bus #:tspi-reset #:tspi-read #:tspi-write
     ;; GPIO (gpio.lisp)
     #:tegra-gpio #:make-tegra-gpio #:tgpio-read #:tgpio-write #:tgpio-drive
     ;; SDMMC (sdmmc.lisp)
