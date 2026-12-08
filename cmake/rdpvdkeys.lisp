@@ -4,7 +4,8 @@
 ;;;; Run by cmake/isplans.cmake after the Voodoo and src/isel/rdpvd.lisp (which makes the
 ;;;; table when it is loaded: RV-MAKE-KEYS, the hashes of 31104 colour and 5184 alpha
 ;;;; configurations' outputs on the samples). Prints it as Lisp that a build loads before
-;;;; rdpvd.lisp, whose DEFVARs then keep these values instead of making them again.
+;;;; rdpvd.lisp, whose DEFVARs then keep these values instead of making them again (docs/lisp.md: a file
+;;;; that sets another's variable before it loads sets its SYMBOL-VALUE).
 
 (in-package :isa.voodoo)
 
@@ -13,7 +14,7 @@
 (dolist (v (list (list "*rv-colour-keys*" *rv-colour-keys*) (list "*rv-alpha-keys*" *rv-alpha-keys*)))
   (let ((a (second v)))
     (format t "~%(declaim (type (simple-array u64 (~D)) ~A))~%" (length a) (first v))
-    (format t "(defvar ~A~%  (make-array ~D :element-type '(unsigned-byte 64) :initial-contents '(" (first v) (length a))
+    (format t "(setf (symbol-value '~A)~%  (make-array ~D :element-type '(unsigned-byte 64) :initial-contents '(" (first v) (length a))
     (dotimes (i (length a))
       (when (= (mod i 8) 0) (format t "~%    "))
       (format t "~D " (aref a i)))
