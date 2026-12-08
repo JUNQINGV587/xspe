@@ -8,7 +8,7 @@
 ;;;; feature bits are those of [SDM] Vol. 2A, CPUID (tables "Feature
 ;;;; Information Returned in the ECX Register", "... EDX Register", leaf 07H
 ;;;; and leaf 80000001H), set for the extensions src/isa/x86 reads (SSE to
-;;;; SSE4.2, AVX, AVX2, FMA, BMI1/2, POPCNT, LZCNT, MOVBE, CMPXCHG16B)
+;;;; SSE4.2, AVX, AVX2, FMA, BMI1/2, POPCNT, LZCNT, MOVBE, CMPXCHG16B, SSE4a)
 ;;;; and clear for the ones it does not (F16C, RDRAND, AES, RDTSCP,
 ;;;; AVX-512). AVX2's gathers are not read yet: a game that uses them stops.
 ;;;;
@@ -28,8 +28,9 @@
                                    (ash 1 25) (ash 1 26)))
 ;; leaf 7 subleaf 0 EBX: BMI1 3, AVX2 5, BMI2 8
 (defconstant +cpuid-7-ebx+ (logior (ash 1 3) (ash 1 5) (ash 1 8)))
-;; leaf 80000001H ECX: LAHF/SAHF 0, LZCNT 5, PREFETCHW 8; EDX: SYSCALL 11, XD 20, 64-bit mode 29
-(defconstant +cpuid-e1-ecx+ (logior (ash 1 0) (ash 1 5) (ash 1 8)))
+;; leaf 80000001H ECX: LAHF/SAHF 0, LZCNT 5, SSE4a 6 (AMD's, not the SDM's: Clang 19.1.7's cpuid.h
+;; bit_SSE4a [CLANGAMM]; src/isa/x86/sse4a.lisp), PREFETCHW 8; EDX: SYSCALL 11, XD 20, 64-bit mode 29
+(defconstant +cpuid-e1-ecx+ (logior (ash 1 0) (ash 1 5) (ash 1 6) (ash 1 8)))
 (defconstant +cpuid-e1-edx+ (logior (ash 1 11) (ash 1 20) (ash 1 29)))
 
 (defun isa.x86:x86-cpuid (cpu leaf sub reg)

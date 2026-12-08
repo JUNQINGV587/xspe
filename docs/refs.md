@@ -143,7 +143,10 @@ they belong to.
   `_mm_extracti_si64`, `_mm_extract_si64`, `_mm_inserti_si64` and
   `_mm_insert_si64`: AMD's SSE4a EXTRQ and INSERTQ (the length at [5:0], 0
   meaning 64; the index; the register forms' [13:8], [69:64] and [77:72]),
-  src/isa/x86/sse4a.lisp. Facts only. Their encodings are [BINUTILS]'s
+  src/isa/x86/sse4a.lisp. And `cpuid.h`'s `bit_SSE4a` (leaf 80000001H
+  ECX bit 6; SHA-256
+  `3fb4d5ca702529fc11a81defd0d13f8d245e7fec483a728edc243c19a2451275`),
+  src/sys/ps5/cpu.lisp. Facts only. Their encodings are [BINUTILS]'s
   `opcodes/i386-opc.tbl` (2.44). AMD's own manual (*AMD64 Architecture
   Programmer's Manual, Volume 4*, publication 26568) was not reachable; the
   upper quadword, which the header calls undefined, is marked unverified.
