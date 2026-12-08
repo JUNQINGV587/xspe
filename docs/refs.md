@@ -1475,6 +1475,15 @@ they belong to.
   bis_key_source_02), ECB, BIS key 3 the same as 2) as tools/emummc derives
   them; the chain was checked instead against a console's keys file
   (its device_key, keyblob_key_00 and bis_key_00/02 follow from it).
+  For tools/emummc's PRODINFO, read 2026-12-08 (raw wiki text):
+  "Calibration" (CalibrationBinary: the header's fields, every body
+  field's offset and size, the 9.0.0+ fields, the values of
+  ProductModel, LcdVendorId, BatteryVersion and
+  ConsoleSixAxisSensorModuleType; the CRC-16 at a block's end and its
+  table; CalibrationFile a FAT12), "Flash Filesystem" (PRODINFO and
+  PRODINFOF with BIS key 0), "SPL services" and "Secure Monitor"
+  (GenerateSpecificAesKey's arguments). Checked against [AMS]: the block
+  sizes Atmosphère checks are the distance from a field to the next one.
 - **[T210TRM]** NVIDIA. *Tegra X1 Mobile Processor Technical Reference
   Manual*, DP-07225-001_v1.3p (version 1.3p), PDF, SHA-256
   d92d9f41be6318234be21d2abc02e0539abc0224dbb7eabd4f8e3d74667aac78.
@@ -3451,6 +3460,33 @@ code is never translated or copied. Cite the file and the commit.
   certification's mask (NotAuthorized), the program id (InvalidNrr), the
   kind from 7.0.0 (InvalidNrrKind); the NRR mapped into the process as
   code memory, OutOfAddressSpace when no map is made).
+  For tools/emummc's PRODINFO, the commit 927c5fcb read 2026-12-08:
+  stratosphere/ams_mitm/source/amsmitm_prodinfo_utils.hpp and .cpp (the
+  calibration binary's 8000h bytes, its 40h-byte header: "CAL0", version,
+  body size, model, update count, the CRC-16 at 1Eh, the body's SHA-256 at
+  20h; the CRC-16's table and 55AAh; the blocks it checks and their
+  offsets and sizes, the SSL certificate's hash over its size, its blank
+  serial number XAW00000000000 and blank calibration, the device id at C6h
+  of a device certificate) and fs_mitm/fsmitm_calibration_binary_storage.cpp,
+  libraries/libstratosphere/source/cal: cal_crc_utils.cpp (the same
+  CRC-16, a block's CRC in its last two bytes), cal_fs_utils.cpp and
+  cal_battery_api.cpp (the battery lot 20h at 2CE0h, the version 10h at
+  4310h), source/settings/settings_serial_number.cpp, include/stratosphere/settings
+  factory/*.hpp and system/settings_region.hpp, settings_product_model.hpp
+  (the serial number's 18h bytes, the certificates' sizes, ConfigurationId1's
+  1Eh, the region codes 0-5, the product model 1 Nx), libvapours
+  results/settings_results.hpp and cal_results.hpp;
+  exosphere/program/source/smc/secmon_smc_aes.cpp
+  (GenerateSpecificAesKeyImpl: below the fuses' patch version Odnx02A2 the
+  key is the calibration's secure data, AES-CTR with the device key slot
+  over zeros from SecureDataCounters' calibration counter, the second half
+  XORed with SecureDataTweaks' calibration tweak; from it, AES-D with the
+  device master key of CalibrationKeySource, then of the key source) and
+  libraries/libexosphere/source/fuse/fuse_api.cpp, fuse_registers.hpp and
+  include/exosphere/fuse.hpp (GetPatchVersion: FUSE_SOC_SPEEDO_1_CALIB,
+  138h of the fuses, with the SoC type at bit 12; Odnx02A2 Erista 7Fh).
+  The patched path was checked against a console's keys file: it gives
+  the file's bis_key_00, the secure data does not.
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,

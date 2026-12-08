@@ -1347,8 +1347,19 @@ the BCTs and package1 in BOOT0 and BOOT1, a GPT with the 32 GB eMMC's
 partitions, package2 in BCPKG2-1 to -4, and SYSTEM and USER as FAT32
 volumes encrypted with the keys file's `bis_key_02` and `bis_key_03`,
 SYSTEM holding every NCA where ncm looks for it (Atmosphère's ncm builds
-its content database from them). Not made: PRODINFO and PRODINFOF (the
-console's calibration), SAFE, the repair BCPKG2s and the keyblobs.
+its content database from them). PRODINFO holds a synthetic calibration
+binary (CAL0) for a console of its own, as the zero secure boot key makes
+its keys its own: a valid header (its CRC-16 and the body's SHA-256), every
+block's CRC-16 or SHA-256, serial number `XAW00000000000` (Atmosphère's
+blank one), region USA, product model Nx, and no key, certificate or
+signature (those blocks are zeros); settings reads its region code from
+it, erpt its serial number. PRODINFOF is an empty FAT12. Both are
+encrypted with BIS key 0 as Exosphère makes it on xspe's console, whose
+fuses read below patch version 7Fh (the calibration's secure data from the
+device key); `--fuse-patched` makes it from `bis_key_source_00` as on a
+later console. The values, and which of them are *unverified*, are in
+`tools/emummc/cal0.c`. Not made: SAFE, the repair BCPKG2s and the
+keyblobs.
 `--mariko` takes Mariko's package1 and BCT, `--exfat` the exFAT boot
 packages. The keys file needs `header_key`, the `key_area_key_system_NN`
 of the firmware's NCAs and the two BIS keys. The firmware, the keys and
