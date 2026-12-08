@@ -3718,6 +3718,11 @@ code is never translated or copied. Cite the file and the commit.
   the PS5's libraries and their NIDs (`core/libs/prx`), and its view of
   the GPU's ISA as gfx1013 (`tools/gfx1013_isa_forms.txt`,
   `tools/isa_profiles.py`).
+- **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
+  [new.delete] (the replaceable operators new and delete: the sized,
+  nothrow and std::align_val_t forms and their arguments), which
+  src/sys/orbis/hle/libc.lisp's operators follow; their names mangled as
+  the Itanium C++ ABI has them, as the game's imports name them.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,

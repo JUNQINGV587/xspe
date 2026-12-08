@@ -1,0 +1,4 @@
+_Znwm 0x58: nonzero 1
+_ZdlPvm then _Znwm 0x58: the same block 1
+_ZnwmSt11align_val_t 0x40 0x100: aligned 1
+_ZnamRKSt9nothrow_t 0x20: nonzero 1

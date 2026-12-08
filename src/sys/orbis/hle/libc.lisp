@@ -212,6 +212,25 @@
 (defhle "libc" "_Znam" (n) (heap-alloc n 16))
 (defhle "libc" "_ZdlPv" (p) (heap-free p) 0)
 (defhle "libc" "_ZdaPv" (p) (heap-free p) 0)
+;; the other operators new and delete of the C++ library ([CXX17] 21.6.2): sized deletes (the size
+;; unused), nothrow forms (no exception: null when there is no memory), the aligned forms (the
+;; alignment, std::align_val_t, the argument after the size). Each must reach the one heap: a block
+;; _Znwm gives that libc.prx's own _ZdlPvm frees goes to the game's replacement heap (a Unity game's
+;; dlmalloc), which aborts on a block not its own
+(defhle "libc" "_ZdlPvm" (p n) (heap-free p) 0)
+(defhle "libc" "_ZdaPvm" (p n) (heap-free p) 0)
+(defhle "libc" "_ZnwmRKSt9nothrow_t" (n nt) (heap-alloc n 16))
+(defhle "libc" "_ZnamRKSt9nothrow_t" (n nt) (heap-alloc n 16))
+(defhle "libc" "_ZdlPvRKSt9nothrow_t" (p nt) (heap-free p) 0)
+(defhle "libc" "_ZdaPvRKSt9nothrow_t" (p nt) (heap-free p) 0)
+(defhle "libc" "_ZnwmSt11align_val_t" (n align) (heap-alloc n (max 16 align)))
+(defhle "libc" "_ZnamSt11align_val_t" (n align) (heap-alloc n (max 16 align)))
+(defhle "libc" "_ZnwmSt11align_val_tRKSt9nothrow_t" (n align nt) (heap-alloc n (max 16 align)))
+(defhle "libc" "_ZnamSt11align_val_tRKSt9nothrow_t" (n align nt) (heap-alloc n (max 16 align)))
+(defhle "libc" "_ZdlPvSt11align_val_t" (p align) (heap-free p) 0)
+(defhle "libc" "_ZdaPvSt11align_val_t" (p align) (heap-free p) 0)
+(defhle "libc" "_ZdlPvmSt11align_val_t" (p n align) (heap-free p) 0)
+(defhle "libc" "_ZdaPvmSt11align_val_t" (p n align) (heap-free p) 0)
 
 ;;; ---- memory and strings ([C11] 7.24) ------------------------------------------------------------
 
