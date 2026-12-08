@@ -935,8 +935,8 @@ attribute(uint32_t i, int c23)
 	size_t n = strlen(w);
 	int k;
 
-	if (c23 && is_at(i + 1, "::")) {	/* gnu::name */
-		i += 2;
+	if (c23 && is_at(i + 1, ":") && is_at(i + 2, ":")) {	/* gnu::name */
+		i += 3;
 		w = tx(i);
 		n = strlen(w);
 	}

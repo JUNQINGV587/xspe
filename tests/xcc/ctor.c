@@ -13,6 +13,8 @@ extern void (*const __xcc_ctors[])(void);
 
 static uint64_t order;
 static int ran;
+[[gnu::unused]] static int spare;
+[[maybe_unused, gnu::cold]] static void unused_fn(void) {}
 
 static void
 note(unsigned v)
