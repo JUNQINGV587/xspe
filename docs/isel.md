@@ -416,7 +416,9 @@ pair's condition (SF /= OF of a subtraction, say) is read as the canonical
 comparison of the producer's operands it equals ((< (sext 64 a) (sext 64
 b))), found among a few candidates by testing on edge and random operands
 (a derivation a prover can redo: the meta work proves coverings by SAT,
-`src/isel/prove.lisp`). The unify hook reads an operand's view ((sext 32
+`src/isel/prove.lisp`). Every producer meets every consumer, so each
+producer's pairs are found in worker processes at once (as the searches
+below). The unify hook reads an operand's view ((sext 32
 imm), (wrap 5 imm), (logand imm 31)) as any constant that fits it; the
 alternatives (`vocabulary-alternatives`, tile.lisp: core identities true on
 any host, every pair's) are other spellings (n-ary as pairs, `(bit-at x
