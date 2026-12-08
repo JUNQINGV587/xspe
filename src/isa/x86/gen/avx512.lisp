@@ -559,8 +559,8 @@
   (:asm "VMOVDQU64 xmm2/m128, xmm1") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :avx512vl :avx512f)
   (:unread "no FORM section of the override for this form"))
 
-(defx86 vmovhlps.xmm.xmm.xmm3~2 "EVEX.128.0F.W0 12 /r"
-  ((dest :reg vec 128 :w) (src1 :rm vec 128 :r) (src2 :fixed vec 128 :r :fixed 0))
+(defx86 vmovhlps.xmm.xmm.xmm~2 "EVEX.128.0F.W0 12 /r"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r))
   (:asm "VMOVHLPS xmm1, xmm2, xmm3") (:page "MOVHLPS") (:vlen 128) (:cpuid :avx512f)
   (setq dest (dpb (bit-field src2 64 64) (byte 64 0) dest))
   (setq dest (dpb (bit-field src1 64 64) (byte 64 64) dest)))
@@ -587,8 +587,8 @@
   (:asm "VMOVHPS m64, xmm1") (:page "MOVHPS") (:vlen 128) (:cpuid :avx512f)
   (setq dest (dpb (bit-field src 64 64) (byte 64 0) dest)))
 
-(defx86 vmovlhps.xmm.xmm.xmm3~2 "EVEX.128.0F.W0 16 /r"
-  ((dest :reg vec 128 :w) (src1 :rm vec 128 :r) (src2 :fixed vec 128 :r :fixed 0))
+(defx86 vmovlhps.xmm.xmm.xmm~2 "EVEX.128.0F.W0 16 /r"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r))
   (:asm "VMOVLHPS xmm1, xmm2, xmm3") (:page "MOVLHPS") (:vlen 128) (:cpuid :avx512f)
   (setq dest (dpb (wrap 64 src1) (byte 64 0) dest))
   (setq dest (dpb (wrap 64 src2) (byte 64 64) dest)))

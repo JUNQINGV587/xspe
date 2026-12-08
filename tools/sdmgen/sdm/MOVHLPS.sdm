@@ -1,0 +1,6 @@
+# MOVHLPS—Move Packed Single Precision Floating-Point Values High to Low -- override
+# Erratum L-93, as MOVLHPS.sdm: the RVM row's second operand broken over three lines by pdftotext, which made
+# VMOVHLPS's second source the r/m and its third a fixed xmm0. The table's rows whole.
+@encoding
+RM | ModRM:reg (w) | ModRM:r/m (r)
+RVM | ModRM:reg (w) | VEX.vvvv (r) | ModRM:r/m (r)

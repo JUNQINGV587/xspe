@@ -1235,8 +1235,8 @@
   (:asm "VMOVDQU ymm2/m256, ymm1") (:page "MOVDQ2Q") (:vlen 256) (:cpuid :avx)
   (setq dest (dpb src (byte 256 0) dest)))
 
-(defx86 vmovhlps.xmm.xmm.xmm3 "VEX.128.0F.WIG 12 /r"
-  ((dest :reg vec 128 :w) (src1 :rm vec 128 :r) (src2 :fixed vec 128 :r :fixed 0))
+(defx86 vmovhlps.xmm.xmm.xmm "VEX.128.0F.WIG 12 /r"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r))
   (:asm "VMOVHLPS xmm1, xmm2, xmm3") (:page "MOVHLPS") (:vlen 128) (:cpuid :avx)
   (setq dest (dpb (bit-field src2 64 64) (byte 64 0) dest))
   (setq dest (dpb (bit-field src1 64 64) (byte 64 64) dest)))
@@ -1263,8 +1263,8 @@
   (:asm "VMOVHPS m64, xmm1") (:page "MOVHPS") (:vlen 128) (:cpuid :avx)
   (setq dest (dpb (bit-field src 64 64) (byte 64 0) dest)))
 
-(defx86 vmovlhps.xmm.xmm.xmm3 "VEX.128.0F.WIG 16 /r"
-  ((dest :reg vec 128 :w) (src1 :rm vec 128 :r) (src2 :fixed vec 128 :r :fixed 0))
+(defx86 vmovlhps.xmm.xmm.xmm "VEX.128.0F.WIG 16 /r"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r))
   (:asm "VMOVLHPS xmm1, xmm2, xmm3") (:page "MOVLHPS") (:vlen 128) (:cpuid :avx)
   (setq dest (dpb (wrap 64 src1) (byte 64 0) dest))
   (setq dest (dpb (wrap 64 src2) (byte 64 64) dest)))
@@ -1982,6 +1982,7 @@
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256) (src3 :is4 vec 256 :r))
   (:asm "VPBLENDVB ymm1, ymm2, ymm3/m256, ymm4") (:page "PBLENDVB") (:vlen 256) (:cpuid :avx2)
   (let ((mask 0))
+    (declare (type (unsigned-byte 256) mask))
     (setq mask src3)
     (if (= (bit-at mask 7) 1)
         (setq dest (dpb (wrap 8 src2) (byte 8 0) dest))
