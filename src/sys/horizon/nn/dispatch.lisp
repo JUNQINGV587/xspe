@@ -674,6 +674,8 @@
                  nil)
                 (t
                  (setq done 1))))))
+    ;; the value the call returned: the restore below puts the hook's own X0 back
+    (setq *hook-call-r0* (aref (a64-x cpu) 0))
     ;; restore A64 registers and outer hook dispatch state unconditionally
     (dotimes (i 32)
       (setf (aref (a64-x cpu) i) (aref *hook-call-x* (+ base i))

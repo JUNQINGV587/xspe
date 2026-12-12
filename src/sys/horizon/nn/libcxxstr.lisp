@@ -81,7 +81,7 @@
   (declare (type (unsigned-byte 64) bytes))
   (if (or (= *hook-sym-new* 0) (= *hook-on-kcpu* 0) (= (hook-call-guest *hook-sym-new* bytes 0 0 0) 0))
       0
-      (aref (a64-x (aref *k-cpu* *thr-current*)) 0)))
+      *hook-call-r0*))
 
 (defun str-buf-delete (p)
   (declare (type (unsigned-byte 64) p))

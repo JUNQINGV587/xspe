@@ -118,6 +118,9 @@
 (defconstant +hook-call-max+ 4)
 (defconstant +hook-depth-max+ 8)
 
+(declaim (type (unsigned-byte 64) *hook-call-r0*))
+(defparameter *hook-call-r0* 0)     ; the value the function a HOOK-CALL-GUEST called returned in X0
+
 (declaim (type (unsigned-byte 32) *hook-sites* *hook-site* *hook-resumed* *hook-woke* *hook-pc-set*)
          (type (simple-array (unsigned-byte 64) (1024)) *hook-site-addr*)
          (type (simple-array (unsigned-byte 32) (1024)) *hook-site-entry* *hook-site-tramp*))
