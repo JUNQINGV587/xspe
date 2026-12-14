@@ -413,6 +413,20 @@
                   (equal (third (third (third expr))) (second (second expr))))
              (let ((n (second (second expr))) (a (second (third (third expr)))))
                (cons `(if (< ,n 32) (wrap 32 (ash ,a (wrap 5 ,n))) 0) out)))
+            ;; (dpb v (byte w off) base) with a run-time W or OFF: OpBitFieldInsert takes
+            ;; its offset and its count as uint operands, so the shifts and the masks that
+            ;; do the same have plans where the instruction has none (SM53's BFI_I packs
+            ;; both in its immediate and BFI_R in a register; sm53/int.lisp's bfi-body)
+            ((and (eq kind :u32) (consp expr) (eq (car expr) 'dpb) (= (length expr) 4)
+                  (consp (third expr)) (eq (car (third expr)) 'byte) (= (length (third expr)) 3)
+                  (not (and (integerp (second (third expr))) (integerp (third (third expr))))))
+             (let* ((v (second expr)) (w (second (third expr))) (o (third (third expr)))
+                    (base (fourth expr))
+                    ;; 1 << w for w <= 31, and all ones at 32: (ash 1 32) is undefined
+                    (mask `(if (>= ,w 32) #xFFFFFFFF (- (ash 1 (logand ,w 31)) 1))))
+               (cons `(logior (logand ,base (lognot (ash ,mask ,o)))
+                              (ash (logand ,v ,mask) ,o))
+                     out)))
             ;; Rewrite > to < in integer choices so UMin/UMax/SMin/SMax match without >
             ((and (eq kind :u32) (consp expr) (eq (car expr) 'if) (= (length expr) 4)
                   (consp (second expr)) (eq (car (second expr)) '>) (= (length (second expr)) 3))
@@ -541,7 +555,8 @@
      as (fadd fmt rne (fmul fmt rne a b) c), the product flushed ((FDAZ fmt
      (FFTZ fmt p))) when the three operands are (FDAZ); (if (fnan-p fmt x)
      nan x), a NaN result made canonical, as X when NAN is a NaN; (if c x x)
-     as X"
+     as X; a product, sum, difference or quotient with the rounding mode RM,
+     RP or RZ as the same rounded to nearest (the host rounds only to nearest)"
     (if (or (atom expr) (eq (car expr) 'quote))
         expr
         (let ((e (mapcar #'float-relax expr)))
@@ -554,6 +569,14 @@
                                           `(fdaz ,fmt (fftz ,fmt ,p))
                                           p)
                             ,c))))
+                ;; The rounding mode: a host whose product and sum round only to
+                ;; nearest (SPIR-V's OpFMul and OpFAdd) takes the instruction's RM,
+                ;; RP and RZ as RN. The two differ in the last bit only where the
+                ;; exact result is not a float (docs/float.md, the rounding table):
+                ;; Maxwell's RND is a hint the ISA's own arithmetic does not need.
+                ((and (member (car e) '(fadd fsub fmul fdiv ffma))
+                      (not (or (eql (third e) 0) (eq (third e) :rne))))
+                 `(,(car e) ,(second e) 0 ,@(cdddr e)))
                 ((and (eq (car e) 'fftz) (= (length e) 3) (eq (second e) :f16)) (third e))
                 ((and (eq (car e) 'if) (= (length e) 4) (equal (third e) (fourth e))) (third e))
                 ((and (eq (car e) 'if) (= (length e) 4)

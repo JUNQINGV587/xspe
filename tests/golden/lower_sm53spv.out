@@ -3,11 +3,11 @@ nop words 5076 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 4150BF53CD29F
 pred words 5738 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash D97D8ECC0B4903D6
 cbuf words 5339 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash D0D8D7504EED5293
 cc words 5563 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 447B1FF92A34D1F0
-float words 6580 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash 63BDAA6908A36976
+float words 6580 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash D86C368CE99C122B
 ftz words 5194 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash B3557A8E65BDC4D3
 ftz-neg words 5092 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 69C87118313009AA
 f2f-ftz words 5573 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 7796795EFCCE5143
-fsetp-ftz words 5658 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash ED715E32F40C6700
+fsetp-ftz words 5653 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash DEB8172D6E9A5812
 ifelse words 5195 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 60C8EFDD3F51596D
 loopbrk words 5239 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash E0747550CEA408C7
 loopcont words 5366 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 89FBE8DE52ED9629
@@ -22,11 +22,11 @@ nop-stage words 234 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 5DA8DBE2
 pred-stage words 853 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 7ACF7DA0B467AFAE
 cbuf-stage words 486 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 895CB5251A881D35
 cc-stage words 695 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 779A1684D6B251D7
-float-stage words 1652 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash B751C3109ACD4737
+float-stage words 1652 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash 6D0979DC120D56DC
 ftz-stage words 334 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 56E9A4FA5B7A4F49
 ftz-neg-stage words 246 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 17B462F3291B1401
 f2f-ftz-stage words 693 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 26CADB599EEEB07A
-fsetp-ftz-stage words 822 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 40ADE597DBFFCCD8
+fsetp-ftz-stage words 817 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 00CB46C812131192
 ifelse-stage words 347 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash EF8CD7861E14FB78
 ifelse-reconverge words 359 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 343648ED28036EF9
 loopbrk-stage words 387 why 0 at 0 env 0 floats 0 relaxed 0 fallback 0 hash 4E9EC36A9690369F

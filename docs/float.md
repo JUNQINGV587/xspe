@@ -81,6 +81,13 @@ prover) compares their rules, and the primitive means the same everywhere.
   An ISA maps its own encoding to the code explicitly (MXCSR.RC, FPSCR.RN,
   FCSR...). A constant mode is resolved when the primitive expands.
 
+* A GPU host whose product and sum round only to nearest (SPIR-V's `OpFMul`
+  and `OpFAdd`; Vulkan has no rounding control on them) takes RM, RP and RZ
+  on `fadd`, `fsub`, `fmul`, `fdiv` and `ffma` as RNE, under the `:any-nan`
+  policy (`FLOAT-RELAX`, `src/isel/host-gpu.lisp`): the two differ in the
+  last bit only where the exact result is not a float of the format. The
+  Maxwell's RND field reaches software as a hint, as emulators treat it.
+
 ## The primitives
 
 | Form | Meaning |
