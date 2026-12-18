@@ -120,3 +120,10 @@
     (let ((i (register-insn 'costt-isa name enc nil nil body ops)))
       (multiple-value-bind (e kind) (cost-sem-entry i)
         (format t "~(~a~): ~(~a~) -> ~(~a~) units ~d~%" name (cost-sem-kinds i) kind (cost-units e))))))
+
+;; Free register names cross package boundaries. Local bindings still take precedence.
+(let ((names (cost-sem-insn-values 'costt-isa nil))
+      (ref (make-symbol "AX")))
+  (when (or (cost-sem-var-static-p ref nil names)
+            (not (cost-sem-var-static-p ref (list (cons ref :static)) names)))
+    (error "runtime register lookup or local shadowing failed")))

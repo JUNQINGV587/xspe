@@ -239,22 +239,24 @@
   ;; unless VALUES names it as a runtime register or non-immediate operand (COST-SEM-INSN-VALUES).
 
   (defun cost-sem-insn-values (isa insn)
-    "the free symbols of INSN (or of ISA when INSN is nil) that name runtime values rather than encoding
+    "index by name the free symbols of INSN (or of ISA when INSN is nil) that name runtime values rather than encoding
      constants: INSN's non-immediate operands (INSN-OPERANDS, excluding IMM/REL/ONE) and ISA's declared
      registers (REGS-NAMES) not shadowed by INSN's own encoding fields (INSN-FIELDS)"
     (let* ((key (or isa (and insn (insn-isa insn)) *isa-context*))
-           (fields (and insn (mapcar #'first (insn-fields insn))))
-           (ops (and insn
-                     (loop for o in (insn-operands insn)
-                           when (and (consp o) (symbolp (first o))
-                                     (not (and (symbolp (third o))
-                                               (member (symbol-name (third o)) '("IMM" "REL" "ONE")
-                                                       :test #'string=))))
-                             collect (first o))))
-           (regs (and key
-                      (remove-if (lambda (s) (member s fields :test #'same-name-p))
-                                 (regs-names key)))))
-      (append ops regs)))
+           (names (make-hash-table :test 'equal)))
+      (when key
+        (dolist (reg (regs-names key))
+          (setf (gethash (symbol-name reg) names) t)))
+      (when insn
+        ;; A field shadows a register, but never a runtime operand.
+        (dolist (field (insn-fields insn))
+          (remhash (symbol-name (first field)) names))
+        (dolist (o (insn-operands insn))
+          (when (and (consp o) (symbolp (first o))
+                     (not (and (symbolp (third o))
+                               (member (symbol-name (third o)) '("IMM" "REL" "ONE") :test #'string=))))
+            (setf (gethash (symbol-name (first o)) names) t))))
+      names))
 
   (defun cost-sem-var-static-p (x env &optional values)
     "is the variable X a constant of the encoding in ENV: bound so, or free (a field) and not a runtime
@@ -263,7 +265,7 @@
       (if b
           (consp (car b))
           (or (constantp x)
-              (not (member x values :test #'same-name-p))))))
+              (null values) (not (gethash (symbol-name x) values))))))
 
   (defun cost-sem-assigned-p (var forms)
     "is VAR a target of a SETQ, PSETQ or SETF in FORMS (a value it takes after its binding)?"
