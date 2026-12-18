@@ -9,11 +9,25 @@
 ;;;;
 ;;;; ContextFlags: CONTEXT_AMD64 100000h with CONTROL 1 (SegSs, Rsp, SegCs, Rip, EFlags), INTEGER 2 (the
 ;;;; other general registers), SEGMENTS 4, FLOATING_POINT 8 (FltSave, MxCsr), DEBUG_REGISTERS 10h.
-;;;; The segment selectors are Windows x64's user ones, 33h code and 2Bh data ([WINESRC]
-;;;; dlls/ntdll/unix/signal_x86_64.c, cs64_sel and ds64_sel as Windows has them *(unverified: Linux's
-;;;; values on Wine)*); FS 53h *(unverified)*.
+;;;; The segment selectors are Windows x64's user ones: CS 33h, DS, ES, GS and SS 2Bh, FS 53h ([WINESRC]
+;;;; dlls/ntdll/unwind.h, context_arm_to_x64, the x64 CONTEXT Windows gives an ARM64EC thread). The CPU's
+;;;; segment registers read them (MOV r/m16, Sreg, 8C /r: RtlCaptureContext stores CS so); a load of a
+;;;; segment register changes nothing (64-bit mode's segments are flat, [SDM] Vol. 3A, 3.4.4).
 
 (in-package :os.win32)
+
+;; the selector of segment register N (ES CS SS DS FS GS: 0..5)
+(defun win-sel (n)
+  (declare (type u8 n))
+  (case n (1 #x33) (4 #x53) (t #x2B)))
+
+;; the x86 description's segment registers (src/isa/x86/state.lisp), as the Windows layer defines them
+(defun isa.x86::x86-sreg (cpu n)
+  (declare (type isa.x86::x86 cpu) (type u8 n) (ignorable cpu))
+  (win-sel n))
+(defun isa.x86::x86-set-sreg (cpu n v)
+  (declare (type isa.x86::x86 cpu) (type u8 n) (ignorable cpu n v))
+  nil)
 
 (defconstant +context-size+ #x4D0)
 (defconstant +context-control+ 1)
@@ -29,8 +43,8 @@
   (let ((c *cpu*))
     (mem-write 32 (+ ctx #x30) flags :le)
     (when (/= (logand flags +context-control+) 0)
-      (mem-write 16 (+ ctx #x38) #x33 :le)
-      (mem-write 16 (+ ctx #x42) #x2B :le)
+      (mem-write 16 (+ ctx #x38) (win-sel 1) :le)
+      (mem-write 16 (+ ctx #x42) (win-sel 2) :le)
       (mem-write 32 (+ ctx #x44) (wrap 32 (isa.x86:x86-rflags c)) :le)
       (mem-write 64 (+ ctx #x98) (gpr 4) :le)
       (mem-write 64 (+ ctx #xF8) (isa.x86:x86-rip c) :le))
@@ -38,10 +52,10 @@
       (dotimes (i 16)
         (unless (= i 4) (mem-write 64 (+ ctx #x78 (* 8 i)) (gpr i) :le))))
     (when (/= (logand flags +context-segments+) 0)
-      (mem-write 16 (+ ctx #x3A) #x2B :le)
-      (mem-write 16 (+ ctx #x3C) #x2B :le)
-      (mem-write 16 (+ ctx #x3E) #x53 :le)
-      (mem-write 16 (+ ctx #x40) #x2B :le))
+      (mem-write 16 (+ ctx #x3A) (win-sel 3) :le)
+      (mem-write 16 (+ ctx #x3C) (win-sel 0) :le)
+      (mem-write 16 (+ ctx #x3E) (win-sel 4) :le)
+      (mem-write 16 (+ ctx #x40) (win-sel 5) :le))
     (when (/= (logand flags +context-float+) 0)
       (isa.x86::x87-fxsave c (+ ctx #x100))
       (mem-write 32 (+ ctx #x34) (wrap 32 (isa.x86:x86-mxcsr c)) :le)))

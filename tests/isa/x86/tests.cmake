@@ -21,6 +21,8 @@ add_test(NAME x86_encrefuse_lower
         "-DINPUT=${XSPE_CORE};${XSPE_X86};${x86_t}/encrefusel.lisp" -P ${x86_t}/encrefuse.cmake)
 # forms whose temporaries are wider than 64 bits, lowered and run (lowerwide.lisp)
 xspe_lower_test(x86wide ${XSPE_CORE} ${XSPE_X86} ${x86_t}/lowerwide.lisp)
+# MOV r/m, Sreg and MOV Sreg, r/m16 with a machine's segment registers, lowered and run (sreg.lisp)
+xspe_lower_test(x86sreg ${XSPE_CORE} ${XSPE_X86} ${x86_t}/sreg.lisp)
 
 # the generated Lisp against its generator (the SDM's PDF and pdftotext, -DXSPE_REGEN=ON)
 if(XSPE_REGEN AND TARGET sdmgen)
