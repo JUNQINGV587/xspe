@@ -14,3 +14,5 @@
     p))
 (dotimes (k +d3-kinds+) (setf (aref *d3-vts* k) (+ #x900000 (* k #x1000))))
 (setq *d3-dx12* (isa.dx12::make-dx12-state))
+;; src/sys/x64/pe.lisp's ALIGN-UP (that file is not loaded here)
+(defun align-up (x a) (declare (type u64 x a)) (logand (+ x a -1) (lognot (- a 1))))

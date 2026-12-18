@@ -163,3 +163,62 @@
                (mem-write 32 (+ pprops #x10) 1 :le))
              (when (/= pflags 0) (mem-write 32 pflags (mem-read 32 (+ rec +d3-res-hflags+) :le) :le))
              0))))
+
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_get_copyable_footprints: the layout of a buffer that holds
+;; sub-resources FIRST .. FIRST+COUNT-1 of the description PDESC, from BASE. Each out array (when not null) is first filled
+;; with FFh bytes, and TOTAL with ~0: they stay so for a format with no element size here, a description that
+;; D3D-RES-CHECK refuses, or a range past the sub-resources (mips x layers, x2 for the two-plane depth-stencil formats).
+;; Each sub-resource: the mip's width and height rounded up to the block (4 for BC formats), its row count height/block,
+;; its row size the blocks across x the element's bytes, its row pitch that rounded up to 256 bytes
+;; (D3D12_TEXTURE_DATA_PITCH_ALIGNMENT, 512 for two planes); its size (rows-1) x pitch + row size, and for depth > 1
+;; (depth-1) x that rounded to the pitch alignment, plus it; the next offset rounded up to 512
+;; (D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT). A buffer (DXGI_FORMAT_UNKNOWN) has 1-byte elements. The planes of
+;; D32_FLOAT_S8X24 (20-22) and D24_UNORM_S8 (45-47) are R32_TYPELESS (39, 4 bytes) and R8_TYPELESS (60, 1 byte).
+;; MipLevels 0 is the full chain *(xspe's choice: vkd3d takes the caller's description as it is)*.
+;; D3D12_PLACED_SUBRESOURCE_FOOTPRINT is 32 bytes: Offset, then Format, Width, Height, Depth, RowPitch.
+(defun d3-res-two-plane-p (fmt) (declare (type u32 fmt)) (or (<= 20 fmt 22) (<= 45 fmt 47)))
+
+(defun d3-dev-footprints (pdesc first count base layouts rows sizes total)
+  (declare (type u64 pdesc base layouts rows sizes total) (type u32 first count))
+  (when (/= layouts 0) (dotimes (i (* 4 count)) (mem-write 64 (+ layouts (* 8 i)) #xFFFFFFFFFFFFFFFF :le)))
+  (when (/= rows 0) (dotimes (i count) (mem-write 32 (+ rows (* 4 i)) #xFFFFFFFF :le)))
+  (when (/= sizes 0) (dotimes (i count) (mem-write 64 (+ sizes (* 8 i)) #xFFFFFFFFFFFFFFFF :le)))
+  (when (/= total 0) (mem-write 64 total #xFFFFFFFFFFFFFFFF :le))
+  (let* ((dim (mem-read 32 pdesc :le)) (w0 (mem-read 64 (+ pdesc #x10) :le)) (h0 (mem-read 32 (+ pdesc #x18) :le))
+         (dd (mem-read 16 (+ pdesc #x1C) :le)) (mips0 (mem-read 16 (+ pdesc #x1E) :le)) (fmt (mem-read 32 (+ pdesc #x20) :le))
+         (mips (if (= mips0 0) (d3-res-full-mips w0 h0 (if (= dim 4) dd 1)) mips0))
+         (planes (if (d3-res-two-plane-p fmt) 2 1))
+         (per (* mips (if (= dim 4) 1 dd)))
+         (known (if (or (and (= dim 1) (= fmt 0)) (/= (lib.surface:dxgi-element-bytes fmt) 0)) 1 0)))
+    (declare (type u32 dim h0 dd mips0 fmt mips planes per) (type u64 w0) (type u8 known))
+    (when (and (= known 1) (= (d3-res-check pdesc 0 0) 0) (> per 0) (<= (+ first count) (* per planes)))
+      (let ((offset 0) (sum 0))
+        (declare (type u64 offset sum))
+        (dotimes (i count)
+          (let* ((sub (mod (+ first i) per)) (plane (floor (+ first i) per)) (mip (mod sub mips))
+                 (pf (cond ((= planes 1) fmt) ((= plane 0) 39) (t 60)))
+                 (bw (if (lib.surface:dxgi-compressed-p pf) 4 1))
+                 (eb (if (= pf 0) 1 (lib.surface:dxgi-element-bytes pf)))
+                 (wm (max 1 (ash w0 (- mip)))) (hm (if (= dim 1) 1 (max 1 (ash h0 (- mip)))))
+                 (dm (if (= dim 4) (max 1 (ash dd (- mip))) 1))
+                 (width (align-up wm bw)) (height (align-up hm bw))
+                 (row-count (floor height bw)) (row-size (* (floor width bw) eb))
+                 (pal (* 256 planes)) (pitch (align-up row-size pal))
+                 (size (+ (* (- row-count 1) pitch) row-size)))
+            (declare (type u32 sub plane mip pf bw eb hm dm row-count pal) (type u64 wm width height row-size pitch size))
+            (setq size (+ (* (- dm 1) (align-up size pal)) size))
+            (when (/= layouts 0)
+              (let ((l (+ layouts (* 32 i))))
+                (mem-write 64 l (+ base offset) :le)
+                (mem-write 32 (+ l 8) pf :le)
+                (mem-write 32 (+ l 12) width :le)
+                (mem-write 32 (+ l 16) height :le)
+                (mem-write 32 (+ l 20) dm :le)
+                (mem-write 32 (+ l 24) pitch :le)
+                (mem-write 32 (+ l 28) 0 :le)))
+            (when (/= rows 0) (mem-write 32 (+ rows (* 4 i)) row-count :le))
+            (when (/= sizes 0) (mem-write 64 (+ sizes (* 8 i)) row-size :le))
+            (setq sum (+ offset size) offset (align-up sum 512))))
+        (when (/= total 0) (mem-write 64 total sum :le)))))
+  nil)
+
