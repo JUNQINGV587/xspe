@@ -526,8 +526,9 @@ character literals left out) for the packages it names:
   one (Vulkan's `vk` and `spirv`, Direct3D 12's `dx12`, `dxil` and `dxbc`, Metal's `mtl` and `air`), so a guest
   GPU paired with a host GPU in one file (an M x N pair) fails. An ISA the table lacks fails too, and so does a
   table entry `src/isa/` has no folder of.
-- `LEGACY_GPU_PAIR_FILES` holds the pairs left (`src/present/pcraster.lisp`: the PICA host draws with the PS1
-  GPU's coverage); an entry whose file is gone or names one family now fails until it is dropped.
+- `LEGACY_GPU_PAIR_FILES` holds the pairs left, none now (`src/present/pcraster.lisp`, the last, takes the PS1's
+  span rule from `src/core/gfx/gfx.lisp`); an entry whose file is gone or names one family now fails until it is
+  dropped.
 
 | Test | |
 |---|---|

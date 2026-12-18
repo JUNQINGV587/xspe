@@ -36,10 +36,8 @@ GPU_ISA_FAMILY = {
     'voodoo': 'voodoo',
 }
 
-# Presenters that pair more than one GPU family today: they may only leave (rule 4)
-LEGACY_GPU_PAIR_FILES = frozenset({
-    'src/present/pcraster.lisp',  # the PICA host draws with the PS1 GPU's coverage (isa.psxgpu:gpu-covers)
-})
+# Presenters that pair more than one GPU family: they may only leave (rule 4); none is left
+LEGACY_GPU_PAIR_FILES = frozenset()
 
 SYM_CHARS = r"A-Za-z0-9_.*+\-%<>=/!?$&^~"
 # isa.<x>, sys.<x>, dev.<x>, os.<x> as a package: before a package marker (sym:) or as a designator token (:isa.x,

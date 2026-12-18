@@ -312,13 +312,13 @@
 
 ;;; ---- the vertex offset, searched when the presenter is built ----------------------------------------
 ;;; The PS1's span rule (gfx raster-rules psx-spans) is the PS1 reference's coverage as functions
-;;; (src/isa/psxgpu/raster.lisp: GPU-COVERS, checked against the reference's own triangles by the test
+;;; (src/core/gfx/gfx.lisp: RASTER-SPANS-COVERS, checked against the reference's own triangles by the test
 ;;; psxgpu_spans). The PICA's is PICA-COVERS (raster.lisp: PR-PROCESS's test). A PS1 vertex (X, Y) goes to
 ;;; the PICA's window at (16 X + OX, 16 Y + OY) in 12.4, its pixel (x, y) the window's (x, y), or with
 ;;; y flipped at (16 X + OX, 16 (511 - Y) + OY), its pixel the window's (x, 511 - y): the flip and the
 ;;; offset (OX, OY) are searched (0-15 each) so that the two coverages are the same on
 ;;; every pixel of a domain of triangles: every non-degenerate triangle of a 5 x 5 grid of vertices and
-;;; 120 pseudo-random ones up to 40 pixels, each with no inexact edge (GPU-EDGE-EXACT-P: the DDA's
+;;; 120 pseudo-random ones up to 40 pixels, each with no inexact edge (RASTER-SPANS-EDGE-EXACT-P: the DDA's
 ;;; truncated slope keeps every span's first pixel on the exact line's). The maintainer chose (b) for H.
 ;;; The same search on triangles with an inexact edge finds no offset (the PICA's vertices are 12.4,
 ;;; the DDA's error less than a sixteenth): such a triangle is drawn and counted as approximate
@@ -330,8 +330,8 @@
     (destructuring-bind (x0 y0 x1 y1 x2 y2) tri
       (if (every (lambda (e) (destructuring-bind (ax ay bx by) e
                                (or (= ay by)
-                                   (= 1 (if (< ay by) (isa.psxgpu:gpu-edge-exact-p ax ay bx by)
-                                            (isa.psxgpu:gpu-edge-exact-p bx by ax ay))))))
+                                   (= 1 (if (< ay by) (raster-spans-edge-exact-p ax ay bx by)
+                                            (raster-spans-edge-exact-p bx by ax ay))))))
                  (list (list x0 y0 x1 y1) (list x1 y1 x2 y2) (list x2 y2 x0 y0)))
           1 0)))
 
@@ -367,7 +367,7 @@
         (flet ((wx (x) (+ (* 16 x) ox)) (wy (y) (+ (* 16 (if (= flip 1) (- 511 y) y)) oy)))
           (loop for y from (- (min y0 y1 y2) 1) to (+ (max y0 y1 y2) 1)
                 do (loop for x from (- (min x0 x1 x2) 1) to (+ (max x0 x1 x2) 1)
-                         do (unless (= (isa.psxgpu:gpu-covers x0 y0 x1 y1 x2 y2 x y)
+                         do (unless (= (raster-spans-covers x0 y0 x1 y1 x2 y2 x y)
                                        (isa.pica::pica-covers (wx x0) (wy y0) (wx x1) (wy y1) (wx x2) (wy y2)
                                                               (+ (* 16 x) 8)
                                                               (+ (* 16 (if (= flip 1) (- 511 y) y)) 8)))
@@ -668,7 +668,7 @@
 
 (defun pc-tri-approx (g a b c)
   "count triangle A B C of G's immediate vertices as approximate when an edge of it is inexact
-   (GPU-EDGE-EXACT-P: no vertex offset gives its pixels)"
+   (RASTER-SPANS-EDGE-EXACT-P: no vertex offset gives its pixels)"
   (declare (type gfx g) (type u8 a b c))
   (let ((ok 1))
     (declare (type u8 ok))
@@ -676,8 +676,8 @@
       (let* ((i (case e (0 a) (1 b) (t c))) (j (case e (0 b) (1 c) (t a)))
              (ax (px g i x)) (ay (px g i y)) (bx (px g j x)) (by (px g j y)))
         (declare (type u8 i j) (type s32 ax ay bx by))
-        (cond ((< ay by) (when (= (isa.psxgpu:gpu-edge-exact-p ax ay bx by) 0) (setq ok 0)))
-              ((> ay by) (when (= (isa.psxgpu:gpu-edge-exact-p bx by ax ay) 0) (setq ok 0)))
+        (cond ((< ay by) (when (= (raster-spans-edge-exact-p ax ay bx by) 0) (setq ok 0)))
+              ((> ay by) (when (= (raster-spans-edge-exact-p bx by ax ay) 0) (setq ok 0)))
               (t nil))))
     (when (= ok 0) (pc-count +pc-a-edge+)))
   nil)

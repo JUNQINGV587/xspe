@@ -1679,3 +1679,49 @@
             (setq fixed (append free fixed))
             (push (list place target (format nil "no value of ~A gives it (fields ~S)" name deps)) refused))))
     (values v (nreverse refused))))
+
+;;; ---- the coverage of raster-rules psx-spans, as functions of the vertices ----------------------
+;;; Spans stepped by a 16.16 DDA from the top vertex (the PS1 reference's loop, src/isa/psxgpu/raster.lisp's
+;;; RASTER-TRIANGLE, is these stepped), for a host that must say where its own rule gives the same pixels
+;;; (src/present/pcraster.lisp) and for the reference's test (tests/isa/psxgpu/spans.lisp).
+
+(defun raster-spans-edge-x16 (xa ya xb yb y)
+  "the x at row Y of the edge (XA, YA) - (XB, YB), YA < YB, in 16.16: the span DDA's slope, truncated
+   toward zero, stepped from the top vertex"
+  (declare (type s32 xa ya xb yb y))
+  (+ (* xa 65536) (* (- y ya) (truncate (* (- xb xa) 65536) (- yb ya)))))
+
+(defun raster-spans-edge-exact-p (xa ya xb yb)
+  "1 when at every row of the edge (XA, YA) - (XB, YB), YA < YB, the DDA's first pixel (the ceiling of
+   RASTER-SPANS-EDGE-X16) is the exact line's: the truncated slope's error never crosses a pixel's corner"
+  (declare (type s32 xa ya xb yb))
+  (let ((dy (- yb ya)) (dx (- xb xa)) (ok 1))
+    (declare (type s64 dy dx) (type u8 ok))
+    (dotimes (k dy)
+      (unless (= (ash (+ (raster-spans-edge-x16 xa ya xb yb (+ ya k)) #xFFFF) -16)
+                 (- xa (floor (- (* k dx)) dy)))
+        (setq ok 0)))
+    ok))
+
+(defun raster-spans-covers (x0 y0 x1 y1 x2 y2 x y)
+  "1 when the triangle (X0, Y0) (X1, Y1) (X2, Y2) covers the pixel (X, Y) under psx-spans: rows from the top
+   vertex's to the bottom's (that one out), spans from the ceiling of the left edge's RASTER-SPANS-EDGE-X16 to
+   the ceiling of the right one's (that one out); no drawing area"
+  (declare (type s32 x0 y0 x1 y1 x2 y2 x y))
+  (let ((ax x0) (ay y0) (bx x1) (by y1) (cx x2) (cy y2) (tx 0) (ty 0))
+    (declare (type s32 ax ay bx by cx cy tx ty))
+    (when (= (- (* (- x1 x0) (- y2 y0)) (* (- x2 x0) (- y1 y0))) 0)
+      (return-from raster-spans-covers 0))
+    ;; sorted by y: A the top, B the middle, C the bottom
+    (when (< by ay) (setq tx ax ty ay ax bx ay by bx tx by ty))
+    (when (< cy ay) (setq tx ax ty ay ax cx ay cy cx tx cy ty))
+    (when (< cy by) (setq tx bx ty by bx cx by cy cx tx cy ty))
+    (when (or (= cy ay) (< y ay) (>= y cy))
+      (return-from raster-spans-covers 0))
+    (let* ((long (raster-spans-edge-x16 ax ay cx cy y))
+           (short (if (< y by) (raster-spans-edge-x16 ax ay bx by y) (raster-spans-edge-x16 bx by cx cy y)))
+           (long-left (> (- (* (- bx ax) (- cy ay)) (* (- cx ax) (- by ay))) 0))
+           (xl (ash (+ (if long-left long short) #xFFFF) -16))
+           (xr (ash (+ (if long-left short long) #xFFFF) -16)))
+      (declare (type s64 long short xl xr))
+      (if (and (>= x xl) (< x xr)) 1 0))))
