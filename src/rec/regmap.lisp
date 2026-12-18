@@ -166,8 +166,9 @@
       ;; X0 the calls' argument and result, X29 and X30 the frame record's (emita64.lisp)
       (:a64 :name "A64" :word-bits 64 :cmake-host :a64 :isel-host :a64 :layer "emita64.lisp" :membase t :bulk-mem t :lcode-chain t :min-scratch 6 :own ("X0" :fp :link)
             :vector-file (:package "ISA.A64" :state "A64" :file "VREG" :prefix "V" :alias :top))
-      ;; no layer writes its code yet (src/isa/rv64/cpuhost.cmake)
-      (:rv64 :name "RV64" :word-bits 64 :cmake-host :rv64 :isel-host :rv64 :layer "none" :membase t :bulk-mem nil :lcode-chain nil :min-scratch 6))
+      ;; X5/X6 emitter scratch (t0/t1), X10 call arg0/result (a0), X8 (s0/fp) and X1 (ra) frame record (emitrv64.lisp)
+      (:rv64 :name "RV64" :word-bits 64 :cmake-host :rv64 :isel-host :rv64 :layer "emitrv64.lisp" :membase t :bulk-mem nil :lcode-chain nil :min-scratch 6
+             :own ("X5" "X6" "X10" :fp :link)))
     "the recompiler's host layers' own facts, by host key: :word-bits the integer register width; :cmake-host the build/file tag; :isel-host the
      isel pair suffix; :membase whether its maps keep one; :bulk-mem whether the host layer emits inline bulk
      memory plans (REC-EMIT-BULK-MEM); :lcode-chain whether local-code tables chain across per-instance cells;

@@ -6,4 +6,4 @@
 # Its calling convention is a fact of the ABI (src/core/abi.lisp, DEFABI's :host), and its register names one of
 # the ISA (DEFABI-ISA).
 set(XSPE_CPU_HOST_PROCESSORS_rv64 "^(riscv64|RISCV64)$")
-set(XSPE_CPU_HOST_REC_FAMILY_rv64 none)
+set(XSPE_CPU_HOST_REC_FAMILY_rv64 rv64)

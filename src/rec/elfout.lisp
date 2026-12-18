@@ -96,7 +96,7 @@
       (:rv64   :machine ,+em-riscv+ :abs64 ,+r-riscv-64+
                :call-reloc ,+r-riscv-call-plt+ :call-addend 0
                :addr-reloc ,+r-riscv-pcrel-hi20+ :addr-addend 0
-               :addr-lo-reloc ,+r-riscv-pcrel-lo12-i+ :pad-byte 0)
+               :addr-lo-reloc ,+r-riscv-pcrel-lo12-i+ :addr-lo-pcrel t :pad-byte 0)
       (:ppc    :machine ,+em-ppc64+ :abs64 ,+r-ppc64-addr64+
                :call-reloc ,+r-ppc64-rel24+ :call-addend 0
                :addr-reloc ,+r-ppc64-rel16-ha+ :addr-addend 0
@@ -312,6 +312,7 @@
       (mem-write 8 (+ ea 4) 2) (mem-write 8 (+ ea 5) 1) (mem-write 8 (+ ea 6) 1)
       (elf-put 2 (+ ea 16) 1) (elf-put 2 (+ ea 18) *elf-machine*) (elf-put 4 (+ ea 20) 1)
       (elf-put 8 (+ ea 40) off-shdr) (elf-put 2 (+ ea 52) 64) (elf-put 2 (+ ea 58) 64) (elf-put 2 (+ ea 60) 10)
+      (when (= *elf-machine* +em-riscv+) (elf-put 4 (+ ea 48) 4))        ; EF_RISCV_FLOAT_ABI_DOUBLE
       (elf-put 2 (+ ea 62) 8)
       ;; the sections' bytes
       (dotimes (i ntext) (mem-write 8 (+ ea off-text i) (mem-read 8 (+ *elf-text* i))))

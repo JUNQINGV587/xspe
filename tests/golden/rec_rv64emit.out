@@ -1,0 +1,35 @@
+rec-mov-imm: 18/18 64-bit cases executed bit-exact
+branch-patch: bne/beq skip executed bit-exact (x12=0 x13=42)
+gen-plan DEFINSN tiles: add=123 mul=42 sub=42 sltu=1 (bit-exact)
+atomics-exec: fence + amoadd.d (100->107) + cas.b (#x55->#xAA, neighbors intact) bit-exact
+prologue: entry=60 bytes, total=132 bytes
+thunk: 100 bytes, 2 relocs
+F8010113
+00113023
+00A13823
+00B13C23
+02C13023
+02D13423
+02E13823
+02F13C23
+04A13027
+04B13427
+04C13827
+04D13C27
+06E13027
+06F13427
+07013827
+07113C27
+00000517
+00050513
+01010593
+00000097
+000080E7
+F2050553
+00013083
+08010113
+00008067
+atomics (fence + amoadd.d + cas.w + cas.b): 172 bytes
+indirect-link: 128 bytes, 4 relocs
+hcall-fp+extend: 68 bytes
+[exit 0]
