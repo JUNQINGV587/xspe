@@ -59,6 +59,10 @@ int64_t CTIL_N(host_cbc_hcall)(uint32_t k);
 void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len);
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max);
 int32_t CTIL_N(host_program)(uint32_t ea, uint32_t max);
+int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max);
+uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len);
+int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len);
+int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len);
 uint64_t CTIL_N(host_strtod)(uint32_t ea, uint32_t len, uint32_t single);
 /* the host's CPU (src/lib/hosts.lisp, common/cpuidrt.h): CPUID and XGETBV on an x86 host, 0 elsewhere */
 uint32_t CTIL_N(host_cpuid_ok)(void);

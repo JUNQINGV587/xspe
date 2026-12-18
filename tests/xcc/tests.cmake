@@ -487,6 +487,23 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl> "-DFILES=${cc_lisp_self}"
                 -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc "-DMODES=${cc_lisp_self_modes}"
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispself -P ${cc_t}/lispself.cmake)
+        if(NOT WIN32)
+            add_test(NAME xcc_lisp_link
+                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xccl> -DSTUB=${cc_t}/cbcstub.sh
+                    -DAR=${CMAKE_AR} -DSRC=${PROJECT_SOURCE_DIR}
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lisplink -P ${cc_t}/cclink.cmake)
+            add_test(NAME xcc_lisp_march
+                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xccl> -DSTUB=${cc_t}/cbcstub.sh
+                    -DSRC=${PROJECT_SOURCE_DIR}
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispmarch -P ${cc_t}/march.cmake)
+            if(TARGET cbcaot)
+                add_test(NAME xcc_lisp_exec
+                    COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xccl> -DSRC=${cc_t}/exec.c
+                        -DSTART=${cc_t}/start.c -DDATAPAGE=${cc_t}/datapage.c -DPOSIX=${cc_t}/process.c
+                        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispexec -P ${cc_t}/exec.cmake)
+                set_tests_properties(xcc_lisp_exec PROPERTIES TIMEOUT 900)
+            endif()
+        endif()
         set_tests_properties(xcc_lisp_pp xcc_lisp_opt xcc_lisp_tree xcc_lisp_warn xcc_lisp_parse xcc_lisp_lower
             xcc_lisp_lowk xcc_lisp_lowframe xcc_lisp_lowlisp xcc_lisp_lowexe xcc_lisp_self PROPERTIES TIMEOUT 900)
     endif()

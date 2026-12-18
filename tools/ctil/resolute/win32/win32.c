@@ -4333,6 +4333,55 @@ int32_t CTIL_N(host_program)(uint32_t ea, uint32_t max)
 	return (int32_t)n;
 }
 
+/* the directory of the running binary at EA, at most MAX bytes -> its length, or -1 (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
+{
+	char exe[4096];
+	DWORD elen = GetModuleFileNameA(NULL, exe, (DWORD)sizeof exe);
+	char *s1, *s2, *s;
+	size_t n;
+	if (elen == 0 || elen >= sizeof exe)
+		return -1;
+	s1 = strrchr(exe, '\\');
+	s2 = strrchr(exe, '/');
+	s = s1 && s2 ? (s1 > s2 ? s1 : s2) : (s1 ? s1 : s2);
+	if (!s)
+		return -1;
+	*s = 0;
+	n = strlen(exe);
+	if (n == 0 || n > max || n > CTIL_N(mem_room)(ea))
+		return -1;
+	CTIL_N(mem_copy_to)(ea, (const uint8_t *)exe, (uint32_t)n);
+	return (int32_t)n;
+}
+
+/* 1 when the host path of LEN bytes at PATH is an existing non-directory file, 0 else (src/lib/hosts.lisp) */
+uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
+{
+	char name[4096];
+	DWORD attr;
+	if (!guest_string(path, len, name, sizeof name))
+		return 0;
+	attr = win32_get_file_attributes(name);
+	return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY) ? 1u : 0u;
+}
+
+/* starting a child program is not implemented on Windows yet -> -2 (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
+{
+	(void)ea;
+	(void)len;
+	return -2;
+}
+
+/* chmod is a no-op on Windows (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len)
+{
+	(void)path;
+	(void)len;
+	return 0;
+}
+
 /* C's strtod of the LEN bytes at EA, strtof widened for SINGLE -> the double's bits (src/lib/hosts.lisp) */
 uint64_t CTIL_N(host_strtod)(uint32_t ea, uint32_t len, uint32_t single)
 {

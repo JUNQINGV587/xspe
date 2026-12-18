@@ -237,6 +237,27 @@
 (defhost host-program ((ea u32) (max u32)) s32
   (progn ea max -1))
 
+;; the directory of the running binary (through /proc/self/exe on Linux, GetModuleFileNameA on Windows,
+;; else argv[0] or PATH), no trailing slash unless "/", at most MAX bytes to guest memory at EA -> its
+;; length, or -1 for none; the reference has none
+(defhost host-self-dir ((ea u32) (max u32)) s32
+  (progn ea max -1))
+
+;; 1 when the host path of LEN bytes at PATH is an existing executable regular file (POSIX: stat + S_ISREG +
+;; 0111; Windows: an existing non-directory file), 0 otherwise
+(defhost host-file-exec-p ((path u32) (len u32)) u32
+  (progn path len 0))
+
+;; run a child program whose NUL-terminated argv[0], argv[1], ... are packed consecutively in the LEN guest
+;; bytes at EA (argv[0] is the executable path) -> child exit status (>= 0, or 128 + signal), -1 when starting
+;; or waiting fails, -2 on Windows, -3 on MS-DOS
+(defhost host-exec-run ((ea u32) (len u32)) s32
+  (progn ea len -1))
+
+;; make the host file of LEN bytes at PATH executable (POSIX: 0777 & ~umask) -> 0, or -1 on error
+(defhost host-file-chmod-exec ((path u32) (len u32)) s32
+  (progn path len 0))
+
 ;; C's strtod of the LEN bytes at EA (strtof, widened, for SINGLE 1) -> the double's IEEE bits: the nearest
 ;; double (or float) to a decimal or hexadecimal number, which needs big integers. The reference converts the
 ;; number's exact value, as a rational, by FLOAT.

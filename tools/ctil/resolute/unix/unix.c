@@ -1122,6 +1122,102 @@ int32_t CTIL_N(host_asset_path)(uint32_t rel, uint32_t rlen, uint32_t ea, uint32
 	return -1;
 }
 
+/* the directory of the running binary at EA, at most MAX bytes -> its length, or -1 (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
+{
+	char dir[4096];
+	size_t n;
+	if (!asset_dir_from_self(dir, sizeof dir))
+		return -1;
+	n = strlen(dir);
+	if (n == 0 || n > max || n > CTIL_N(mem_room)(ea))
+		return -1;
+	CTIL_N(mem_copy_to)(ea, (const uint8_t *)dir, (uint32_t)n);
+	return (int32_t)n;
+}
+
+/* 1 when the host path of LEN bytes at PATH is a regular file with an execute bit, 0 else (src/lib/hosts.lisp) */
+uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
+{
+	char name[4096];
+	struct stat st;
+	if (!guest_string(path, len, name, sizeof name))
+		return 0;
+	return stat(name, &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & 0111) != 0 ? 1u : 0u;
+}
+
+/* run a child program whose NUL-terminated argv strings are packed consecutively in the LEN bytes at EA ->
+ * exit status (>= 0, or 128 + signal), or -1 when starting or waiting fails (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
+{
+	char buf[16384];
+	char *args[32];
+	uint32_t pos = 0;
+	int argc = 0, pfd[2], st = 0;
+	pid_t pid;
+	char errb = 0;
+	ssize_t nr;
+	if (len == 0 || len > sizeof buf || len > CTIL_N(mem_room)(ea))
+		return -1;
+	CTIL_N(mem_copy_from)((uint8_t *)buf, ea, len);
+	if (buf[len - 1] != 0)
+		return -1;
+	while (pos < len) {
+		if (argc >= 31)
+			return -1;
+		args[argc++] = buf + pos;
+		while (pos < len && buf[pos] != 0)
+			pos++;
+		pos++;
+	}
+	if (argc == 0 || args[0][0] == 0)
+		return -1;
+	args[argc] = NULL;
+	if (pipe(pfd) != 0)
+		return -1;
+	(void)fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
+	fflush(stdout);
+	fflush(stderr);
+	pid = fork();
+	if (pid == 0) {
+		close(pfd[0]);
+		execv(args[0], args);
+		{
+			char one = 1;
+			(void)write(pfd[1], &one, 1);
+		}
+		_exit(127);
+	}
+	close(pfd[1]);
+	if (pid < 0) {
+		close(pfd[0]);
+		return -1;
+	}
+	do {
+		nr = read(pfd[0], &errb, 1);
+	} while (nr < 0 && errno == EINTR);
+	close(pfd[0]);
+	while (waitpid(pid, &st, 0) < 0) {
+		if (errno != EINTR)
+			return -1;
+	}
+	if (nr > 0)
+		return -1;
+	return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+}
+
+/* make the host file of LEN bytes at PATH executable (0777 & ~umask) -> 0, or -1 (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len)
+{
+	char name[4096];
+	mode_t m;
+	if (!guest_string(path, len, name, sizeof name))
+		return -1;
+	m = umask(0);
+	umask(m);
+	return chmod(name, 0777 & ~m) == 0 ? 0 : -1;
+}
+
 /* where ScarletNX reads the 3DS keys ([SCARLETNX] setup.c, snx_ctr_keys_path): ~/.3ds/aes_keys.txt (%USERPROFILE%
  * where there is no HOME, as on Windows), as the Switch's are in ~/.switch -> the length of the path written at EA (at most MAX bytes) when it is a file, or -1
  * (src/sys/ctr/loader/crypt.lisp) */

@@ -64,10 +64,15 @@ foreach(f src/core/package.lisp src/core/types.lisp src/core/bits.lisp src/core/
         list(APPEND xccl_lisp ${PROJECT_SOURCE_DIR}/${f})
     endif()
 endforeach()
-# the host OS and default target index, derived from src/isa/*/cpuhost.cmake + cabi.cmake (targets.cmake)
-set(xccl_set --set xcc-host-target=${XCC_HOST_TARGET_INDEX})
+# the host OS, default target index, and build-tree paths (libc, cbcaot, cbcaot_a64)
+set(xccl_set --set xcc-host-target=${XCC_HOST_TARGET_INDEX}
+    --set "xcc-libc-dir=${CMAKE_CURRENT_SOURCE_DIR}/libc")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND xccl_set --set xcc-host-linux=1)
+endif()
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND XSPE_PLATFORM STREQUAL "unix" AND NOT WIN32)
+    list(APPEND xccl_set --set "xcc-cbcaot=${CMAKE_BINARY_DIR}/tools/cbcaot/cbcaot"
+        --set "xcc-cbcaot-a64=${CMAKE_BINARY_DIR}/tools/cbcaot/cbcaot_a64")
 endif()
 set(xccl_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/xccl.c

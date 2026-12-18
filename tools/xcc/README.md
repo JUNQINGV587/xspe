@@ -941,6 +941,7 @@ lowers it where the build's C compiler is xcc (`XSPE_TOOLS_CC=xcc`). `libc/` sta
 | Archives of the link, `-l` | `ar.lisp`, `main.lisp` | `ar.c`, `main.c` | `xcc_lisp_opt` (the archives' faults, and the members' `-march` and `-mtune` before the link) |
 | Types, tree, symbols, parser, warnings, `-c`, `--tree` | `ctype.lisp`, `ast.lisp`, `parse.lisp`, `pdecl.lisp`, `pwarn.lisp`, `main.lisp` | `parse.c`, `main.c` | `xcc_lisp_tree` (`--tree` of each `tests/xcc/*.c` for each target), `xcc_lisp_warn` (`-Wall -Wextra -Wconversion -c` of those and of xcc's own C), `xcc_lisp_parse` (the errors of `tests/xcc/lispparse.txt`), `xcc_lisp_opt` |
 | Lowering, `--bitcode`, `--lisp`, `--image`, `--exe`, `-k`, `--frame`, `--native` | `lower.lisp` (words, refusals), `lobj.lisp` (frame, data, host table, initialisers), `lreg.lisp` (object registers), `lexpr.lisp` (expressions, calls), `linl.lisp` (inlining), `lstmt.lisp` (statements, definitions, `cc-lower`), `lout.lisp` (the listing and the files) | `lower.c`, `main.c` | `xcc_lisp_lower`, `xcc_lisp_lowk`, `xcc_lisp_lowframe`, `xcc_lisp_lowlisp`, `xcc_lisp_lowexe` (each `tests/xcc/*.c` and each line of `tests/xcc/lisplow.txt` for each target), `xcc_lisp_self` (xcc's own C with `libc/`, `--native`) |
+| Link (`-o`, `-nostdlib`, `--cbcaot`, `--cbcaot-a64`, `--libc-dir`, archive member selection, `cbcaot --exec`) | `main.lisp`, `ar.lisp` | `main.c`, `ar.c` | `xcc_lisp_link` (`cclink.cmake`), `xcc_lisp_march` (`march.cmake`), `xcc_lisp_exec` (`exec.cmake`) |
 
 The store is a structure of arrays of fixed size: no allocation as it runs. pp.c's token buffers are ranges of one
 pool in four regions (`pp.lisp`); a capacity that is full stops the run with the name of its setting (`xcc-tok-t`,
@@ -962,8 +963,13 @@ after a call that can refuse (with `-k`, `guarded` takes the item's words away a
 `--bitcode` is written after the lowering, from the words (each line is a function of its word and address), in
 parts of `xcc-out` bytes, as a program's listing is larger than one buffer.
 
-Not done yet: the contract's tail (`cf_pp_tail`), the grammar of the parser on `ebnf/` and the link (the members
-it takes, the C library's directory, cbcaot). `xccl` names each of these and stops with 2.
+The link uses four host interfaces in `src/lib/hosts.lisp` (`host-self-dir`, `host-file-exec-p`, `host-exec-run`,
+`host-file-chmod-exec`) and build-time settings (`--set xcc-libc-dir=...`, `--set xcc-cbcaot=...`,
+`--set xcc-cbcaot-a64=...`), with automatic dist discovery beside the running binary when those settings are omitted.
+
+Not done yet: the contract's tail (`cf_pp_tail`, currently unused) and the grammar of the parser on `ebnf/`. All
+runtime modes of `xcc` (`-E`, `-c`, `--tree`, `--bitcode`, `--lisp`, `--image`, `--exe`, and the link) are now
+implemented in `xccl`.
 
 ## Not done
 

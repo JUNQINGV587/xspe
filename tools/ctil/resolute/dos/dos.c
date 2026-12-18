@@ -608,6 +608,56 @@ int32_t CTIL_N(host_file_remove)(uint32_t path, uint32_t len)
 	return 0;
 }
 
+/* the directory of the running binary (from argv[0]) at EA, at most MAX bytes -> length, or -1 */
+int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
+{
+	const char *a0, *s1, *s2, *s;
+	size_t n;
+	if (CTIL_N(argc) < 1 || CTIL_N(argv)[0] == NULL)
+		return -1;
+	a0 = CTIL_N(argv)[0];
+	s1 = strrchr(a0, '\\');
+	s2 = strrchr(a0, '/');
+	s = s1 && s2 ? (s1 > s2 ? s1 : s2) : (s1 ? s1 : s2);
+	if (!s || s == a0)
+		return -1;
+	n = (size_t)(s - a0);
+	if (n > max || n > CTIL_N(mem_room)(ea))
+		return -1;
+	memcpy(CTIL_N(mem_at)(ea), a0, n);
+	return (int32_t)n;
+}
+
+/* 1 when the host file of LEN bytes at PATH can be opened read-only, 0 else (src/lib/hosts.lisp) */
+uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
+{
+	char name[128];
+	int32_t fd;
+	if (!guest_string(path, len, name, sizeof name))
+		return 0;
+	fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)name, 0, 0, 0);
+	if (fd < 0)
+		return 0;
+	(void)dos_sys(DOS_SYS_CLOSE, (uint32_t)fd, 0, 0, 0);
+	return 1u;
+}
+
+/* starting a child program is not implemented on MS-DOS yet -> -3 (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
+{
+	(void)ea;
+	(void)len;
+	return -3;
+}
+
+/* chmod is a no-op on MS-DOS (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len)
+{
+	(void)path;
+	(void)len;
+	return 0;
+}
+
 int32_t CTIL_N(host_file_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
 {
 	(void)path, (void)len, (void)index, (void)name, (void)max;
