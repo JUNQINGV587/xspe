@@ -27,3 +27,26 @@ loopsum: 0 500500
 fact: 1 8
 fact: 4 1
 nothing: 4 4294967295
+p: instance 7 why 0; active data at 0 zz
+minit: 0 0
+memory at 10 abc
+minit: 0 0
+memory at 20 bc
+minit: 1 6
+minit1: 1 6
+ddrop: 0 0
+minit: 1 6
+minit: 0 0
+tinit: 0 0
+callt: 0 5
+callt: 0 6
+callt: 1 9
+tinit: 1 6
+edrop: 0 0
+tinit: 1 6
+tinit: 0 0
+rd: 0 0
+read 0
+rd: 0 8
+env: 0 0
+environment: count 0 bytes 0

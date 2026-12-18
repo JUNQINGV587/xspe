@@ -7,8 +7,9 @@
 ;;;;
 ;;;;   hello   _start: "hello, wasm" through fd_write, then the arguments after the module's path, from args_get
 ;;;;           (one argument expected), then proc_exit 7 (not the front end's 3 of a fault). answer: 42. div0: a
-;;;;           division by zero
-;;;;   badimp  imports fd_read, which WASI preview 1 here does not give
+;;;;           division by zero. add: its two i32 parameters' sum
+;;;;   cat     _start: at most 64 bytes of fd 0 (fd_read), written to fd 1
+;;;;   badimp  imports random_get, which WASI preview 1 here does not give
 
 (in-package :sys.wasm)
 
@@ -28,11 +29,11 @@
                                         (wm-import-func "wasi_snapshot_preview1" "args_sizes_get" 1)
                                         (wm-import-func "wasi_snapshot_preview1" "args_get" 1)
                                         (wm-import-func "wasi_snapshot_preview1" "proc_exit" 2))))
-            ;; 4 _start, 5 answer, 6 div0
-            (wm-section 3 (wm-vec (mapcar #'wm-leb '(3 4 4))))
+            ;; 4 _start, 5 answer, 6 div0, 7 add
+            (wm-section 3 (wm-vec (mapcar #'wm-leb '(3 4 4 1))))
             (wm-section 5 (wm-vec (list (list 0 1))))
             (wm-section 7 (wm-vec (list (mk-export "memory" 2 0) (mk-export "_start" 0 4) (mk-export "answer" 0 5)
-                                        (mk-export "div0" 0 6))))
+                                        (mk-export "div0" 0 6) (mk-export "add" 0 7))))
             (wm-section 10
              (wm-vec
               (list
@@ -47,13 +48,33 @@
                         '("i32.const" 1) '("i32.const" 300) '("i32.const" 1) '("i32.const" 8) '("call" 0) '("drop")
                         '("i32.const" 7) '("call" 3))
                (mk-func '("i32.const" 42))
-               (mk-func '("i32.const" 1) '("i32.const" 0) '("i32.div_s")))))
+               (mk-func '("i32.const" 1) '("i32.const" 0) '("i32.div_s"))
+               (mk-func '("local.get" 0) '("local.get" 1) '("i32.add")))))
             (wm-section 11 (wm-vec (list (append (list 0 #x41 0 #x0B) (wm-vec (mapcar #'list '(16 0 0 0 12 0 0 0))))
                                          (append (list 0 #x41 16 #x0B) (wm-name (format nil "hello, wasm~%"))))))))
+     (cons "cat.wasm"
+           (wm-module
+            (wm-section 1 (wm-vec (list (mk-type '(#x7F #x7F #x7F #x7F) '(#x7F)) (mk-type '() '()))))
+            (wm-section 2 (wm-vec (list (wm-import-func "wasi_snapshot_preview1" "fd_read" 0)
+                                        (wm-import-func "wasi_snapshot_preview1" "fd_write" 0))))
+            (wm-section 3 (wm-vec (list (wm-leb 1))))
+            (wm-section 5 (wm-vec (list (list 0 1))))
+            (wm-section 7 (wm-vec (list (mk-export "memory" 2 0) (mk-export "_start" 0 2))))
+            (wm-section 10
+             (wm-vec
+              (list
+               ;; the buffer at 100 (64 bytes) described at 0; the count read at 8, described again at 16
+               (mk-func '("i32.const" 0) '("i32.const" 100) '("i32.store" (2 0))
+                        '("i32.const" 4) '("i32.const" 64) '("i32.store" (2 0))
+                        '("i32.const" 0) '("i32.const" 0) '("i32.const" 1) '("i32.const" 8) '("call" 0) '("drop")
+                        '("i32.const" 16) '("i32.const" 100) '("i32.store" (2 0))
+                        '("i32.const" 20) '("i32.const" 8) '("i32.load" (2 0)) '("i32.store" (2 0))
+                        '("i32.const" 1) '("i32.const" 16) '("i32.const" 1) '("i32.const" 24) '("call" 1)
+                        '("drop")))))))
      (cons "badimp.wasm"
            (wm-module
-            (wm-section 1 (wm-vec (list (mk-type '(#x7F #x7F #x7F #x7F) '(#x7F)))))
-            (wm-section 2 (wm-vec (list (wm-import-func "wasi_snapshot_preview1" "fd_read" 0)))))))))
+            (wm-section 1 (wm-vec (list (mk-type '(#x7F #x7F) '(#x7F)))))
+            (wm-section 2 (wm-vec (list (wm-import-func "wasi_snapshot_preview1" "random_get" 0)))))))))
 
 (defmacro define-mk-tables ()
   `(progn
@@ -83,5 +104,6 @@
 
 (define-entry main "main" ()
   (mk-write 0 "hello.wasm")
-  (mk-write 1 "badimp.wasm")
+  (mk-write 1 "cat.wasm")
+  (mk-write 2 "badimp.wasm")
   0)

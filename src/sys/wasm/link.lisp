@@ -32,8 +32,11 @@
 ;;;; nothing is taken back, as the specification has it: the instance's items stay in the store, and what the
 ;;;; segments before wrote stays written, in its own tables and memories and in those it imported.
 ;;;;
-;;;; Not done here yet (#2032): a validator before instantiation, the start function, the passive and declared
-;;;; segments' instructions, and running anything.
+;;;; Each segment is kept in the store too, an instance's in its order (*WL-I-EX*, *WL-I-DX*): a passive one with
+;;;; its references (evaluated at instantiation) or its bytes (in the module), for table.init and memory.init
+;;;; (run.lisp); an active or declarative one dropped (count 0), as instantiation leaves it.
+;;;;
+;;;; Not done here yet (#2032): a validator before instantiation.
 
 (in-package :sys.wasm)
 
@@ -54,12 +57,15 @@
 (defconstant +wl-kind+ 4)         ; the export is of another kind: the import's index
 (defconstant +wl-type+ 5)         ; its type does not match the import's: the import's index
 (defconstant +wl-full+ 6)         ; the store is full: 1 instances, 2 functions, 3 tables, 4 memories, 5 globals,
-                                  ; 6 index spaces, 7 names, 8 the tables' elements, 9 the memories' region
+                                  ; 6 index spaces, 7 names, 8 the tables' elements, 9 the memories' region,
+                                  ; 10 the element segments, 11 the data segments
 (defconstant +wl-table-room+ 7)   ; a table's minimum past its room (*WL-TABLE-CAP*): the module's table
 (defconstant +wl-mem-room+ 8)     ; a memory's minimum past its room (*WL-MEM-CAP*): the module's memory
 (defconstant +wl-elem-bounds+ 9)  ; an active element segment past its table's size: the segment (nothing taken back)
 (defconstant +wl-data-bounds+ 10) ; an active data segment past its memory's size: the segment (nothing taken back)
 (defconstant +wl-elems+ 65536)    ; the tables' elements, every table's
+(defconstant +wl-segs+ 4096)      ; the element segments and the data segments, each, every instance's
+(defconstant +wl-seg-refs+ 65536) ; the passive element segments' references
 (defconstant +wl-page+ 65536)
 
 (declaim (type u32 *wl-why* *wl-arg* *wl-ninst* *wl-nfunc* *wl-ntable* *wl-nmem* *wl-nglobal* *wl-nspace* *wl-nnames*))
@@ -83,6 +89,10 @@
 (defparameter *wl-mem-next* #x40000000 "the region's first byte no memory has")
 (defparameter *wl-mem-high* #x40000000 "the region's bytes from here on were never a memory's: still zero")
 (defparameter *wl-elem-next* 0 "the first of *WL-ELEMS* no table has")
+(declaim (type u32 *wl-nes* *wl-nds* *wl-es-next*))
+(defparameter *wl-nes* 0 "the element segments: 1 .. *WL-NES*")
+(defparameter *wl-nds* 0 "the data segments: 1 .. *WL-NDS*")
+(defparameter *wl-es-next* 0 "the first of *WL-ES-REFS* no segment has")
 
 (defmacro define-wl-arrays (&rest specs)
   `(progn
@@ -105,6 +115,11 @@
   (*wl-m-base* 257 u64) (*wl-m-pages* 257 u32) (*wl-m-room* 257 u32)
   ;; the tables' elements: store functions, 0 null
   (*wl-elems* 65536 u32)
+  ;; an instance's element and data segments (base - 1 in the store's, count); an element segment: its
+  ;; references in *WL-ES-REFS* (base, count: 0 once dropped); a data segment: its bytes (guest address, count)
+  (*wl-i-ex* 65 u32) (*wl-i-ne* 65 u32) (*wl-i-dx* 65 u32) (*wl-i-nd* 65 u32)
+  (*wl-es-base* 4097 u32) (*wl-es-len* 4097 u32) (*wl-ds-addr* 4097 u32) (*wl-ds-len* 4097 u32)
+  (*wl-es-refs* 65536 u32)
   ;; a global: its value type, its mutability, its value's bits
   (*wl-g-type* 1025 u32) (*wl-g-mut* 1025 u32) (*wl-g-val* 1025 u64)
   ;; the index spaces: store addresses
@@ -118,7 +133,8 @@
   "an empty store and registry (the region's bytes once a memory's stay below *WL-MEM-HIGH*, zeroed when given
    again)"
   (setq *wl-why* +wl-ok+ *wl-arg* 0 *wl-ninst* 0 *wl-nfunc* 0 *wl-ntable* 0 *wl-nmem* 0 *wl-nglobal* 0
-        *wl-nspace* 0 *wl-nnames* 0 *wl-mem-next* *wl-mem-region* *wl-elem-next* 0)
+        *wl-nspace* 0 *wl-nnames* 0 *wl-mem-next* *wl-mem-region* *wl-elem-next* 0 *wl-nes* 0 *wl-nds* 0
+        *wl-es-next* 0)
   (when (< *wl-mem-high* *wl-mem-region*) (setq *wl-mem-high* *wl-mem-region*))
   nil)
 
@@ -277,12 +293,19 @@
   (block segments
     (let ((n (mem-read 32 (+ ix wmod-ix-nelems))))
       (declare (type u32 n))
+      (setf (aref *wl-i-ex* inst) *wl-nes* (aref *wl-i-ne* inst) n)
       (when (= n 0) (return-from segments nil))
+      (when (> (+ *wl-nes* n) +wl-segs+) (wl-seg-fail +wl-full+ 10))
+      ;; every segment's place, dropped (count 0) until a passive one is read whole
+      (dotimes (k n) (setf (aref *wl-es-base* (+ *wl-nes* 1 k)) 0 (aref *wl-es-len* (+ *wl-nes* 1 k)) 0))
+      (setq *wl-nes* (+ *wl-nes* n))
       (setq *wmod-p* (mem-read 32 (+ ix wmod-ix-elems)) *wmod-bad* 0)
       (wmod-leb m size 32 0)
       (dotimes (k n)
-        (let ((flags (wrap 32 (wmod-leb m size 32 0))) (table 0) (offset 0) (active 0))
-          (declare (type u32 flags table offset active))
+        (let ((flags (wrap 32 (wmod-leb m size 32 0))) (table 0) (offset 0) (active 0)
+              (s (+ (aref *wl-i-ex* inst) 1 k)))
+          (declare (type u32 flags table offset active s))
+          (setf (aref *wl-es-base* s) *wl-es-next*)
           (when (> flags 7) (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
           (when (or (= flags 0) (= flags 2) (= flags 4) (= flags 6)) (setq active 1))
           (when (or (= flags 2) (= flags 6)) (setq table (wrap 32 (wmod-leb m size 32 0))))
@@ -296,6 +319,11 @@
                  (end (+ (logand offset #xFFFFFFFF) count)))
             (declare (type u32 count t-addr) (type u64 end))
             (when (and (= active 1) (> end (aref *wl-t-size* t-addr))) (wl-seg-fail +wl-elem-bounds+ k))
+            ;; a passive segment (flags 1, 5) keeps its references for table.init; an active one is dropped once
+            ;; written, a declarative one (3, 7) at once ([WASM3] 4.5.4)
+            (when (or (= flags 1) (= flags 5))
+              (when (> (+ *wl-es-next* count) +wl-seg-refs+) (wl-seg-fail +wl-full+ 10))
+              (setf (aref *wl-es-len* s) count))
             (dotimes (j count)
               ;; a function's index (flags 0 to 3), or a constant expression (4 to 7: ref.func, ref.null)
               (let ((ref (if (>= flags 4)
@@ -307,7 +335,10 @@
                 (declare (type u32 ref))
                 (when (= *wmod-bad* 1) (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
                 (when (= active 1)
-                  (setf (aref *wl-elems* (+ (aref *wl-t-base* t-addr) offset j)) ref)))))))))
+                  (setf (aref *wl-elems* (+ (aref *wl-t-base* t-addr) offset j)) ref))
+                (when (/= (aref *wl-es-len* s) 0)
+                  (setf (aref *wl-es-refs* (+ *wl-es-next* j)) ref))))
+            (setq *wl-es-next* (+ *wl-es-next* (aref *wl-es-len* s))))))))
   nil)
 
 (defun wl-data (inst m size ix)
@@ -318,12 +349,17 @@
   (block segments
     (let ((n (mem-read 32 (+ ix wmod-ix-ndata))))
       (declare (type u32 n))
+      (setf (aref *wl-i-dx* inst) *wl-nds* (aref *wl-i-nd* inst) n)
       (when (= n 0) (return-from segments nil))
+      (when (> (+ *wl-nds* n) +wl-segs+) (wl-seg-fail +wl-full+ 11))
+      ;; every segment's place, dropped (count 0) unless a passive one
+      (dotimes (k n) (setf (aref *wl-ds-addr* (+ *wl-nds* 1 k)) 0 (aref *wl-ds-len* (+ *wl-nds* 1 k)) 0))
+      (setq *wl-nds* (+ *wl-nds* n))
       (setq *wmod-p* (mem-read 32 (+ ix wmod-ix-data)) *wmod-bad* 0)
       (wmod-leb m size 32 0)
       (dotimes (k n)
-        (let ((flags (wrap 32 (wmod-leb m size 32 0))) (mem 0) (offset 0))
-          (declare (type u32 flags mem offset))
+        (let ((flags (wrap 32 (wmod-leb m size 32 0))) (mem 0) (offset 0) (s (+ (aref *wl-i-dx* inst) 1 k)))
+          (declare (type u32 flags mem offset s))
           (when (> flags 2) (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
           (when (= flags 2) (setq mem (wrap 32 (wmod-leb m size 32 0))))
           (when (/= flags 1) (setq offset (wrap 32 (wl-expr inst m size))))
@@ -332,6 +368,8 @@
             (when (or (= *wmod-bad* 1) (> (+ at len) size) (and (/= flags 1) (>= mem (aref *wl-i-nm* inst))))
               (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
             (setq *wmod-p* (+ at len))
+            ;; a passive segment keeps its bytes, in the module, for memory.init
+            (when (= flags 1) (setf (aref *wl-ds-addr* s) (wrap 32 (+ m at)) (aref *wl-ds-len* s) len))
             (when (/= flags 1)
               (let* ((maddr (wasm-mem-addr inst mem))
                      (end (+ (logand offset #xFFFFFFFF) len)))

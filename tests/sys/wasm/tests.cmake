@@ -7,7 +7,10 @@
 #  - wasm_kit_invoke: --invoke answer, its result said, the exit status 0;
 #  - wasm_kit_trap: --invoke div0, a division by zero: a fault said with the trap's kind;
 #  - wasm_kit_noexport: --invoke of a name the module does not export: a fault that names it;
-#  - wasm_kit_badimp: an import WASI preview 1 here does not give: the instantiation's refusal names it.
+#  - wasm_kit_badimp: an import WASI preview 1 here does not give: the instantiation's refusal names it;
+#  - wasm_kit_add, wasm_kit_add_neg: --invoke add with its two arguments after --, its i32 result signed;
+#  - wasm_kit_add_count: one argument for two parameters, refused with both counts;
+#  - wasm_kit_cat: cat.wasm copies --input's bytes (fd_read) to the console (fd_write).
 if(XSPE_MACHINE STREQUAL "wasm" AND TARGET ${XSPE_PREFIX})
     set(wk_out ${CMAKE_CURRENT_BINARY_DIR}/wasmkit)
     file(MAKE_DIRECTORY ${wk_out})
@@ -32,5 +35,10 @@ if(XSPE_MACHINE STREQUAL "wasm" AND TARGET ${XSPE_PREFIX})
     wasm_kit(wasm_kit_noexport fault "the module exports no function nothing" --invoke nothing
         ${wk_out}/hello.wasm)
     wasm_kit(wasm_kit_badimp fault
-        "import 0 \\(wasi_snapshot_preview1 fd_read\\) is no export of WASI preview 1 here" ${wk_out}/badimp.wasm)
+        "import 0 \\(wasi_snapshot_preview1 random_get\\) is no export of WASI preview 1 here" ${wk_out}/badimp.wasm)
+    wasm_kit(wasm_kit_add 0 "result 0 42\n" --invoke add ${wk_out}/hello.wasm -- 2 40)
+    wasm_kit(wasm_kit_add_neg 0 "result 0 -2\n" --invoke add ${wk_out}/hello.wasm -- -1 -1)
+    wasm_kit(wasm_kit_add_count fault "the export takes 2 arguments, 1 given" --invoke add ${wk_out}/hello.wasm -- 5)
+    file(WRITE ${wk_out}/in.txt "abc\nxyz")
+    wasm_kit(wasm_kit_cat 0 "abc\nxyz" --input ${wk_out}/in.txt ${wk_out}/cat.wasm)
 endif()

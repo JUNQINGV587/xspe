@@ -24,9 +24,9 @@
 ;;;;
 ;;;; WASM-CALL has *WR-FUEL* instructions; past them it ends (+WR-FUEL+). A machine runs a call in slices instead:
 ;;;; WASM-CALL-BEGIN, then WASM-CALL-RESUME with a slice's instructions until it answers other than +WR-MORE+. A
-;;;; trap ends it with the ISA's exception kind in *WR-TRAP*; what it wrote stays. The passive segments'
-;;;; instructions (memory.init, data.drop, table.init, elem.drop and the GC array forms over segments), throw and
-;;;; the waits are instance traps (16).
+;;;; trap ends it with the ISA's exception kind in *WR-TRAP*; what it wrote stays. memory.init, data.drop,
+;;;; table.init and elem.drop work on the instance's segments as link.lisp keeps them; the GC array forms over
+;;;; segments, throw and the waits are instance traps (16).
 
 (in-package :sys.wasm)
 
@@ -381,6 +381,44 @@
           (t (setf (aref (wasm-stack cpu) sp) (logior #x40000000 (wasm-func-addr *wr-inst* i)) (wasm-sp cpu) (+ sp 1))
              (wr-next cpu)))))
 
+;;; ---- the segments ------------------------------------------------------------------------------------------
+
+(defun wr-segment (cpu word)
+  "memory.init, data.drop, table.init or elem.drop ([WASM3] 4.4.7, 4.4.6) on the instance's segments, as link.lisp
+   keeps them: a dropped one is empty"
+  (declare (type wasm cpu) (type u64 word))
+  (setf (wasm-exc cpu) 0)
+  (let* ((inst *wr-inst*) (x (wrap 32 (wasm-imm cpu)))
+         (datap (or (= word #x08FC) (= word #x09FC))) (initp (or (= word #x08FC) (= word #x0CFC)))
+         (count (if datap (aref *wl-i-nd* inst) (aref *wl-i-ne* inst)))
+         (s (+ (if datap (aref *wl-i-dx* inst) (aref *wl-i-ex* inst)) 1 x)))
+    (declare (type u32 inst x count s))
+    (cond ((>= x count) (wr-trap 1))
+          ;; memory.init's memory, table.init's table: the ISA state holds memory 0 and table 0
+          ((/= (wasm-index cpu) 0) (wr-trap 16))
+          ((not initp)
+           (if datap (setf (aref *wl-ds-len* s) 0) (setf (aref *wl-es-len* s) 0))
+           (wr-next cpu))
+          ((< (wasm-sp cpu) 3) (wr-trap 8))
+          (t
+           (let* ((sp (wasm-sp cpu)) (st (wasm-stack cpu))
+                  (d (wrap 32 (aref st (- sp 3)))) (from (wrap 32 (aref st (- sp 2)))) (n (wrap 32 (aref st (- sp 1))))
+                  (len (if datap (aref *wl-ds-len* s) (aref *wl-es-len* s)))
+                  (room (if datap (* (wasm-pages cpu) +wl-page+) (wasm-size cpu))))
+             (declare (type u32 sp d from n len) (type u64 room))
+             (if (or (> (+ from n) len) (> (+ d n) room))
+                 (wr-trap 6)
+                 (progn
+                   (if datap
+                       (guest-move (+ (wasm-mem-base cpu) d) (+ (aref *wl-ds-addr* s) from) n)
+                       (let ((type (if (= *wr-table* 0) #x70 (aref *wl-t-type* *wr-table*))))
+                         (declare (type u32 type))
+                         (dotimes (k n)
+                           (setf (aref (wasm-table cpu) (+ d k))
+                                 (wrap 32 (wr-ref-out type (aref *wl-es-refs* (+ (aref *wl-es-base* s) from k))))))))
+                   (setf (wasm-sp cpu) (- sp 3))
+                   (wr-next cpu))))))))
+
 ;;; ---- the loop ----------------------------------------------------------------------------------------------
 
 (defun wr-exec (cpu word)
@@ -408,6 +446,9 @@
               (declare (type u64 word))
               (setf (wasm-taken cpu) 0)
               (cond ((or (= *wasm-bad* 1) (> (wasm-npc cpu) fend)) (wr-trap 1))
+                    ;; the segments' instructions: the fetch's instance exit for a segment other than 0 is the
+                    ;; ISA state's (it holds one segment of each kind), not this runner's
+                    ((or (= word #x08FC) (= word #x09FC) (= word #x0CFC) (= word #x0DFC)) (wr-segment cpu word))
                     ((/= (wasm-exc cpu) 0) (wr-trap (wasm-exc cpu)))
                     (t (case word
                          ((2 3 4) (wr-block cpu word pc fend))
@@ -418,8 +459,8 @@
                          (#x40 (wr-memory-grow cpu))
                          (#x0FFC (wr-table-grow cpu))
                          (#xD2 (wr-ref-func cpu))
-                         ;; the passive segments' instructions
-                         ((#x08FC #x09FC #x0CFC #x0DFC #x09FB #x0AFB #x12FB #x13FB) (wr-trap 16))
+                         ;; the GC's array forms over segments
+                         ((#x09FB #x0AFB #x12FB #x13FB) (wr-trap 16))
                          (t (wr-exec cpu word))))))))))
 
 (defun wr-finish (status)
@@ -478,6 +519,26 @@
         (let ((r (wasm-call-resume *wr-fuel*)))
           (declare (type u32 r))
           (if (= r +wr-more+) (wr-finish +wr-fuel+) r)))))
+
+(defun wasm-func-type-entry (f)
+  "store function F's type entry in its module's index (src/lib/wasmmod.lisp's: the parameters' count and the
+   offset of their value types, the results' count and theirs)"
+  (declare (type u32 f))
+  (let ((ix (aref *wl-i-ix* (aref *wl-f-inst* f))))
+    (declare (type u32 ix))
+    (+ (mem-read 32 (+ ix wmod-ix-types)) (* wmod-type-size (aref *wl-f-type* f)))))
+
+(defun wasm-func-value-type (f result k)
+  "store function F's parameter K's value type (RESULT 0) or result K's (RESULT 1): its byte ([WASM3] 5.3.4)"
+  (declare (type u32 f result k))
+  (let ((e (wasm-func-type-entry f)) (m (aref *wl-i-mod* (aref *wl-f-inst* f))))
+    (declare (type u32 e m))
+    (mem-read 8 (+ m (mem-read 32 (+ e (if (= result 1) 12 4))) k))))
+
+(defun wasm-func-arity (f result)
+  "store function F's parameters' count (RESULT 0) or results' (RESULT 1)"
+  (declare (type u32 f result))
+  (mem-read 32 (+ (wasm-func-type-entry f) (if (= result 1) 8 0))))
 
 (defun wasm-call-export (inst addr len nargs)
   "instance INST's function exported under the LEN bytes at guest ADDR, called as WASM-CALL"

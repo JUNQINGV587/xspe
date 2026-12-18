@@ -5,26 +5,31 @@
 ;;;; whose imports are the WASI preview 1 functions wasi.lisp gives. It is read into guest memory, the host's WASI
 ;;;; module instantiated and registered, then MODULE instantiated (link.lisp: its imports by name and type, its
 ;;;; segments written); a failure there says which import or segment and why. Then its start function runs, if it
-;;;; has one, and then its export _start (a WASI command), or with --invoke NAME its export NAME, which takes no
-;;;; parameters (its results are said). Each runs in slices of +SLICE+ instructions (run.lisp: WASM-CALL-BEGIN,
-;;;; WASM-CALL-RESUME), a slice a "frame" for the watchdog and --frames.
+;;;; has one, and then its export _start (a WASI command), or with --invoke NAME its export NAME, ARGS its arguments
+;;;; (decimal integers, a minus sign allowed, for i32 and i64 parameters), its results said. Each runs in slices of
+;;;; +SLICE+ instructions (run.lisp: WASM-CALL-BEGIN, WASM-CALL-RESUME), a slice a "frame" for the watchdog and
+;;;; --frames.
 ;;;;
-;;;; args_get gives MODULE's path as the first argument, then ARGS. fd_write's fd 1 is the console, fd 2 its error
-;;;; text. The exit status is proc_exit's code, or 0 when the call returns. A trap stops the run as a fault, said
-;;;; with its kind. No display: it runs as with --no-gpu. No state: its store is not in one yet.
+;;;; args_get gives MODULE's path as the first argument, then ARGS (not with --invoke). fd_read's fd 0 is the bytes
+;;;; of --input FILE, then the end. fd_write's fd 1 is the console, fd 2 its error text. The exit status is
+;;;; proc_exit's code, or 0 when the call returns. A trap stops the run as a fault, said with its kind. No display:
+;;;; it runs as with --no-gpu. No state: its store is not in one yet.
 
 (defpackage :sys.wasm.main
   (:use :cl :core :lib :isa.wasm :sys.wasm :run))
 
 (in-package :sys.wasm.main)
 
-(declaim (type u32 *opt-more* *opt-invoke*))
+(declaim (type u32 *opt-more* *opt-invoke* *opt-input*))
 (defparameter *opt-more* arg-none)
 (defparameter *opt-invoke* arg-none)
+(defparameter *opt-input* arg-none)
 
 (define-machine-options "MODULE: a WebAssembly binary module, a WASI command"
-  (:path "--invoke" *opt-invoke* "NAME" "call the export NAME (no parameters; its results said) in place of _start")
-  (:rest "--" *opt-more* "ARGS" "the module's arguments after its own path (args_get)"))
+  (:path "--invoke" *opt-invoke* "NAME"
+   "call the export NAME in place of _start, ARGS its integer arguments; its results said")
+  (:path "--input" *opt-input* "FILE" "fd 0's bytes (fd_read): FILE's, then the end (default: the end at once)")
+  (:rest "--" *opt-more* "ARGS" "the module's arguments after its own path (args_get), or --invoke's"))
 
 (defconstant +stage+ #x1000)              ; a path or a name
 (defconstant +stage-room+ #xF000)
@@ -39,7 +44,9 @@
 (defconstant +index-room+ #x10000000)
 (defconstant +slice+ 1000000)
 
-(declaim (type u32 *inst* *phase* *calling* *exit-code* *module-size*) (type u64 *slices*))
+(declaim (type u32 *inst* *phase* *calling* *exit-code* *module-size* *invoked* *parse-bad*) (type u64 *slices*))
+(defparameter *invoked* 0 "--invoke's store function")
+(defparameter *parse-bad* 0)
 (defparameter *inst* 0 "MODULE's instance")
 (defparameter *phase* 0 "the call to begin next: 0 the start function, 1 _start (or --invoke's), 2 none")
 (defparameter *calling* 0 "1: a call runs")
@@ -97,7 +104,7 @@
   "the arguments args_get gives: MODULE's path, then those after -- -> a fmt- status"
   (let ((at (put-arg *opt-image* +args+)))
     (declare (type u32 at))
-    (when (and (/= at 0) (/= *opt-more* arg-none))
+    (when (and (/= at 0) (/= *opt-more* arg-none) (= *opt-invoke* arg-none))
       (let ((i *opt-more*))
         (declare (type u32 i))
         (loop
@@ -130,8 +137,8 @@
       (2 (say-import arg)
          (host-write-string " names a module nothing is registered under (only wasi_snapshot_preview1 is)"))
       (3 (say-import arg)
-         (host-write-string " is no export of WASI preview 1 here (fd_write, proc_exit, args_sizes_get, args_get, ")
-         (host-write-string "clock_time_get)"))
+         (host-write-string " is no export of WASI preview 1 here (fd_write, fd_read, proc_exit, args_sizes_get, ")
+         (host-write-string "args_get, environ_sizes_get, environ_get, clock_time_get)"))
       (4 (say-import arg) (host-write-string " names an export of another kind"))
       (5 (say-import arg) (host-write-string " does not match the export's type"))
       (6 (host-write-string "the store is full (") (host-write-udec arg) (host-write-string ")"))
@@ -151,6 +158,13 @@
   (let ((r (load-module)))
     (when (= r fmt-ok) (setq r (load-args)))
     (when (= r fmt-ok)
+      (if (= *opt-input* arg-none)
+          (wasi-set-input -1 0)
+          (let ((h (open-arg *opt-input*)))
+            (if (< h 0)
+                (progn (say 0 "wasm: --input does not open") (setq r fmt-e-io))
+                (wasi-set-input h (wrap 64 (host-file-size h)))))))
+    (when (= r fmt-ok)
       (when (= (wasi-instantiate +wasi+ +wasi-ix+ +wasi-room+) 0)
         (say 0 "wasm: the WASI module does not instantiate: reason " (udec *wl-why*))
         (setq r fmt-e-format)))
@@ -166,6 +180,49 @@
 (defmacro put-text (at s)
   "the constant string S's bytes at guest AT -> their count"
   `(progn ,@(loop for c across s for k from 0 collect `(mem-write 8 (+ ,at ,k) ,(char-code c))) ,(length s)))
+
+(defun parse-int (n)
+  "the N bytes at +STAGE+ as a decimal integer, a minus sign allowed -> its 64 bits; *PARSE-BAD* 1 when they are
+   not one"
+  (declare (type u32 n))
+  (let ((v 0) (neg 0) (digits 0))
+    (declare (type u64 v) (type u32 neg digits))
+    (dotimes (k n)
+      (let ((c (mem-read 8 (+ +stage+ k))))
+        (cond ((and (= k 0) (= c 45)) (setq neg 1))
+              ((and (>= c 48) (<= c 57)) (setq v (wrap 64 (+ (* v 10) (- c 48))) digits (+ digits 1)))
+              (t (setq *parse-bad* 1)))))
+    (when (= digits 0) (setq *parse-bad* 1))
+    (if (= neg 1) (wrap 64 (- v)) v)))
+
+(defun invoke-args (f)
+  "ARGS as store function F's arguments in *WR-ARGS* -> their count, or #xFFFFFFFF after saying why they are not"
+  (declare (type u32 f))
+  (let ((n 0) (bad 0) (i *opt-more*) (arity (wasm-func-arity f 0)))
+    (declare (type u32 n bad i arity))
+    (unless (= i arg-none)
+      (loop
+        (let ((len (host-arg i +stage+ +stage-room+)))
+          (when (or (< len 0) (= bad 1)) (return))
+          (when (< n arity)
+            (let ((type (wasm-func-value-type f 0 n)))
+              (declare (type u32 type))
+              (setq *parse-bad* 0)
+              (let ((v (parse-int (wrap 32 len))))
+                (declare (type u64 v))
+                (cond ((= *parse-bad* 1)
+                       (say 0 "wasm: argument " (udec n) " is no decimal integer") (setq bad 1))
+                      ((= type #x7F) (setf (aref *wr-args* n) (wrap 32 v)))
+                      ((= type #x7E) (setf (aref *wr-args* n) v))
+                      (t (say 0 "wasm: parameter " (udec n) " is of value type " (hex type 2)
+                              ": --invoke takes i32 and i64 arguments only")
+                         (setq bad 1))))))
+          (setq n (+ n 1) i (+ i 1)))))
+    (cond ((= bad 1) #xFFFFFFFF)
+          ((/= n arity)
+           (say 0 "wasm: the export takes " (udec arity) " arguments, " (udec n) " given")
+           #xFFFFFFFF)
+          (t n))))
 
 (defun begin-next ()
   "the next call begun -> +WR-MORE+, or its outcome when it cannot start; +WR-DONE+ with *PHASE* 2 when none is
@@ -188,7 +245,11 @@
             (progn (host-console-error 1) (host-write-string "wasm: the module exports no function ")
                    (host-write-bytes +stage+ (wrap 32 len)) (host-newline) (host-console-error 0)
                    (setq s +wr-bad-call+))
-            (setq s (wasm-call-begin (wasm-func-addr *inst* i) 0)))))
+            (let* ((f (wasm-func-addr *inst* i))
+                   (n (if (= *opt-invoke* arg-none) 0 (invoke-args f))))
+              (declare (type u32 f n))
+              (setq *invoked* f
+                    s (if (= n #xFFFFFFFF) +wr-bad-call+ (wasm-call-begin f n)))))))
     (when (= s +wr-more+) (setq *calling* 1))
     s))
 
@@ -223,8 +284,14 @@
           ((= s +wr-done+)
            (when (and (= *phase* 2) (/= *opt-invoke* arg-none))
              (dotimes (k *wr-nresults*)
-               (host-write-string "result ") (host-write-udec k) (host-write-string " ")
-               (host-write-udec (aref *wr-results* k)) (host-newline)))
+               (let ((type (wasm-func-value-type *invoked* 1 k)) (v (aref *wr-results* k)))
+                 (declare (type u32 type) (type u64 v))
+                 (host-write-string "result ") (host-write-udec k) (host-write-string " ")
+                 ;; an integer signed, as WebAssembly's text writes it; another value's bits in hex
+                 (cond ((= type #x7F) (host-write-dec (sext 32 v)))
+                       ((= type #x7E) (host-write-dec (sext 64 v)))
+                       (t (host-write-string "#x") (host-write-hex v 1)))
+                 (host-newline))))
            (if (= *phase* 2) +run-exit+ +run-go+))
           ((= s +wr-exit+) (setq *exit-code* *wr-exit-code*) +run-exit+)
           ((= s +wr-trap+) (say-trap) +run-fault+)

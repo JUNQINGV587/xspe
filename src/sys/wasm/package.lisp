@@ -20,4 +20,5 @@
     #:*wr-trap* #:*wr-exit-code* #:*wr-arg* #:*wr-cpu*
     #:+wr-done+ #:+wr-trap+ #:+wr-exit+ #:+wr-fuel+ #:+wr-bad-call+ #:+wr-type-mismatch+ #:+wr-more+
     ;; the host's WASI functions (wasi.lisp)
-    #:wasi-instantiate #:wasi-set-args))
+    #:wasm-func-arity #:wasm-func-value-type
+    #:wasi-instantiate #:wasi-set-args #:wasi-set-input))

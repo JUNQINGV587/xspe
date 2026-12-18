@@ -107,6 +107,45 @@
                (wm-section 7 (wm-vec (list (wt-export "viac" 0 1))))
                (wm-section 10 (wm-vec (list (wt-func '() '("call" 0) '("global.get" 0) '("i32.add"))))))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; p: the passive segments' instructions (data 0 "abc" passive, data 1 "zz" active so dropped; element 0
+  ;; passive k5 and k6, element 1 declarative), fd_read with no input, the empty environment
+  (defparameter *wt-p*
+    (wm-module
+     (wm-section 1 (wm-vec (list (wt-type '(#x7F #x7F #x7F) '()) (wt-type '() '()) (wt-type '(#x7F) '(#x7F))
+                                 (wt-type '() '(#x7F)) (wt-type '(#x7F #x7F #x7F #x7F) '(#x7F))
+                                 (wt-type '(#x7F #x7F) '(#x7F)))))
+     (wm-section 2 (wm-vec (list (wm-import-func "wasi_snapshot_preview1" "fd_read" 4)
+                                 (wm-import-func "wasi_snapshot_preview1" "environ_sizes_get" 5))))
+     ;; 2 minit, 3 ddrop, 4 tinit, 5 callt, 6 edrop, 7 k5, 8 k6, 9 rd, 10 env, 11 minit1
+     (wm-section 3 (wm-vec (mapcar #'wm-leb '(0 1 0 2 1 3 3 2 3 1))))
+     (wm-section 4 (wm-vec (list (list #x70 1 4 4))))
+     (wm-section 5 (wm-vec (list (list 0 1))))
+     (wm-section 7 (wm-vec (list (wt-export "minit" 0 2) (wt-export "ddrop" 0 3) (wt-export "tinit" 0 4)
+                                 (wt-export "callt" 0 5) (wt-export "edrop" 0 6) (wt-export "rd" 0 9)
+                                 (wt-export "env" 0 10) (wt-export "minit1" 0 11))))
+     (wm-section 9 (wm-vec (list (list 1 0 2 7 8) (list 3 0 1 7))))
+     (wm-section 10
+      (wm-vec
+       (list (wt-func '() '("local.get" 0) '("local.get" 1) '("local.get" 2) '("memory.init" 0 0))
+             (wt-func '() '("data.drop" 0))
+             (wt-func '() '("local.get" 0) '("local.get" 1) '("local.get" 2) '("table.init" 0 0))
+             (wt-func '() '("local.get" 0) '("call_indirect" 3 0))
+             (wt-func '() '("elem.drop" 0))
+             (wt-func '() '("i32.const" 5))
+             (wt-func '() '("i32.const" 6))
+             ;; rd (fd): 16 bytes to 200 (the buffer described at 100), the count at 108
+             (wt-func '() '("i32.const" 100) '("i32.const" 200) '("i32.store" (2 0))
+                      '("i32.const" 104) '("i32.const" 16) '("i32.store" (2 0))
+                      '("local.get" 0) '("i32.const" 100) '("i32.const" 1) '("i32.const" 108) '("call" 0))
+             ;; env: 99 at 300 and 304 first, so the answer's zeros are environ_sizes_get's
+             (wt-func '() '("i32.const" 300) '("i32.const" 99) '("i32.store" (2 0))
+                      '("i32.const" 304) '("i32.const" 99) '("i32.store" (2 0))
+                      '("i32.const" 300) '("i32.const" 304) '("call" 1))
+             (wt-func '() '("i32.const" 0) '("i32.const" 0) '("i32.const" 1) '("memory.init" 1 0)))))
+     (wm-section 11 (wm-vec (list (append (list 1) (wm-name "abc"))
+                                  (append (list 0 #x41 0 #x0B) (wm-name "zz"))))))))
+
 (defmacro define-wt (var size bytes)
   (let ((l (symbol-value bytes)))
     `(progn (defconstant ,size ,(length l))
@@ -114,6 +153,7 @@
 (define-wt *wt-module* +wt-size+ *wt-w*)
 (define-wt *wt-cmod* +wt-c-size+ *wt-c*)
 (define-wt *wt-dmod* +wt-d-size+ *wt-d*)
+(define-wt *wt-pmod* +wt-p-size+ *wt-p*)
 
 (defconstant +wt-names+ #x0F0000)
 (defconstant +wt-args+ #x0F8000)
@@ -131,9 +171,9 @@
                     (4 *wr-arg*) (t 0)))
   (host-newline))
 
-(defmacro wt-call (inst name nargs a0 a1)
-  "INST's export NAME (a constant string) called with A0 and A1 (the first NARGS), said (WT-SAY)"
-  `(progn (setf (aref *wr-args* 0) ,a0 (aref *wr-args* 1) ,a1)
+(defmacro wt-call (inst name nargs a0 a1 &optional (a2 0))
+  "INST's export NAME (a constant string) called with A0, A1 and A2 (the first NARGS), said (WT-SAY)"
+  `(progn (setf (aref *wr-args* 0) ,a0 (aref *wr-args* 1) ,a1 (aref *wr-args* 2) ,a2)
           (let ((s (wasm-call-export ,inst +wt-names+ (wt-name ,name) ,nargs)))
             (host-write-string ,(format nil "~A: " name))
             (wt-say s))))
@@ -200,4 +240,32 @@
     (wt-call w "fact" 1 300 0)
     (wt-call w "fact" 2 1 2)
     (wt-call w "nothing" 0 0 0))
+  ;; the passive segments, fd_read with no input, the empty environment
+  (wasi-set-input -1 0)
+  (let* ((p (wt-load *wt-pmod* +wt-p-size+ #x160000 #x168000))
+         (base (wrap 32 (aref *wl-m-base* (wasm-mem-addr p 0)))))
+    (declare (type u32 p base))
+    (host-write-string "p: instance ") (host-write-dec p) (host-write-string " why ") (host-write-dec *wl-why*)
+    (host-write-string "; active data at 0 ") (host-write-bytes base 2) (host-newline)
+    (wt-call p "minit" 3 10 0 3)
+    (host-write-string "memory at 10 ") (host-write-bytes (+ base 10) 3) (host-newline)
+    (wt-call p "minit" 3 20 1 2)
+    (host-write-string "memory at 20 ") (host-write-bytes (+ base 20) 2) (host-newline)
+    (wt-call p "minit" 3 10 1 3)
+    (wt-call p "minit1" 0 0 0)
+    (wt-call p "ddrop" 0 0 0)
+    (wt-call p "minit" 3 10 0 3)
+    (wt-call p "minit" 3 10 0 0)
+    (wt-call p "tinit" 3 1 0 2)
+    (wt-call p "callt" 1 1 0) (wt-call p "callt" 1 2 0) (wt-call p "callt" 1 0 0)
+    (wt-call p "tinit" 3 3 0 2)
+    (wt-call p "edrop" 0 0 0)
+    (wt-call p "tinit" 3 0 0 1)
+    (wt-call p "tinit" 3 0 0 0)
+    (wt-call p "rd" 1 0 0)
+    (host-write-string "read ") (host-write-dec (wt-le (+ base 108) 4)) (host-newline)
+    (wt-call p "rd" 1 5 0)
+    (wt-call p "env" 0 0 0)
+    (host-write-string "environment: count ") (host-write-dec (wt-le (+ base 300) 4))
+    (host-write-string " bytes ") (host-write-dec (wt-le (+ base 304) 4)) (host-newline))
   0)
