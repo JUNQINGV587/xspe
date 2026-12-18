@@ -23,6 +23,8 @@ add_test(NAME x86_encrefuse_lower
 xspe_lower_test(x86wide ${XSPE_CORE} ${XSPE_X86} ${x86_t}/lowerwide.lisp)
 # MOV r/m, Sreg and MOV Sreg, r/m16 with a machine's segment registers, lowered and run (sreg.lisp)
 xspe_lower_test(x86sreg ${XSPE_CORE} ${XSPE_X86} ${x86_t}/sreg.lisp)
+# CVTPD2DQ, whose stacked opcode table sdmgen read as plain rows (cvtpd.lisp)
+xspe_lower_test(x86cvtpd ${XSPE_CORE} ${XSPE_X86} ${x86_t}/cvtpd.lisp)
 
 # the generated Lisp against its generator (the SDM's PDF and pdftotext, -DXSPE_REGEN=ON)
 if(XSPE_REGEN AND TARGET sdmgen)

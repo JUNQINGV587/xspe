@@ -462,6 +462,25 @@ static char* cpuid_flag(const char* col, const char** rest) {
     return dup_n(col, (size_t)(end - col));
 }
 
+/* line I of BODY heads a stacked table: 'Opcode' then a slash (after a space or an asterisk, or none), or 'Opcode *',
+   or 'Opcode' alone in its column with 'Instruction' starting the next line (L-108: CVTPD2DQ's page, 'Opcode   Op /
+   64/32 bit ...' over 'Instruction   En   Mode ...', whose rows were read as plain ones and dropped) */
+static int stacked_header_at(const Line* body, size_t n, size_t i) {
+    const char* s;
+    size_t j;
+    if (!body[i].text) return 0;
+    s = skip_ws(body[i].text);
+    if (!starts(s, "Opcode")) return 0;
+    if (s[6] == '/' || (s[6] == ' ' && s[7] == '/') || (s[6] == '*' && s[7] == '/') || (s[6] == ' ' && s[7] == '*'))
+        return 1;
+    if (s[6] != ' ' || s[7] != ' ') return 0;
+    for (j = i + 1; j < n && j < i + 3; ++j) {
+        if (!body[j].text || !*skip_ws(body[j].text)) continue;
+        return starts(skip_ws(body[j].text), "Instruction");
+    }
+    return 0;
+}
+
 /* the 'Opcode/Instruction | Op/En | 64/32 bit Mode Support | CPUID Feature Flag | Description' tables of the
    SSE, AVX and BMI pages: the instruction is on the line(s) under its opcode */
 static void opcode_rows_stacked(const Line* body, size_t n, Rows* out) {
@@ -473,8 +492,7 @@ static void opcode_rows_stacked(const Line* body, size_t n, Rows* out) {
         const char* s;
         if (!line) continue;
         s = skip_ws(line);
-        if (starts(s, "Opcode") && (s[6] == '/' || (s[6] == ' ' && s[7] == '/') || (s[6] == '*' && s[7] == '/') ||
-                                    (s[6] == ' ' && s[7] == '*'))) {
+        if (stacked_header_at(body, n, i)) {
             const char* cp = strstr(line, "CPUID");
             const char* dp = strstr(line, "Description");
             cpuid_col = cp ? (int)(cp - line) : 0;
@@ -592,9 +610,7 @@ static int has_stacked_header(const Line* body, size_t n) {
         const char* s;
         if (!body[i].text) continue;
         s = skip_ws(body[i].text);
-        if (starts(s, "Opcode") && (s[6] == '/' || (s[6] == ' ' && s[7] == '/') || (s[6] == '*' && s[7] == '/') ||
-                                    (s[6] == ' ' && s[7] == '*')))
-            return 1;
+        if (stacked_header_at(body, n, i)) return 1;
     }
     return 0;
 }

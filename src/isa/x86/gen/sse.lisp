@@ -281,6 +281,13 @@
   (:props :opcode "NP 0F 5B /r" :asm "CVTDQ2PS xmm1, xmm2/m128" :page "CVTDQ2PS" :vlen 128 :cpuid (:sse2))
   (setq dest (vmap 32 (lambda (a) (x86-fp-from-int :f32 ((sext 32 a)))) src)))
 
+(definsn x86 cvtpd2dq.xmm.xmm/m128 "imm:64 vvvv:5 rm:5 reg:5 000010010000000000000000000000000000010010000001000111100110"
+  (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
+  (:props :opcode "F2 0F E6 /r" :asm "CVTPD2DQ xmm1, xmm2/m128" :page "CVTPD2DQ" :vlen 128 :cpuid (:sse2))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :signed ((wrap 64 src))) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :signed ((bit-field src 64 64))) (byte 32 32) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
+
 (definsn x86 cvtpd2ps.xmm.xmm/m128 "imm:64 vvvv:5 rm:5 reg:5 000010010000000000000000000000000000010010000000010101011010"
   (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:props :opcode "66 0F 5A /r" :asm "CVTPD2PS xmm1, xmm2/m128" :page "CVTPD2PS" :vlen 128 :cpuid (:sse2))
@@ -3155,4 +3162,4 @@
   (:props :opcode "NP 0F 57 /r" :asm "XORPS xmm1, xmm2/m128" :page "XORPS" :vlen 128 :cpuid (:sse))
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 285 forms: 285 with semantics, 0 unread
+;;; 286 forms: 286 with semantics, 0 unread

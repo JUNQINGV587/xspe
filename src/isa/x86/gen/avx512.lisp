@@ -151,6 +151,13 @@
   (setq dest (dpb (x86-fp-from-int :f64 ((sext 32 (wrap 32 src)))) (byte 64 0) dest))
   (setq dest (dpb (x86-fp-from-int :f64 ((sext 32 (bit-field src 32 32)))) (byte 64 64) dest)))
 
+(definsn x86 vcvtpd2dq.xmm.xmm/m128~2 "imm:64 vvvv:5 rm:5 reg:5 000010010000100000000000000000000000010011110000000111100110"
+  (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
+  (:props :opcode "EVEX.128.F2.0F.W1 E6 /r" :asm "VCVTPD2DQ xmm1, xmm2/m128" :page "CVTPD2DQ" :vlen 128 :cpuid (:avx512vl :avx512f))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :signed ((wrap 64 src))) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :signed ((bit-field src 64 64))) (byte 32 32) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
+
 (definsn x86 vcvtpd2ps.xmm.xmm/m128~2 "imm:64 vvvv:5 rm:5 reg:5 000010010000100000000000000000000000010011010000000101011010"
   (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:props :opcode "EVEX.128.66.0F.W1 5A /r" :asm "VCVTPD2PS xmm1, xmm2/m128" :page "CVTPD2PS" :vlen 128 :cpuid (:avx512vl :avx512f))
@@ -2833,6 +2840,13 @@
   (setq dest (dpb (x86-fp-to-int :f64 64 :signed ((wrap 64 src))) (byte 64 0) dest))
   (setq dest (dpb (x86-fp-to-int :f64 64 :signed ((bit-field src 64 64))) (byte 64 64) dest)))
 
+(definsn x86 vcvtpd2udq.xmm.xmm/m128 "imm:64 vvvv:5 rm:5 reg:5 000010010000100000000000000000000000010011000000000101111001"
+  (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
+  (:props :opcode "EVEX.128.0F.W1 79 /r" :asm "VCVTPD2UDQ xmm1, xmm2/m128" :page "VCVTPD2UDQ" :vlen 128 :cpuid (:avx512vl :avx512f))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :unsigned ((wrap 64 src))) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :unsigned ((bit-field src 64 64))) (byte 32 32) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
+
 (definsn x86 vcvtpd2uqq.xmm.xmm/m128 "imm:64 vvvv:5 rm:5 reg:5 000010010000100000000000000000000000010011010000000101111001"
   (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:props :opcode "EVEX.128.66.0F.W1 79 /r" :asm "VCVTPD2UQQ xmm1, xmm2/m128" :page "VCVTPD2UQQ" :vlen 128 :cpuid (:avx512vl :avx512dq))
@@ -2982,6 +2996,13 @@
   (:props :opcode "EVEX.128.66.0F.W1 7A /r" :asm "VCVTTPD2QQ xmm1, xmm2/m128" :page "VCVTTPD2QQ" :vlen 128 :cpuid (:avx512vl :avx512dq))
   (setq dest (dpb (x86-fp-to-int :f64 64 :signed :truncate ((wrap 64 src))) (byte 64 0) dest))
   (setq dest (dpb (x86-fp-to-int :f64 64 :signed :truncate ((bit-field src 64 64))) (byte 64 64) dest)))
+
+(definsn x86 vcvttpd2udq.xmm.xmm/m128 "imm:64 vvvv:5 rm:5 reg:5 000010010000100000000000000000000000010011000000000101111000"
+  (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
+  (:props :opcode "EVEX.128.0F.W1 78 /r" :asm "VCVTTPD2UDQ xmm1, xmm2/m128" :page "VCVTTPD2UDQ" :vlen 128 :cpuid (:avx512vl :avx512f))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :unsigned :truncate ((wrap 64 src))) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :unsigned :truncate ((bit-field src 64 64))) (byte 32 32) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (definsn x86 vcvttpd2uqq.xmm.xmm/m128 "imm:64 vvvv:5 rm:5 reg:5 000010010000100000000000000000000000010011010000000101111000"
   (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
@@ -6048,4 +6069,4 @@
   (setq dest (dpb (logxor (bit-field src1 64 32) (bit-field src2 64 32)) (byte 32 64) dest))
   (setq dest (dpb (logxor (bit-field src1 96 32) (bit-field src2 96 32)) (byte 32 96) dest)))
 
-;;; 592 forms: 592 with semantics, 0 unread
+;;; 595 forms: 595 with semantics, 0 unread

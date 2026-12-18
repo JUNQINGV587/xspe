@@ -347,6 +347,7 @@ L-*n* found here.
 | L-105 | PSHUFHW | VPSHUFHW VEX.256's `DEST[207192]`, a colon lost (read as a 1-bit write at bit 207192) | `DEST[207:192]` | `PSHUFHW.sdm`, `lisp.c` |
 | L-106 | MOV | note 2's mark glued to the segment register rows' operands (`Sreg2`, `r/m162`); `r16/r32/m16`; `MOV Sreg, r/m16`'s `r/m16` | `Sreg`, `r/m16`; the 32-bit operand size's row (the 16-bit one is `MOV r/m16, Sreg`, 66H): a register zero-extended, 16 bits of memory; 8E /r reads 16 bits at any operand size, its row the encoding with no 66H | `pages.c` (the marks), `forms.c` |
 | L-107 | ADCX, ADOX, PCMP{E,I}STR{I,M}, INVLPG, LAR, LSL | `REX.w`, `/r imm8`, `01/7`, `02/r`, `r16/m16`, LAR's `m161` and REX.W destination `r32` | `REX.W`, `/r ib`, attached ModR/M suffixes, `r/m16`, drop note 1 and use the Description's 64-bit destination | `forms.c`, `pages.c` |
+| L-108 | CVTPD2DQ, VCVTPD2UDQ, VCVTTPD2UDQ | (pdftotext) the opcode table's header `Opcode` and spaces over `Instruction` on the next line, a stacked table not seen as one | its forms (the rows read as plain ones, the Op/En as the instruction, then dropped unsaid) | `pages.c` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

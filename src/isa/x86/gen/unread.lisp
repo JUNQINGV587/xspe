@@ -16,6 +16,7 @@
 (defparameter *x86-unread*
   '((clrssbsy.m64 "the name CR4.CET")
     (clts "an assignment to CR0 . TS [ bit 3 ]")
+    (vcvtpd2dq.xmm.ymm/m256 "a condition in words: Convert_Double_Precision_Floating_Point_To_Integer ( SRC [ 255 : 192")
     (rm "the name SRC")
     (rm~2 "the name SRC")
     (rm~3 "the name SRC")
@@ -256,6 +257,8 @@
     ("VCOMISS xmm1, xmm2/m32{sae}" "an EVEX scalar form without embedded rounding: only the scalar forms with {er} are read" "EVEX.LLIG.0F.W0 2F /r")
     ("VCVTDQ2PD ymm1 {k1}{z}, xmm2/m128/m32bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.F3.0F.W0 E6 /r")
     ("VCVTDQ2PD zmm1 {k1}{z}, ymm2/m256/m32bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.F3.0F.W0 E6 /r")
+    ("VCVTPD2DQ xmm1 {k1}{z}, ymm2/m256/m64bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.F2.0F.W1 E6 /r")
+    ("VCVTPD2DQ ymm1 {k1}{z}, zmm2/m512/m64bcst {er}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.F2.0F.W1 E6 /r")
     ("CVTPD2PI mm, xmm/m128" "MMX and x87 are not modelled" "66 0F 2D /r")
     ("VCVTPD2PS xmm1 {k1}{z}, ymm2/m256/m64bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.66.0F.W1 5A /r")
     ("VCVTPD2PS ymm1 {k1}{z}, zmm2/m512/m64bcst {er}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F.W1 5A /r")
@@ -1061,6 +1064,8 @@
     ("VCVTPD2PH xmm1{k1}{z}, zmm2/m512/m64bcst {er}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.MAP5.W1 5A /r")
     ("VCVTPD2QQ ymm1 {k1}{z}, ymm2/m256/m64bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.66.0F.W1 7B /r")
     ("VCVTPD2QQ zmm1 {k1}{z}, zmm2/m512/m64bcst {er}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F.W1 7B /r")
+    ("VCVTPD2UDQ xmm1 {k1}{z}, ymm2/m256/m64bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.0F.W1 79 /r")
+    ("VCVTPD2UDQ ymm1 {k1}{z}, zmm2/m512/m64bcst {er}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.0F.W1 79 /r")
     ("VCVTPD2UQQ ymm1 {k1}{z}, ymm2/m256/m64bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.66.0F.W1 79 /r")
     ("VCVTPD2UQQ zmm1 {k1}{z}, zmm2/m512/m64bcst {er}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F.W1 79 /r")
     ("VCVTPH2DQ xmm1{k1}{z}, xmm2/m64/m16bcst" "an EVEX map 5 or 6 form (AVX512-FP16) is not modelled" "EVEX.128.66.MAP5.W0 5B /r")
@@ -1116,6 +1121,8 @@
     ("VCVTSS2SH xmm1{k1}{z}, xmm2, xmm3/m32 {er}" "an EVEX map 5 or 6 form (AVX512-FP16) is not modelled" "EVEX.LLIG.NP.MAP5.W0 1D /r")
     ("VCVTTPD2QQ ymm1 {k1}{z}, ymm2/m256/m64bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.66.0F.W1 7A /r")
     ("VCVTTPD2QQ zmm1 {k1}{z}, zmm2/m512/m64bcst {sae}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F.W1 7A /r")
+    ("VCVTTPD2UDQ xmm1 {k1}{z}, ymm2/m256/m64bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.0F.W1 78 02 /r")
+    ("VCVTTPD2UDQ ymm1 {k1}{z}, zmm2/m512/m64bcst {sae}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.0F.W1 78 /r")
     ("VCVTTPD2UQQ ymm1 {k1}{z}, ymm2/m256/m64bcst" "an EVEX 256/512-bit vector form is not modelled" "EVEX.256.66.0F.W1 78 /r")
     ("VCVTTPD2UQQ zmm1 {k1}{z}, zmm2/m512/m64bcst {sae}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F.W1 78 /r")
     ("VCVTTPH2DQ xmm1{k1}{z}, xmm2/m64/m16bcst" "an EVEX map 5 or 6 form (AVX512-FP16) is not modelled" "EVEX.128.F3.MAP5.W0 5B /r")
@@ -1882,4 +1889,4 @@
     ("VSCATTERPF1QPS vm64z {k1}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F38.W0 C7 /6 /vsib")
     ("VSCATTERPF1DPD vm32y {k1}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F38.W1 C6 /6 /vsib")
     ("VSCATTERPF1QPD vm64z {k1}" "an EVEX 256/512-bit vector form is not modelled" "EVEX.512.66.0F38.W1 C7 /6 /vsib")))
-;;; 1713 rows not read as forms
+;;; 1719 rows not read as forms

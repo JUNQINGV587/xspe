@@ -702,6 +702,18 @@
   (:props :opcode "VEX.256.0F.WIG 5B /r" :asm "VCVTDQ2PS ymm1, ymm2/m256" :page "CVTDQ2PS" :vlen 256 :cpuid (:avx))
   (setq dest (x86-vmap256 32 (lambda (a) (x86-fp-from-int :f32 ((sext 32 a)))) src)))
 
+(definsn x86 vcvtpd2dq.xmm.xmm/m128 "imm:64 vvvv:5 rm:5 reg:5 000010010000001000000000000000000000010010110100000111100110"
+  (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
+  (:props :opcode "VEX.128.F2.0F.WIG E6 /r" :asm "VCVTPD2DQ xmm1, xmm2/m128" :page "CVTPD2DQ" :vlen 128 :cpuid (:avx))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :signed ((wrap 64 src))) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :signed ((bit-field src 64 64))) (byte 32 32) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
+
+(definsn x86 vcvtpd2dq.xmm.ymm/m256 "imm:64 vvvv:5 rm:5 reg:5 000010010000001000000000000000000000010010111100000111100110"
+  (:operands (dest :reg vec 128 :w) (src :rm vec 256 :r :mem 256))
+  (:props :opcode "VEX.256.F2.0F.WIG E6 /r" :asm "VCVTPD2DQ xmm1, ymm2/m256" :page "CVTPD2DQ" :vlen 256 :cpuid (:avx)
+   :unread "a condition in words: Convert_Double_Precision_Floating_Point_To_Integer ( SRC [ 255 : 192"))
+
 (definsn x86 vcvtpd2ps.xmm.xmm/m128 "imm:64 vvvv:5 rm:5 reg:5 000010010000001000000000000000000000010010010100000101011010"
   (:operands (dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:props :opcode "VEX.128.66.0F.WIG 5A /r" :asm "VCVTPD2PS xmm1, xmm2/m128" :page "CVTPD2PS" :vlen 128 :cpuid (:avx))
@@ -10010,4 +10022,4 @@
   (:props :opcode "VEX.256.0F.WIG 57 /r" :asm "VXORPS ymm1, ymm2, ymm3/m256" :page "XORPS" :vlen 256 :cpuid (:avx))
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 706 forms: 706 with semantics, 0 unread
+;;; 708 forms: 707 with semantics, 1 unread
