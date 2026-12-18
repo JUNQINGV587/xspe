@@ -234,11 +234,34 @@
            (mem-write 32 (+ data 8) (if (= (d3-model-has :raytracing-tier1-1) 1) 11 0) :le)
            0)))
 
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, D3D12_FEATURE_FORMAT_SUPPORT (12 bytes: Format, Support1, Support2): a size
+;; other than 12 is E_INVALIDARG, and so is a format with no description (both bits cleared first); the bits are the
+;; format table's (src/isa/dx12/format.lisp, DX12-FORMAT-SUPPORT), with SUPPORT2 UAV_TYPED_LOAD (40h) for a typed-UAV
+;; format when the model has :typed-uav-load-additional-formats (vkd3d: uav_read_without_format). The cut of the bits to the
+;; feature level (vkd3d_restrict_format_support_for_feature_level) is not made: a gap.
+(defun d3-feature-format-support (data size)
+  (declare (type u64 data) (type u32 size))
+  (if (or (= data 0) (/= size 12))
+      +hr-e-invalidarg+
+      (let* ((fmt (mem-read 32 data :le)) (s1 (isa.dx12::dx12-format-support fmt 1)) (s2 (isa.dx12::dx12-format-support fmt 2 0)))
+        (declare (type u32 fmt s1 s2))
+        (mem-write 32 (+ data 4) 0 :le)
+        (mem-write 32 (+ data 8) 0 :le)
+        (cond ((= s1 #xFFFFFFFF)
+               (say 2 "d3d12: CheckFeatureSupport FORMAT_SUPPORT of format " (udec fmt) ": not described (E_INVALIDARG)")
+               +hr-e-invalidarg+)
+              (t (when (and (/= (logand s1 #x2000000) 0) (= (d3-model-has :typed-uav-load-additional-formats) 1))
+                   (setq s2 (logior s2 #x40)))
+                 (mem-write 32 (+ data 4) s1 :le)
+                 (mem-write 32 (+ data 8) s2 :le)
+                 0)))))
+
 (defun d3-dev-check-feature (this feature data size)
   (declare (type u64 this data) (type u32 feature size))
   (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CheckFeatureSupport on an object that is no device (refused)" +hr-e-invalidarg+))
         ((= feature 0) (d3-feature-options data size))
         ((= feature 27) (d3-feature-options5 data size))
+        ((= feature 3) (d3-feature-format-support data size))
         ((/= feature 2)
          (say 2 "d3d12: CheckFeatureSupport of feature " (udec feature) ", " (udec size) " bytes: refused")
          (d3-refuse +d3-i-feature+ "d3d12: ID3D12Device::CheckFeatureSupport refused (E_NOTIMPL): this feature is not described (only the feature levels)" +hr-e-notimpl+))

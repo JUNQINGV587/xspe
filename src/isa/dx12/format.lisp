@@ -214,6 +214,43 @@
   "the DXGI_FORMAT that guest format CODE becomes for USE, 0 when none"
   `(dx12-plan-case ,code ,use ,(lambda (g p) (declare (ignore g)) (tf-code (getf p :host)))))
 
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CheckFeatureSupport, D3D12_FEATURE_FORMAT_SUPPORT: the
+;; D3D12_FORMAT_SUPPORT1 and SUPPORT2 bits (include/d3d12.idl) of a DXGI format from its features in the table above, as
+;; vkd3d derives them from the Vulkan format features: an image format the four texture dimensions (10h-80h); :sampled
+;; SHADER_LOAD, MULTISAMPLE_LOAD and SHADER_GATHER, with :depth also the two comparisons; :filter SHADER_SAMPLE and MIP;
+;; :color RENDER_TARGET and MULTISAMPLE_RENDERTARGET, and MULTISAMPLE_RESOLVE (vkd3d's blit source; *xspe's choice*: a
+;; colour format is one); :blend BLENDABLE; :depth DEPTH_STENCIL; :write TYPED_UNORDERED_ACCESS_VIEW and SUPPORT2
+;; UAV_TYPED_STORE; R16_UINT and R32_UINT IA_INDEX_BUFFER; :vertex BUFFER and IA_VERTEX_BUFFER; R32_UINT and R32_SINT
+;; the six UAV atomics (3Fh: Vulkan requires the storage image atomics of R32 integers, [VKSPEC] *(unverified: the
+;; section)*). A format that is no texel format here (typeless, video) is not in the case: OTHERWISE.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun dx12-format-support-bits (f)
+    "(support1 . support2) of the DXGI host format F"
+    (let* ((ft (getf (tf-props f) :features)) (nm (string (tf-name f))) (s1 0) (s2 0))
+      (flet ((on (bits feature) (when (member feature ft) (setq s1 (logior s1 bits)))))
+        (when ft (setq s1 (logior s1 #xF0)))
+        (on #xC00100 :sampled)
+        (when (and (member :sampled ft) (member :depth ft)) (setq s1 (logior s1 #x4000400)))
+        (on #x1200 :filter)
+        (on #x244000 :color)
+        (on #x8000 :blend)
+        (on #x10000 :depth)
+        (on #x2000000 :write)
+        (on #x3 :vertex)
+        (when (member :write ft) (setq s2 (logior s2 #x80)))
+        (when (member nm '("DXGI_FORMAT_R16_UINT" "DXGI_FORMAT_R32_UINT") :test #'string=) (setq s1 (logior s1 4)))
+        (when (member nm '("DXGI_FORMAT_R32_UINT" "DXGI_FORMAT_R32_SINT") :test #'string=) (setq s2 (logior s2 #x3F))))
+      (cons s1 s2))))
+
+(defmacro dx12-format-support (code which &optional (otherwise #xFFFFFFFF))
+  "D3D12_FORMAT_SUPPORT1 (WHICH 1) or SUPPORT2 (WHICH 2) of DXGI format CODE, OTHERWISE for a format not described"
+  `(case ,code
+     ,@(loop for f in (reverse *texfmts*)
+             for nm = (string (tf-name f))
+             when (and (tf-host f) (>= (length nm) 12) (string= nm "DXGI_FORMAT_" :end1 12))
+               collect (let ((b (dx12-format-support-bits f))) `(,(tf-code f) ,(if (= which 1) (car b) (cdr b)))))
+     (otherwise ,otherwise)))
+
 (defmacro dx12-format-transform (code use)
   "how guest bytes become host bytes: 0 copy, 1 repack, n swap every n bytes"
   `(dx12-plan-case ,code ,use ,(lambda (g p) (declare (ignore g)) (dx12-plan-transform p))))
