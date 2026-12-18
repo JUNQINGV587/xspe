@@ -122,7 +122,7 @@
     (declare (type (unsigned-byte 64) key))
     (dotimes (i 16)
       (when (= (gs vertex-attribute i enable) 1)
-        (let ((nk (isa.vk:vk-format-numeric-kind (isa.vk:vk-format-of (gs vertex-attribute i format) :vertex))))
+        (let ((nk (present:present-format-numeric-kind (present:present-vertex-format (gs vertex-attribute i format)))))
           (declare (type (unsigned-byte 8) nk))
           (unless (= nk 0)
             (setq key (logior key (ash nk (* 2 i))))))))
@@ -137,7 +137,7 @@
   (let ((gfx *mx-gfx*) (key 0))
     (declare (type (unsigned-byte 64) key))
     (dotimes (i (min 4 (gs color-target count)))
-      (let ((nk (isa.vk:vk-format-numeric-kind (present:present-surface-vk-format (gs color-target i format)))))
+      (let ((nk (present:present-format-numeric-kind (present:present-surface-format (gs color-target i format)))))
         (declare (type (unsigned-byte 8) nk))
         (unless (= nk 0)
           (setq key (logior key (ash nk (+ 16 (* 2 i))))))))
@@ -312,14 +312,14 @@
   (declare (type (unsigned-byte 32) at bytes) (type (unsigned-byte 64) gva))
   (flet ((r32 (a) (declare (type (unsigned-byte 64) a)) (wmem-read 32 a))
          (r8 (a) (declare (type (unsigned-byte 64) a)) (wmem-read 8 a)))
-    (present:present-vk-paged-put at gva bytes gmmu-translate mx-unmapped 39 r32 r8)))
+    (present:present-paged-put at gva bytes gmmu-translate mx-unmapped 39 r32 r8)))
 
 ;; *PRESENT-IDX-SCRATCH* at 0 := BYTES from GPU address GVA, page by page (zeroed where no page is)
 (defun present::present-guest-get (gva bytes)
   (declare (type (unsigned-byte 32) bytes) (type (unsigned-byte 64) gva))
   (flet ((r32 (a) (declare (type (unsigned-byte 64) a)) (wmem-read 32 a))
          (r8 (a) (declare (type (unsigned-byte 64) a)) (wmem-read 8 a)))
-    (present:present-vk-paged-get gva bytes gmmu-translate mx-unmapped 39 r32 r8)))
+    (present:present-paged-get gva bytes gmmu-translate mx-unmapped 39 r32 r8)))
 
 ;; the block linear layout's detile shader: (x y z) and the layout's words WB H BH BD
 (present::define-detile mx-bl-detile mx-bl-offset 4)
@@ -332,7 +332,7 @@
   "an engine's or CPU flush's write: invalidate textures and any cached render target over [GVA, GVA + BYTES)"
   (declare (type (unsigned-byte 64) gva bytes))
   (present:texcache-mark-dirty-range gva bytes gmmu-translate)
-  (present:present-invalidate-targets present:*present* gva bytes present:present-vkcache-views-drop)
+  (present:present-invalidate-targets present:*present* gva bytes present:present-tex-views-drop)
   nil)
 
 (defun mx-before-read (gva bytes)
@@ -421,13 +421,13 @@
     (when (= (isel:mxgfx-sync-texture ch gfx u handle) 0) (return-from mx-vk-texture-at 0))
     (when (>= (gs texture u address) #x10000000000)
       (return-from mx-vk-texture-at (mx-vk-tex-refuse gfx u 1)))
-    (let* ((code (gs texture u format)) (vkf (isa.vk:vk-format-of code :texture))
-           (dec-vkf (if (= vkf 0) (isa.vk:vk-decode-format-of code) 0))
+    (let* ((code (gs texture u format)) (vkf (present:present-tex-format code))
+           (dec-vkf (if (= vkf 0) (present:present-tex-decode-format code) 0))
            (host-vkf (if (/= vkf 0) vkf dec-vkf))
            (dec-kind (if (/= dec-vkf 0) (present:texdec-format-kind code) 0))
-           (out-bpp (if (/= dec-kind 0) (isa.vk:vk-decode-bytes-of code) 0))
-           (tx-mode (if (/= vkf 0) (isa.vk:vk-format-transform code :texture) 0))
-           (host-bpp (if (/= vkf 0) (isa.vk:vk-format-host-bytes code :texture) 0))
+           (out-bpp (if (/= dec-kind 0) (present:present-tex-decode-bytes code) 0))
+           (tx-mode (if (/= vkf 0) (present:present-tex-image-transform code) 0))
+           (host-bpp (if (/= vkf 0) (present:present-tex-image-bytes code) 0))
            (comps (logand (mx-texfmt-gpu code) #x7F))
            (bpp (mx-tex-bytes comps))
            (fmt-bh (max 1 (mx-tex-bh comps)))
@@ -468,7 +468,7 @@
            (kind-tag (cond (is-cube-arr 4) (is-d2-arr 3) (is-cube 2) (is-3d 1) (t 0)))
            (tile-key (logior (logand tile #xFF) (ash kind-tag 8) (ash (logand srgb-astc 1) 11)))
            (tex-flags (logior (if (or is-cube is-cube-arr) 1 0) (if is-3d 2 0)
-                              (if (/= (isa.vk:vk-srgb-format host-vkf) 0) 4 0)))
+                              (if (present:present-format-srgb-p host-vkf) 4 0)))
            (d24s8-alias (if (or (= comps #x0D) (= comps #x0E)) 1 0))
            (st-off (mx-tex-stencil-offset comps)))
       (declare (type (unsigned-byte 8) kind bl-flag d24s8-alias)
@@ -733,7 +733,7 @@
   (present:present-resolve-tex-format p code taddr image srgb-flag (if (or (= comps #x0D) (= comps #x0E)) 1 0)))
 
 (defun mx-vk-unit-bind (p u image)
-  "create and store Vulkan view, sampler, and layout of unit U in present:*present-vkcache* -> T on success"
+  "make the view and sampler of unit U and give them to the presenter's units (PRESENT-TEX-SET-UNIT) -> T on success"
   (declare (type present:present p) (type (unsigned-byte 32) u image))
   (let* ((gfx *mx-gfx*)
          (code (gs texture u format))
@@ -741,7 +741,7 @@
     (multiple-value-bind (vkf depth has-stencil)
         (mx-vk-resolve-tex-format p code comps (gs texture u address) image (gs texture u srgb))
       (let* ((reads-stencil (and depth has-stencil (isel:mxgfx-reads-stencil-p gfx u comps)))
-             (int-p (if (or reads-stencil (/= (isa.vk:vk-format-numeric-kind vkf) 0)) 1 0))
+             (int-p (if (or reads-stencil (/= (present:present-format-numeric-kind vkf) 0)) 1 0))
              (aspect (present:present-tex-aspect (if depth 1 0) (if reads-stencil 1 0)))
              (swizzle (if depth
                           (isel:mxgfx-map-swizzle gfx u s gfx-pack4
@@ -766,7 +766,7 @@
         (if (or (= view 0) (= sampler 0))
             nil
             (progn
-              (present:present-vkcache-set-unit u view sampler (isa.vk:vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+              (present:present-tex-set-unit u view sampler)
               t))))))
 
 (defun mx-vk-unit-numeric-kind (p ch stage entry u word)
@@ -784,7 +784,7 @@
               (declare (type (unsigned-byte 32) sc))
               (if (and depth has-stencil (/= sc 0) (= swz-r sc))
                   1
-                  (isa.vk:vk-format-numeric-kind vkf))))))))
+                  (present:present-format-numeric-kind vkf))))))))
 
 (defun mx-vk-stage-tex-key (p ch stage entry)
   "bitmask of texture numeric kinds for STAGE's active units in ENTRY (2 bits each at bits 32..63)"
@@ -828,7 +828,7 @@
                        ((= image rt-image)
                         (present:present-sample-image p rt-image)
                         (when (= corner 1)
-                          (present:present-vk-corner-put *mx-vk-data-at* u w h rw rh)
+                          (present:present-corner-put *mx-vk-data-at* u w h rw rh)
                           (setq *mx-vk-corner-in-place* (+ *mx-vk-corner-in-place* 1))))
                        ((and (<= w rw) (<= h rh) (or (/= w rw) (/= h rh)))
                         (setq *mx-vk-corner-copy* (+ *mx-vk-corner-copy* 1))
@@ -881,7 +881,7 @@
    no room"
   (declare (type present:present p))
   (multiple-value-bind (ok at)
-      (present:present-vk-stage-cbufs p *mx-gfx* +gmmu-va-limit+ #x10000
+      (present:present-stage-cbufs p *mx-gfx* +gmmu-va-limit+ #x10000
                                       (aref *mx-vk-mask* 0) (aref *mx-vk-mask* 1)
                                       *mx-vk-fixed-data* *mx-vk-fs-corner*)
     (declare (type (unsigned-byte 8) ok) (type (unsigned-byte 32) at))
@@ -1020,27 +1020,27 @@
   (present:present-query-clear)
   (setq *mx-vk-corner-in-place* 0 *mx-vk-corner-copy* 0 *mx-vk-fs-corner* 0 *mx-vk-fixed-data* 0 *mx-vk-data-at* 0)
   (dotimes (i 8) (setf (aref *mx-vk-corner-why* i) 0))
-  (present:present-vk-reset-caches)
+  (present:present-reset-caches)
   (present:present-cov-open)
   nil)
 
 (defun present::present-gpu-close (p)
   "the program cache's modules destroyed, and the units' views and samplers"
   (declare (type present:present p))
-  (present:present-vkcache-close p)
+  (present:present-tex-caches-close p)
   (present:present-texpart-invalidate)
   (present:present-cov-close p)
   (mx-bl-detile-close p)
   (present:texdec-close p)
   (present:rtcache-reset)
-  (present:present-vk-close-progs p)
+  (present:present-close-progs p)
   nil)
 
 (defun mx-vk-draw-texture (p ch)
   "execute a 3D engine DRAW_TEXTURE (0x420..0x42B) on target 0 via a textured quad preserving draw state"
   (declare (type present:present p) (type (unsigned-byte 32) ch))
   (present:present-frame p)
-  (let ((gfx *mx-gfx*) (vkc present:*present-vkcache*))
+  (let ((gfx *mx-gfx*))
     (isel:mxgfx-sync-draw-texture ch gfx)
     (multiple-value-bind (handle x0 y0 w h du dv sx0 sy0) (mx-draw-texture-params ch)
       (let ((lower-left (/= (gs coordinates origin-bottom) 0)))
@@ -1061,11 +1061,10 @@
               (present:present-sample-image p image)))
           (unless (mx-vk-unit-bind p 0 image)
             (return-from mx-vk-draw-texture (mx-vk-unshaded p 7)))
-          (when (= (present:present-draw-texture-quad
+          (when (= (present:present-draw-unit-quad
                     p gfx x0 y0 w h sx0 sy0 du dv
                     (max 1 (gs texture 0 width)) (max 1 (gs texture 0 height))
                     (if (= (gs texture 0 unnormalized) 1) 1 0) (if lower-left 1 0)
-                    (present:vkc-views vkc) (present:vkc-samplers vkc) (present:vkc-layouts vkc)
                     (if (= (mxf :3d set-zpass-pixel-count enable (reg-3d ch set-zpass-pixel-count)) 1) 1 0))
                    1)
             (present:present-texpart-invalidate)

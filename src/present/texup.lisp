@@ -255,7 +255,7 @@
     (declare (type u32 vkf0 vkf1 target rt-img tvkf srgb-cand srgb vkf2 vkf))
     (values vkf depth has-stencil)))
 
-(defun present-vk-corner-put (data-at u w h rw rh)
+(defun present-corner-put (data-at u w h rw rh)
   "Write the 6 corner-sampling scale/clamp uniform words for unit U into upload buffer DATA-AT."
   (declare (type u32 data-at u w h rw rh))
   (let ((base (+ data-at (* 4 (+ 180 (* 8 u))))))
@@ -382,7 +382,7 @@
   (let ((i (texcache-find gva code w h depth-or-layers levels layout tile-key pitch total-bytes)))
     (declare (type u32 i))
     (unless (= *texcache-evicted* 0)
-      (present-vkcache-views-drop p *texcache-evicted*)
+      (present-tex-views-drop p *texcache-evicted*)
       (host-vkp-image-free *texcache-evicted*))
     i))
 
@@ -775,3 +775,44 @@
 (defmacro present-unpack-color (code reader writer put get)
   "one texel of the presenter's image converted back to colour format CODE (VK-UNPACK's, for :color)"
   `(vk-unpack ,code :color ,reader ,writer ,put ,get))
+
+(defun present-format-numeric-kind (f)
+  "how the presenter's format F is sampled or written: 0 floats (and normalized, and depth), 1 unsigned integers,
+   2 signed integers"
+  (declare (type u32 f))
+  (vk-format-numeric-kind f))
+
+(defun present-format-srgb-p (f)
+  "true when the presenter's format F is an sRGB one"
+  (declare (type u32 f))
+  (/= (vk-srgb-format f) 0))
+
+(defun present-vertex-format (code)
+  "the presenter's format of the abstract state's vertex attribute format CODE, 0 for none"
+  (declare (type u32 code))
+  (vk-format-of code :vertex))
+
+(defun present-surface-format (code)
+  "the presenter's format of the image a surface format CODE (colour or depth) becomes, 0 for none"
+  (declare (type u32 code))
+  (present-surface-vk-format code))
+
+(defun present-tex-image-bytes (code)
+  "the bytes of a texel of texture format CODE in the presenter's image, 0 for none (an upload's)"
+  (declare (type u32 code))
+  (vk-format-host-bytes code :texture))
+
+(defun present-tex-image-transform (code)
+  "how texture format CODE's texels become the presenter's on upload (VK-FORMAT-TRANSFORM's code)"
+  (declare (type u32 code))
+  (vk-format-transform code :texture))
+
+(defun present-tex-decode-format (code)
+  "the presenter's format a texture of format CODE is decoded to when it has none of its own, 0 for none"
+  (declare (type u32 code))
+  (vk-decode-format-of code))
+
+(defun present-tex-decode-bytes (code)
+  "the bytes of a texel of format CODE once decoded (PRESENT-TEX-DECODE-FORMAT's)"
+  (declare (type u32 code))
+  (vk-decode-bytes-of code))

@@ -36,7 +36,7 @@
 (declaim (type present-vkcache *present-vkcache*))
 (defparameter *present-vkcache* (make-present-vkcache))
 
-(defun present-vkcache-views-drop (p image)
+(defun present-tex-views-drop (p image)
   "destroy all cached VkImageViews referencing IMAGE"
   (declare (type present p) (type (unsigned-byte 32) image))
   (let ((c *present-vkcache*)
@@ -113,7 +113,7 @@
              (declare (type (unsigned-byte 64) old))
              (let ((old32 (wrap 32 old)))
                (declare (type (unsigned-byte 32) old32))
-               (present-vkcache-views-drop p old32)
+               (present-tex-views-drop p old32)
                (host-vkp-image-free old32))))
       (dotimes (i (+vkcache-crops+))
         (let ((crop (aref (vkc-crop-image c) i)))
@@ -139,6 +139,20 @@
   (let ((c *present-vkcache*))
     (setf (aref (vkc-views c) u) view (aref (vkc-samplers c) u) sampler (aref (vkc-layouts c) u) layout))
   nil)
+
+(defun present-tex-set-unit (u view sampler)
+  "texture unit U of the next draw: VIEW and SAMPLER (PRESENT-TEX-VIEW's, PRESENT-TEX-SAMPLER-MAKE's), sampled by
+   a shader"
+  (declare (type (unsigned-byte 32) u) (type (unsigned-byte 64) view sampler))
+  (present-vkcache-set-unit u view sampler (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)))
+
+(defun present-draw-unit-quad (p g x0 y0 w h sx0 sy0 du dv tex-w tex-h unnorm lower-left zpass-on)
+  "PRESENT-DRAW-TEXTURE-QUAD with the texture units PRESENT-TEX-SET-UNIT gave -> 1 if drawn, 0 if skipped"
+  (declare (type present p) (type gfx g) (type double-float x0 y0 w h sx0 sy0 du dv)
+           (type u32 tex-w tex-h) (type u1 unnorm lower-left zpass-on))
+  (let ((c *present-vkcache*))
+    (present-draw-texture-quad p g x0 y0 w h sx0 sy0 du dv tex-w tex-h unnorm lower-left
+                               (vkc-views c) (vkc-samplers c) (vkc-layouts c) zpass-on)))
 
 (defun present-vkcache-stage-alive-p (mask)
   "non-nil when every unit in MASK still holds a live view and sampler in *PRESENT-VKCACHE*"
@@ -171,7 +185,7 @@
     (vka-reset a)
     (if (= writes 0) 0 1)))
 
-(defun present-vkcache-close (p)
+(defun present-tex-caches-close (p)
   "destroy all cached views, samplers, and crop images on presenter close"
   (declare (type present p))
   (let ((c *present-vkcache*)
@@ -189,7 +203,7 @@
     (setf (vkc-view-next c) 0 (vkc-sampler-next c) 0 (vkc-crop-next c) 0))
   nil)
 
-(defun present-vk-stage-cbufs (p gfx va-limit max-cbuf-bytes mask0 mask1 fixed-data corner-mask)
+(defun present-stage-cbufs (p gfx va-limit max-cbuf-bytes mask0 mask1 fixed-data corner-mask)
   "stage active constant banks of GFX (90 entries across 5 groups of 18, groups 0 and 4 masked by MASK0/MASK1)
    into a 16 MiB 256-byte-aligned upload window, optionally writing fixed point-size/alpha-ref words (308..309),
    and bind it via HOST-VKP-BIND-GCN -> (values ok data-at)"
@@ -205,7 +219,7 @@
                       (t 180))))
       (declare (type u32 at next))
       (when (> (+ at bytes) (pr-upload-size p))
-        (return-from present-vk-stage-cbufs (values 0 0)))
+        (return-from present-stage-cbufs (values 0 0)))
       (when (/= fixed-data 0)
         (let ((ps (gfx-ref gfx raster point-size)))
           (declare (type single-float ps))
@@ -231,7 +245,7 @@
 
 ;;; ---- paged guest-memory staging helpers ---------------------------------------------------------------------
 
-(defmacro present-vk-paged-put (at gva bytes translate-fn unmapped-fn addr-bits read32-fn read8-fn)
+(defmacro present-paged-put (at gva bytes translate-fn unmapped-fn addr-bits read32-fn read8-fn)
   "Copy BYTES from guest virtual address GVA to upload buffer AT, 4 KiB page by page, zeroing unmapped pages."
   `(let ((done 0))
      (declare (type u32 done))
@@ -251,7 +265,7 @@
                 (setq done (+ done n))))
      1))
 
-(defmacro present-vk-paged-get (gva bytes translate-fn unmapped-fn addr-bits read32-fn read8-fn)
+(defmacro present-paged-get (gva bytes translate-fn unmapped-fn addr-bits read32-fn read8-fn)
   "Copy BYTES from guest virtual address GVA into *PRESENT-IDX-SCRATCH* at 0, 4 KiB page by page -> 1 or 0."
   `(if (> ,bytes +present-input-most+)
        0
@@ -340,7 +354,7 @@
           (aref (ptp-stage-mask tp) 0) mask0 (aref (ptp-stage-mask tp) 1) mask1))
   nil)
 
-(defun present-vk-reset-caches ()
+(defun present-reset-caches ()
   "reset render-target and texture-cache dirty/pitch state and invalidate TexPart on presenter open"
   (rtcache-reset)
   (dotimes (i (+texcache-entries+))
@@ -349,7 +363,7 @@
   (present-texpart-invalidate)
   nil)
 
-(defun present-vk-close-progs (p)
+(defun present-close-progs (p)
   "destroy all cached program-cache VkShaderModules on P and reset progs"
   (declare (type present p))
   (dotimes (i (+progs-entries+))

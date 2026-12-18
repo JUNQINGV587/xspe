@@ -49,21 +49,24 @@
     #:present-spv-adapt-interface
     ;; generic Vulkan view/sampler/crop, constant-bank & texture-unit continuation caches (vkcache.lisp)
     #:*present-vkcache* #:vkc-views #:vkc-samplers #:vkc-layouts
-    #:present-vkcache-views-drop #:present-tex-view
+    #:present-tex-views-drop #:present-tex-view
     #:present-tex-sampler-find #:present-tex-sampler-make
     #:present-tex-format #:present-target-surface-format #:present-format-float-p #:present-format-d24s8-p
     #:present-format-d32fs8-p #:present-tex-host-bytes #:present-tex-host-transform #:present-readback-get
-    #:present-unpack-color #:present-gpu-wait #:present-query-count #:present-query-clear #:present-query-room #:present-vkcache-sampler-store
+    #:present-unpack-color #:present-gpu-wait #:present-query-count #:present-query-clear #:present-query-room
+    #:present-format-numeric-kind #:present-format-srgb-p #:present-vertex-format #:present-surface-format
+    #:present-tex-image-bytes #:present-tex-image-transform #:present-tex-decode-format #:present-tex-decode-bytes
+    #:present-tex-set-unit #:present-draw-unit-quad #:present-vkcache-sampler-store
     #:present-target-crop #:present-vkcache-set-unit
-    #:present-vkcache-stage-alive-p #:present-vkcache-bind #:present-vkcache-close
-    #:present-vk-stage-cbufs #:present-vk-reset-caches #:present-vk-close-progs
-    #:present-vk-paged-put #:present-vk-paged-get #:present-texpart-resolve
+    #:present-vkcache-stage-alive-p #:present-vkcache-bind #:present-tex-caches-close
+    #:present-stage-cbufs #:present-reset-caches #:present-close-progs
+    #:present-paged-put #:present-paged-get #:present-texpart-resolve
     #:*present-texpart* #:ptp-stage-entry #:ptp-stage-key #:ptp-stage-mask
     #:present-texpart-invalidate #:present-texpart-env-ok-p #:present-texpart-miss-why #:present-texpart-commit
     ;; generic Vulkan texture upload, RT alias/crop lookup & cache sync (texup.lisp)
     #:present-vk-convert-le #:present-vk-convert-be #:present-vk-texture-shape-key #:present-vk-depth-swizzle #:pair-upload-blocks-le
     #:present-tex-view-type #:present-tex-aspect #:present-vk-tex-ds-stencil-p
-    #:present-resolve-tex-format #:present-vk-corner-put
+    #:present-resolve-tex-format #:present-corner-put
     #:present-vk-tex-reserve #:present-vk-tex-pitch-stage #:present-vk-tex-decode-slices
     #:present-vk-tex-commit #:present-tex-rt-lookup #:present-vk-tex-find #:present-vk-tex-finish
     #:present-upload-region-body #:present-tex-cache-sync

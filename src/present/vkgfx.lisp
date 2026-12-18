@@ -93,7 +93,7 @@
   (declare (type present p))
   (let ((c *vkgfx*))
     (pair-cache-close (vgx-pc c) p)
-    (present-vk-close-progs p)
+    (present-close-progs p)
     (texdec-close p)
     (rtcache-reset)
     (unless (= (vgx-detile-pipe c) 0)
