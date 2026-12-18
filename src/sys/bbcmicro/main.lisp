@@ -57,11 +57,7 @@
   (present:present-video-mode 640 256 4 3)
   0)
 
-(defun machine-run (until)
-  (declare (type u64 until) (ignore until))
-  (setq *frame-limit* (wrap 64 (+ *frames* 1)) *insn-limit* *opt-insns* *bbc-stop* 0)
-  (bbc-run)
-  (if (= *bbc-stop* 2) +run-fault+ +run-go+))
+(define-machine-frame bbc-run *bbc-stop* *frame-limit* *insn-limit*)
 
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*)

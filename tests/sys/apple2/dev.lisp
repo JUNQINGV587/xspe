@@ -8,7 +8,7 @@
 (defun chk (name got want)
   (when (/= got want)
     (setq *fails* (+ *fails* 1))
-    (say 0 "FAIL " name ": got " (hex got 8) " want " (hex want 8))))
+    (format t "FAIL ~A: got ~8,'0X want ~8,'0X~%" name got want)))
 
 (defun run-dev ()
   (setq *rom-size* 0 *audio-on* 0)
@@ -41,6 +41,6 @@
     (apple2-read8 #xC030)
     (chk "spk-toggle" (if (= *spk-toggles* (+ before 1)) 1 0) 1))
 
-  (say 0 "apple2_dev: " (udec *fails*) " failures"))
+  (format t "apple2_dev: ~D failures~%" *fails*))
 
 (run-dev)

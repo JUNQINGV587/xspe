@@ -54,11 +54,7 @@
   (present:present-video-mode 280 192 4 3)
   0)
 
-(defun machine-run (until)
-  (declare (type u64 until) (ignore until))
-  (setq *frame-limit* (wrap 64 (+ *frames* 1)) *insn-limit* *opt-insns* *a2-stop* 0)
-  (apple2-run)
-  (if (= *a2-stop* 2) +run-fault+ +run-go+))
+(define-machine-frame apple2-run *a2-stop* *frame-limit* *insn-limit*)
 
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*)

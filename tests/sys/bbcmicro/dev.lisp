@@ -8,7 +8,7 @@
 (defun chk (name got want)
   (when (/= got want)
     (setq *fails* (+ *fails* 1))
-    (say 0 "FAIL " name ": got " (hex got 8) " want " (hex want 8))))
+    (format t "FAIL ~A: got ~8,'0X want ~8,'0X~%" name got want)))
 
 (defun run-dev ()
   (setq *os-size* 0 *srom-size* 0 *audio-on* 0)
@@ -43,6 +43,6 @@
   (bbc-write8 #xFE4D #x02) ; clear CA1 IFR
   (chk "via-irq-off" (m6502-irq *cpu*) 0)
 
-  (say 0 "bbcmicro_dev: " (udec *fails*) " failures"))
+  (format t "bbcmicro_dev: ~D failures~%" *fails*))
 
 (run-dev)
