@@ -102,8 +102,8 @@
   `(export-find *wine-ntdll* (literal-at (+ +buf-base+ #x7180) ,name) 0))
 
 (defun start-context (top start arg)
-  "a thread's start CONTEXT below TOP (its Rsp TOP, its Rip RtlUserThreadStart, Rcx START, Rdx ARG), as
-   call_init_thunk makes it -> its address"
+  "a thread's start CONTEXT below TOP (its Rsp THREAD-START-RSP, its Rip RtlUserThreadStart, Rcx START, Rdx ARG),
+   as call_init_thunk makes it -> its address"
   (declare (type u64 top start arg))
   (let ((ctx (- (logand top (lognot 15)) +context-size+)))
     (declare (type u64 ctx))
@@ -115,7 +115,7 @@
     (mem-write 32 (+ ctx #x44) #x200 :le)
     (mem-write 64 (+ ctx #x80) start :le)
     (mem-write 64 (+ ctx #x88) arg :le)
-    (mem-write 64 (+ ctx #x98) top :le)
+    (mem-write 64 (+ ctx #x98) (thread-start-rsp top) :le)
     (mem-write 64 (+ ctx #xF8) (wine-export "RtlUserThreadStart") :le)
     (mem-write 16 (+ ctx #x100) #x27F :le)
     (mem-write 32 (+ ctx #x118) #x1F80 :le)
@@ -138,7 +138,7 @@
     (syscall-data-set m "__wine_unixlib_handle" +ntdll-unixlib+)
     (when (/= *apiset-size* 0) (mem-write 64 (+ +peb-base+ #x68) +apiset-base+ :le))
     (gdi-reset)
-    (let ((ctx (start-context (- +stack-end+ #x28) (aref *mod-entry* 0) +peb-base+)))
+    (let ((ctx (start-context +stack-end+ (aref *mod-entry* 0) +peb-base+)))
       (setf (gpr 1) ctx)
       (setf (gpr 4) (- ctx 8))
       (setf (isa.x86:x86-rip *cpu*) (wine-export "LdrInitializeThunk"))

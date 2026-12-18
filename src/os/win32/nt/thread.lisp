@@ -232,6 +232,15 @@
         (setq *cpu-rip-set* 1 *thr-switch-pending* 1 *thr-timed-out* 0)
         1)))
 
+;; [WINE1123] dlls/ntdll/unix/signal_x86_64.c, call_init_thunk: a thread's start CONTEXT has Rsp StackBase - 28h, the
+;; RSP of a function just called (8 mod 16, the x64 ABI) with its four home slots below StackBase. RtlUserThreadStart runs
+;; at it; Mono's trampolines check the alignment (mini/tramp-amd64.c, stack_unaligned) *(unverified: the file of the
+;; Unity fork)*.
+(defun thread-start-rsp (top)
+  "the start CONTEXT's Rsp of a thread whose stack ends at TOP"
+  (declare (type u64 top))
+  (- (logand top (lognot 15)) #x28))
+
 (defun thread-yield ()
   "the current thread gives the processor to the next runnable one after its call returns -> 1 when another thread
    runs, 0 when none can (or the call is nested)"
