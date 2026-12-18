@@ -1,0 +1,19 @@
+=== 1. Real hostisa + cputopo host profiles ===
+  5 real hostisa+cputopo profiles registered and verified.
+=== 2. Execution model diversification (:fiber vs :thread vs :hybrid) ===
+  deterministic desktop -> :FIBER / :NONE
+  micro tasks (desktop) -> :FIBER (savings 38812 ns vs naive threads)
+  4x30us tasks: desktop=:THREAD, android-g4=:HYBRID (2x2), dos=:FIBER
+  12 tasks on 6 cores -> :hybrid (6 workers x 2 fibers, savings 174402 ns)
+=== 3. Big.LITTLE heterogeneous cluster placement ===
+  android-g4 placement: latency->cl2, compute->cl1, io-wait->cl0
+=== 4. Sync / wait diversification (all 6 mechanisms) ===
+  all 6 sync mechanisms + cross-platform divergence verified (12us: desktop=:FUTEX vs android=:SPIN).
+=== 5. Lock diversification (:none vs :weak-cas vs :strong-futex) ===
+  lock diversification verified: fiber->none, cold->weak-cas, hot->strong-futex.
+=== 6. Static vs Dynamic vs Hybrid regime partitioning ===
+  static/dynamic/hybrid partitioning verified.
+=== 7. CONCPLAN-VERIFY rejects 7 broken plan classes ===
+  all 7 broken-plan classes rejected cleanly.
+ALL core_concplan TESTS PASSED.
+[exit 0]

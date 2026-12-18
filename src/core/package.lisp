@@ -281,6 +281,31 @@
     #:ppd-edge-from #:ppd-edge-to #:ppd-edge-bytes #:ppd-edge-kind
     #:pp-rt-set-domain-avail #:pp-rt-xfer-cost #:pp-rt-pick-domain
     #:pp-rt-dag-reset #:pp-rt-dag-add-op #:pp-rt-solve-dag
+    ;; declarative, cost-driven concurrency, fibering & syncpoint diversification solver (concplan.lisp)
+    #:+cc-max-clusters+ #:+cc-max-slots+
+    #:+cc-exec-fiber+ #:+cc-exec-thread+ #:+cc-exec-hybrid+
+    #:+cc-sync-spin+ #:+cc-sync-timed-wait+ #:+cc-sync-fiber-yield+
+    #:+cc-sync-futex+ #:+cc-sync-spin-then-futex+ #:+cc-sync-mux-wait+
+    #:+cc-lock-none+ #:+cc-lock-weak-cas+ #:+cc-lock-futex-strong+
+    #:+cc-role-latency+ #:+cc-role-compute+ #:+cc-role-io-wait+
+    #:+cc-res-static+ #:+cc-res-dynamic+
+    #:conc-rt-table #:make-conc-rt-table #:ccrt-nclusters #:ccrt-total-cores #:ccrt-affinity
+    #:ccrt-cl-id #:ccrt-cl-cores #:ccrt-cl-speed
+    #:ccrt-handoff-ns #:ccrt-handoff-p99-ns #:ccrt-kernel-wait-ns #:ccrt-mux-late-ns #:ccrt-mux-p99-ns
+    #:ccrt-fiber-switch-ns #:ccrt-spin-turn-ns #:ccrt-mwait-turn-ns #:ccrt-mwait-busy-permille
+    #:ccrt-weak-cas-ns #:ccrt-futex-wake-ns #:ccrt-oversub-penalty-ns
+    #:conc-rt-state #:make-conc-rt-state #:ccrs-ewma-wait-ns #:ccrs-ewma-p99-ns #:ccrs-ewma-contend
+    #:ccrs-samples #:ccrs-last-sync #:ccrs-last-lock #:ccrs-adapt-switches
+    #:cc-rt-sat-add #:cc-rt-sat-mul #:cc-rt-pack-exec #:cc-rt-exec-mode #:cc-rt-exec-workers #:cc-rt-exec-fpw
+    #:cc-rt-fiber-cost #:cc-rt-thread-cost #:cc-rt-hybrid-cost #:cc-rt-pick-exec #:cc-rt-pick-cluster
+    #:cc-rt-spin-budget #:cc-rt-sync-cost #:cc-rt-pick-sync #:cc-rt-lock-cost #:cc-rt-pick-lock
+    #:cc-rt-state-reset #:cc-rt-observe-sync #:cc-rt-observe-lock
+    #:*concplan-hosts* #:define-conc-host #:concplan-host #:concplan-hosts #:concplan-host-from-env
+    #:concplan-make-rt-table #:define-concplan-rt-table
+    #:conc-task #:make-conc-task #:ct-id #:ct-role #:ct-work-ns #:ct-work-max-ns #:ct-switches #:ct-contend-permille #:ct-label
+    #:conc-sync #:make-conc-sync #:cs-id #:cs-wait-ns #:cs-wait-p99-ns #:cs-wait-max-ns
+    #:cs-ready-fibers #:cs-waiters #:cs-late-weight #:cs-fd-mux-p #:cs-bounded-p #:cs-label
+    #:concplan-place-tasks #:concplan-solve #:concplan-verify
     ;; declarative command-stream, syncpoint, stall-prevention & CPU/GPU multiplexing resolver (streamplan.lisp)
     #:+sp-pick-none+ #:+sp-pick-cpu+ #:+sp-pick-gpu+ #:+sp-pick-split+
     #:+sp-max-syncs+ #:+sp-max-queues+ #:+sp-max-qsync+ #:+sp-inf+

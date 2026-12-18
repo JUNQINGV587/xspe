@@ -582,6 +582,22 @@ xspe_eval_test(core_passplan ${XSPE_CORE} ${XSPE_VK}
 # fixed-function Voodoo2 + CPU, TPU v1 + GPU + CPU 3-device pools, and runtime-probed PP-RT-TABLE configuration
 xspe_eval_test(core_passplan_hybrid ${XSPE_CORE} ${XSPE_VOODOO} ${XSPE_TPU}
     ${xspe_tests}/core/passplan_hybrid.lisp)
+# declarative, cost-driven concurrency, fibering & syncpoint diversification solver (src/core/concplan.lisp +
+# src/hostisa/conc.lisp): real hostisa platform/wait/cpu profiles, big.LITTLE placement, 6 sync primitives,
+# 3 lock strategies, static/dynamic/hybrid partitioning, and formal verifier
+xspe_eval_test(core_concplan ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_CORE_GRV} ${PROJECT_SOURCE_DIR}/src/isel/hostisa.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/cpu.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/platform/unix.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/platform/android.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/platform/android-tensor-g4.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/platform/win32.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/platform/dos.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/wait/io_uring.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/wait/kevent.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/wait/win32.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/conc.lisp
+    ${xspe_tests}/core/concplan.lisp)
 # declarative command-stream, syncpoint, stall-prevention & CPU/GPU pair-split multiplexing resolver (src/core/streamplan.lisp)
 xspe_eval_test(core_streamplan ${XSPE_CORE} ${xspe_tests}/core/streamplan.lisp)
 # zero-allocation Data-Oriented GFX command-stream execution bridge over streamplan.lisp (src/core/gfx/streamexec.lisp)
@@ -1097,6 +1113,8 @@ xspe_lower_test(passplan ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isa/rdna/package
 # runtime-probed multi-device multiplexing in machine-independent lowered C99 (#2497)
 xspe_lower_test(passplan_hybrid ${XSPE_CORE} ${XSPE_VOODOO} ${XSPE_TPU}
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/passplan_hybrid.lisp)
+# zero-allocation Data-Oriented concurrency, fibering & syncpoint diversification runtime (src/core/concplan.lisp), lowered to C99
+xspe_lower_test(concplan ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/concplan.lisp)
 # zero-allocation Data-Oriented command-stream multiplexing & syncpoint runtime (src/core/streamplan.lisp), lowered to C99
 xspe_lower_test(streamplan ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/streamplan.lisp)
 # zero-allocation Data-Oriented GFX command-stream execution bridge (src/core/gfx/streamexec.lisp), lowered to C99
