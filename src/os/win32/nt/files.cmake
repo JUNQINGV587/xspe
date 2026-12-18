@@ -10,6 +10,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/vm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sync.lisp
     ${CMAKE_CURRENT_LIST_DIR}/file.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pipe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/reg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sysinfo.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dlls.lisp

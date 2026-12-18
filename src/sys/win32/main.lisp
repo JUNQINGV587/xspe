@@ -33,6 +33,7 @@
 
 (defun machine-boot ()
   (apply-options)
+  (setq os.win32::*sys-trace* (if (>= *opt-log* 3) 1 0))
   (let ((r (os.win32::w32-load-program *opt-image*)))
     (when (= r fmt-ok)
       (say 0 "win32: entry " (hex (aref *mod-entry* 0) 8) " of " (udec *mod-count*) " modules; imports: "

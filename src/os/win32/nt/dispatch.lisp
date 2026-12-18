@@ -14,6 +14,7 @@
   (vm-reset)
   (sy-reset)
   (file-reset)
+  (pipe-reset)
   nil)
 
 (define-win32-dispatch)

@@ -391,6 +391,13 @@
    ACCESS and OPTIONS (FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_DELETE_ON_CLOSE): its handle at
    HANDLE-OUT, IO's status and information set -> the status. [WINESRC] dlls/ntdll/unix/file.c, NtCreateFile"
   (declare (type u64 handle-out oa io) (type u32 access disp options))
+  (if (= (pipe-name-p oa) 1)
+      (pipe-open handle-out access oa io)
+      (file-open-path handle-out access oa io disp options)))
+
+(defun file-open-path (handle-out access oa io disp options)
+  "FILE-OPEN of a name that is not a pipe's: a host file or directory"
+  (declare (type u64 handle-out oa io) (type u32 access disp options))
   (let ((st 0) (info 0) (plen -1) (act -1) (ro 0) (found 0) (isdir 0) (want-dir 0) (no-dir 0)
         (hn +fo-none+) (slot +file-max+) (h2 0) (pa 0))
     (declare (type u32 st info found isdir want-dir no-dir hn slot h2 pa ro) (type s32 plen act))
@@ -827,6 +834,13 @@
 (defun file-io (handle event io buf len offset write)
   "NtReadFile (WRITE 0) or NtWriteFile (WRITE 1) on the handle: IO's status and information set, EVENT
    signalled -> the status"
+  (declare (type u64 handle event io offset) (type u32 buf len write))
+  (if (and (= (obj-kind handle) +obj-pipe+) (or (= event 0) (= (obj-kind event) +obj-event+)))
+      (pipe-io handle event io buf len write)
+      (file-io-file handle event io buf len offset write)))
+
+(defun file-io-file (handle event io buf len offset write)
+  "FILE-IO on a handle that is not a pipe end's"
   (declare (type u64 handle event io offset) (type u32 buf len write))
   (let ((st 0) (info 0) (slot (file-of handle)))
     (declare (type u32 st info slot))

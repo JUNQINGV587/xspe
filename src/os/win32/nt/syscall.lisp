@@ -77,6 +77,16 @@
     (say 1 "win32: " (udec got) " system calls of " (text dll (cstr-len dll 256)))
     got))
 
+(declaim (type u32 *sys-trace*))
+(defparameter *sys-trace* 0 "1: each system call is said with its arguments and result (--log 3, main.lisp)")
+
+(defun syscall-say (n fn a1 a2 a3 a4)
+  "the trace line of system call N (function FN, index+1) whose first arguments were A1..A4, its result in RAX"
+  (declare (type u32 n fn) (type u64 a1 a2 a3 a4))
+  (say-on 0 "win32: [" (hex *thr-current-id* 1) "] ")
+  (if (> fn 0) (hle-name (- fn 1)) (say-on 0 "#" (hex n 1)))
+  (say 0 " (" (hex a1 1) ", " (hex a2 1) ", " (hex a3 1) ", " (hex a4 1) ") -> " (hex (wrap 32 (gpr 0)) 8)))
+
 (defun syscall-call ()
   "the syscall thunk: the function of the number in EAX, its arguments where a call would have them"
   (let* ((n (wrap 32 (gpr 0))) (fn (if (< n +syscall-max+) (aref *sys-fn* n) 0)))
@@ -85,7 +95,9 @@
     (cond ((and (> fn 0) (<= fn w32-body-count))
            (setf (gpr 1) (gpr 10))
            (setf (gpr 4) (wrap 64 (+ (gpr 4) 8)))
-           (hle-call (- fn 1))
+           (let ((a1 (gpr 1)) (a2 (gpr 2)) (a3 (gpr 8)) (a4 (gpr 9)))
+             (hle-call (- fn 1))
+             (when (= *sys-trace* 1) (syscall-say n fn a1 a2 a3 a4)))
            ;; RSP back, unless the body set the registers itself (NtContinue); a call that blocked is made
            ;; again from the thunk (thread.lisp), with the registers it came with
            (when (or (= *cpu-rip-set* 0) (= *thr-switch-pending* 1)) (setf (gpr 4) (wrap 64 (- (gpr 4) 8)))))
@@ -96,7 +108,8 @@
              (if (> fn 0) (hle-name (- fn 1)) (host-write-string "(no export)"))
              (say 0 " #" (hex n 1) " (" (hex (gpr 10) 1) ", " (hex (gpr 2) 1) ", " (hex (gpr 8) 1) ", "
                   (hex (gpr 9) 1) "): not implemented"))
-           (setf (gpr 0) +status-not-implemented+)))
+           (setf (gpr 0) +status-not-implemented+)
+           (when (= *sys-trace* 1) (syscall-say n fn (gpr 10) (gpr 2) (gpr 8) (gpr 9)))))
     nil))
 
 (defun unixlib-load (addr buf len res)

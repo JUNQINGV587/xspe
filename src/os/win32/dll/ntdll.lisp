@@ -594,6 +594,10 @@
 ;; [WINESRC] dlls/ntdll/unix/file.c, NtFsControlFile (facts); the helpers are in nt/file.lisp
 (defwin32-stdcall "NtFsControlFile" :ret :i32 :args ((handle :addr) (event :addr) (apc :addr) (apc-context :addr) (io :addr) (code :u32) (in-buffer :addr) (in-size :u32) (out-buffer :addr) (out-size :u32))
   (file-refuse 6 +status-not-supported+ "win32: NtFsControlFile, code " (hex code 1) ": not supported"))
+;; [WINESRC] dlls/ntdll/unix/file.c, NtCreateNamedPipeFile; server/named_pipe.c (facts): the server end of a
+;; byte pipe with one instance (nt/pipe.lisp); the pipe type, modes and quotas are not read yet
+(defwin32-stdcall "NtCreateNamedPipeFile" :ret :i32 :args ((handle :addr) (access :u32) (attr :addr) (io :addr) (sharing :u32) (dispo :u32) (options :u32) (pipe-type :u32) (read-mode :u32) (completion-mode :u32) (max-inst :u32) (inbound-quota :u32) (outbound-quota :u32) (timeout :addr))
+  (pipe-create handle (wrap 32 access) attr io))
 ;;; (end of nt/file.lisp)
 
 ;;; ---- the system calls: the registry and the NLS files (nt/reg.lisp) ----
@@ -1112,7 +1116,6 @@
 (defwin32-stdcall "NtCreateJobObject" :ret :i32 :args ((handle :addr) (access :u32) (attr :addr)) :win-ret win-ntstatus :win-args (win-handle* win-access_mask win-object_attributes*))
 (defwin32-stdcall "NtCreateLowBoxToken" :ret :i32 :args ((token-handle :addr) (token :addr) (access :u32) (attr :addr) (sid :addr) (count :u32) (capabilities :addr) (handle-count :u32) (handle :addr)) :win-ret win-ntstatus :win-args (win-handle* win-handle win-access_mask win-object_attributes* win-sid* win-ulong win-sid_and_attributes* win-ulong win-handle*))
 (defwin32-stdcall "NtCreateMailslotFile" :ret :i32 :args ((handle :addr) (access :u32) (attr :addr) (io :addr) (options :u32) (quota :u32) (msg-size :u32) (timeout :addr)) :win-ret win-ntstatus :win-args (win-handle* win-ulong win-object_attributes* win-io_status_block* win-ulong win-ulong win-ulong win-large_integer*))
-(defwin32-stdcall "NtCreateNamedPipeFile" :ret :i32 :args ((handle :addr) (access :u32) (attr :addr) (io :addr) (sharing :u32) (dispo :u32) (options :u32) (pipe-type :u32) (read-mode :u32) (completion-mode :u32) (max-inst :u32) (inbound-quota :u32) (outbound-quota :u32) (timeout :addr)) :win-ret win-ntstatus :win-args (win-handle* win-ulong win-object_attributes* win-io_status_block* win-ulong win-ulong win-ulong win-ulong win-ulong win-ulong win-ulong win-ulong win-ulong win-large_integer*))
 (defwin32-stdcall "NtCreatePagingFile" :ret :i32 :args ((name :addr) (min-size :addr) (max-size :addr) (actual-size :addr)) :win-ret win-ntstatus :win-args (win-unicode_string* win-large_integer* win-large_integer* win-large_integer*))
 (defwin32-stdcall "NtCreatePort" :ret :i32 :args ((handle :addr) (attr :addr) (info-len :u32) (data-len :u32) (reserved :addr)) :win-ret win-ntstatus :win-args (win-handle* win-object_attributes* win-ulong win-ulong win-ulong*))
 (defwin32-stub "NtCreateProcessEx")

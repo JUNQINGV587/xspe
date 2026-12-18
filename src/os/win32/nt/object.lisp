@@ -85,6 +85,7 @@
 (defconstant +obj-symlink+ 14)    ; a symbolic link object
 (defconstant +obj-job+ 15)
 (defconstant +obj-other+ 16)      ; a kind nothing reads yet: a handle that only closes
+(defconstant +obj-pipe+ 17)       ; a named pipe's end (nt/pipe.lisp)
 
 (defconstant +h-process+ #xFFFFFFFFFFFFFFFF)
 (defconstant +h-thread+ #xFFFFFFFFFFFFFFFE)
@@ -170,6 +171,7 @@
         ((= kind +obj-file+) (file-release payload))
         ((= kind +obj-key+) (key-release payload))
         ((= kind +obj-section+) (section-release payload))
+        ((= kind +obj-pipe+) (pipe-release payload))
         (t nil))
   nil)
 

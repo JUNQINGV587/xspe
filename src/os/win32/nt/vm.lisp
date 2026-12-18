@@ -4,7 +4,7 @@
 ;;;; The region table: every reserved or committed range of the process, sorted by base. An entry is a
 ;;;; run of pages with one state, protection, type and allocation; a range no entry names is free.
 ;;;; vm-alloc, NtAllocateVirtualMemory and the views of NtMapViewOfSection give out addresses in
-;;;; [80000000h, F0000000h), 64 KiB aligned ([WINESRC] dlls/ntdll/unix/virtual.c, the allocator's
+;;;; [+VM-LO+ (48400000h), F0000000h), 64 KiB aligned ([WINESRC] dlls/ntdll/unix/virtual.c, the allocator's
 ;;;; granularity: facts only). The images stay where the loader put them (nt/process.lisp), and the
 ;;;; fixed areas of layout.lisp are entries too (vm-layout-init), so that a query, a protect and a
 ;;;; read see them.
@@ -25,7 +25,11 @@
 ;;; ---- constants -------------------------------------------------------------------------------------
 ;;; [WINESRC] include/winnt.h, include/winternl.h, include/ntstatus.h (facts)
 
-(defconstant +vm-lo+ #x80000000 "the lowest address the allocator gives out")
+(defconstant +vm-lo+ #x48400000
+  "the lowest address the allocator gives out: above the fixed areas of layout.lisp (the stacks, the TEBs and
+   PEB, the kernel data, the API-set map); the images are below +STACK-BASE+. KUSER_SHARED_DATA is a fixed
+   entry of the table, so the gap search steps over it. A 64-bit program reserves much: Unity's allocator
+   reserves 512 MiB arenas, three of which filled [80000000h, F0000000h) alone")
 (defconstant +vm-hi+ #xF0000000 "the end of that range (not given out)")
 (defconstant +vm-top+ #x100000000 "the end of the guest's flat 4 GiB")
 (defconstant +vm-gran+ #x10000 "the allocation granularity")
@@ -147,6 +151,7 @@
   (vm-add-fixed +stack-base+ (- +stack-end+ +stack-base+) 4)
   (vm-add-fixed +teb-base+ (- +pstr-end+ +teb-base+) 4)
   (vm-add-fixed #x48000000 #x200000 4)
+  (vm-add-fixed +apiset-base+ +apiset-max+ 2)
   (vm-add-fixed +kuser-base+ #x2000 2)
   nil)
 
@@ -314,7 +319,7 @@
     r))
 
 (defun vm-free-range-p (base n)
-  "[BASE, BASE+N) lies in [80000000h, F0000000h) and no entry overlaps it"
+  "[BASE, BASE+N) lies in [+VM-LO+, F0000000h) and no entry overlaps it"
   (declare (type u64 base n))
   (and (>= base +vm-lo+) (> n 0) (<= (+ base n) +vm-hi+) (= (vm-overlap-end base n) 0)))
 
@@ -354,7 +359,7 @@
     (and (= (logand prot #xFFFFF800) 0) (/= b 0) (<= b #x80) (= (logand b (- b 1)) 0))))
 
 (defun vm-gap-up (n)
-  "the least free range of N bytes in [80000000h, F0000000h), at a 64 KiB boundary -> its base, 0 when none"
+  "the least free range of N bytes in [+VM-LO+, F0000000h), at a 64 KiB boundary -> its base, 0 when none"
   (declare (type u64 n))
   (let ((c +vm-lo+) (r 0) (done 0))
     (declare (type u64 c r) (type u32 done))
@@ -367,7 +372,7 @@
     r))
 
 (defun vm-gap-down (n)
-  "the greatest free range of N bytes in [80000000h, F0000000h), at a 64 KiB boundary -> its base, 0 when none"
+  "the greatest free range of N bytes in [+VM-LO+, F0000000h), at a 64 KiB boundary -> its base, 0 when none"
   (declare (type u64 n))
   (let ((c 0) (r 0) (done 0))
     (declare (type u64 c r) (type u32 done))
@@ -515,7 +520,13 @@
     (cond ((= req 0)
            (setq b (if (/= (logand type +vm-top-down-flag+) 0) (vm-gap-down n) (vm-gap-up n)))
            (if (= b 0)
-               +status-no-memory+
+               (progn
+                 ;; named: the guest's 1.75 GiB of regions (+VM-LO+ to +VM-HI+) has no gap of N bytes
+                 (when (= (aref *vm-said* 20) 0)
+                   (setf (aref *vm-said* 20) 1)
+                   (say 0 "win32: NtAllocateVirtualMemory of " (hex n 1) " bytes (type " (hex type 1)
+                        "): no free range of the regions, STATUS_NO_MEMORY"))
+                 +status-no-memory+)
                (vm-alloc-done ret size-ptr b n cflag (vm-claim b n state prot protect))))
           (reserve
            (setq b (vm-down req +vm-gran+))

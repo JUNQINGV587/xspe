@@ -34,6 +34,7 @@
 (defconstant +wait-keyed+ 2)
 (defconstant +wait-alert+ 3)
 (defconstant +wait-delay+ 4)
+(defconstant +wait-pipe+ 5)     ; a pipe's bytes or room (nt/pipe.lisp), the object the pipe
 
 (defconstant +max-threads+ 64)
 (defconstant +thr-free+ 0)
