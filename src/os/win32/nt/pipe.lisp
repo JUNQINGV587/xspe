@@ -124,7 +124,7 @@
 (defun pipe-io (handle event io buf len write)
   "NtReadFile (WRITE 0) or NtWriteFile (WRITE 1) on a pipe end's HANDLE: IO's status and information set,
    EVENT signalled -> the status. The end reads ring 2P+END and writes the other one"
-  (declare (type u64 handle event io) (type u32 buf len write))
+  (declare (type u64 handle event io buf) (type u32 len write))
   (let* ((e (obj-payload handle)) (p (ash e -1)) (other (logxor (logand e 1) 1))
          (ring (if (= write 1) (logxor e 1) e))
          (st 0) (moved 0))

@@ -29,10 +29,14 @@
   "the lowest address the allocator gives out: above the fixed areas of layout.lisp, packed low as the PS4's
    are (the images, the stacks, the TEBs and PEB, the kernel data, the API-set map). The staging area and
    KUSER_SHARED_DATA are fixed entries of the table, so the gap search steps over them")
-(defconstant +vm-hi+ #xFFFF0000
-  "the end of that range (not given out): the flat 4 GiB but its last 64 KiB, as a Windows process's last
-   64 KiB below its top are not given ([WINESRC] dlls/ntdll/unix/virtual.c, user_space_limit, facts)")
-(defconstant +vm-top+ #x100000000 "the end of the guest's flat 4 GiB")
+(defconstant +vm-top+ (if (mem-wide-p) (ash 1 +mem-wide-bits+) #x100000000)
+  "the end of the guest's space: the wide guest memory's 512 GiB in a build with it (the switch mem-wide,
+   src/core/mem.lisp; src/sys/win32/machine.cmake turns it on), else the flat 4 GiB")
+(defconstant +vm-hi+ (- +vm-top+ #x10000)
+  "the end of the allocator's range (not given out): the space but its last 64 KiB, as a Windows process's last
+   64 KiB below its top are not given ([WINESRC] dlls/ntdll/unix/virtual.c, user_space_limit, facts). A Windows x64
+   process's own top is 7FFFFFFEFFFFh; 512 GiB is what this build's guest memory holds")
+(defconstant +vm-flat-hi+ #xFFFF0000 "the allocator's top in the flat 4 GiB (the physical pages sysinfo.lisp reports)")
 (defconstant +vm-gran+ #x10000 "the allocation granularity")
 (defconstant +vm-page+ #x1000)
 (defconstant +vm-max+ 1024 "the region table's entries")
@@ -375,7 +379,7 @@
     r))
 
 (defun vm-gap-down (n)
-  "the greatest free range of N bytes in [+VM-LO+, F0000000h), at a 64 KiB boundary -> its base, 0 when none"
+  "the greatest free range of N bytes in [+VM-LO+, +VM-HI+), at a 64 KiB boundary -> its base, 0 when none"
   (declare (type u64 n))
   (let ((c 0) (r 0) (done 0))
     (declare (type u64 c r) (type u32 done))
@@ -413,7 +417,7 @@
         0
         (let ((got (vm-claim base n +vm-committed+ 4 4)))
           (declare (type u64 got))
-          (when (/= got 0) (guest-zero (wrap 32 base) n))
+          (when (/= got 0) (guest-zero base n))
           (say 3 "win32: vm-alloc: " (hex base 8) " " (hex n 1) " (a section's store or a view)")
           got))))
 
@@ -495,7 +499,7 @@
   (if (= got 0)
       +status-no-memory+
       (progn
-        (when (/= commit 0) (guest-zero (wrap 32 b) n))
+        (when (/= commit 0) (guest-zero b n))
         (if (/= commit 0)
             (say 3 "win32: NtAllocateVirtualMemory: " (hex b 8) " " (hex n 1) " committed")
             (say 3 "win32: NtAllocateVirtualMemory: " (hex b 8) " " (hex n 1) " reserved"))
@@ -815,7 +819,7 @@
   (cond ((= n 0) (put-u64 res 0) +status-success+)
         ((not (vm-committed-p dst n)) +status-access-violation+)
         ((not (vm-committed-p src n)) (put-u64 res 0) +status-partial-copy+)
-        (t (guest-move (wrap 32 dst) (wrap 32 src) n)
+        (t (guest-move dst src n)
            (put-u64 res n)
            +status-success+)))
 
@@ -825,7 +829,7 @@
   (cond ((= n 0) (put-u64 res 0) +status-success+)
         ((not (vm-committed-p src n)) +status-access-violation+)
         ((not (vm-committed-p dst n)) (put-u64 res 0) +status-partial-copy+)
-        (t (guest-move (wrap 32 dst) (wrap 32 src) n)
+        (t (guest-move dst src n)
            (put-u64 res n)
            +status-success+)))
 
@@ -952,7 +956,7 @@
                      (declare (type u64 base))
                      (if (= base 0)
                          (progn (host-file-close h) +status-no-memory+)
-                         (let ((got (host-file-read h 0 (wrap 32 base) (wrap 32 cnt))))
+                         (let ((got (file-read-guest h 0 base cnt)))
                            (host-file-close h)
                            (if (/= got cnt)
                                (progn (vm-free base) +status-unsuccessful+)
@@ -1068,8 +1072,8 @@
                  (if (= base 0)
                      +status-no-memory+
                      (progn
-                       (guest-zero (wrap 32 base) n)
-                       (guest-move (wrap 32 base) (wrap 32 (+ (aref *sec-base* sec) offset)) want)
+                       (guest-zero base n)
+                       (guest-move base (+ (aref *sec-base* sec) offset) want)
                        (vm-set-view base sec p)
                        (when (/= (aref *sec-views* sec) 0)
                          (vm-say-once 20 "win32: a second view of a section is a copy: the views do not share their bytes"))
@@ -1193,7 +1197,7 @@
                           (if (= base 0)
                               +status-no-memory+
                               (progn
-                                (guest-move (wrap 32 base) (wrap 32 old) oldn)
+                                (guest-move base old oldn)
                                 (vm-free old)
                                 (setf (aref *sec-base* s) base (aref *sec-size* s) new)
                                 +status-success+))))))))))

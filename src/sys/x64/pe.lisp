@@ -91,7 +91,7 @@
 (defmacro define-dll-hash ()
   `(defun dll-hash (ea len)
      "the key of the DLL name of LEN bytes at EA: its API set's host DLL, or its own name in lower case"
-     (declare (type u32 ea len))
+     (declare (type u64 ea) (type u32 len))
      (cond ,@(mapcar (lambda (e) `((lower-prefix-p ea len ,(first e)) ,(dll-key-of (second e)))) *api-sets*)
            (t (let ((h +fnv-basis+))
                 (declare (type u64 h))
@@ -103,7 +103,7 @@
 (defmacro define-api-set-p ()
   `(defun api-set-p (ea len)
      "the DLL name of LEN bytes at EA: 0 not an API set's (api-ms-, ext-ms-), 1 one of the table's, 2 one it lacks"
-     (declare (type u32 ea len))
+     (declare (type u64 ea) (type u32 len))
      (cond ,@(mapcar (lambda (e) `((lower-prefix-p ea len ,(first e)) 1)) *api-sets*)
            ((or (lower-prefix-p ea len "api-ms-") (lower-prefix-p ea len "ext-ms-")) 2)
            (t 0))))
@@ -111,7 +111,7 @@
 
 (defun name-hash (dllh ea len)
   "the key of the function named by the LEN bytes at EA in the DLL of key DLLH"
-  (declare (type u64 dllh) (type u32 ea len))
+  (declare (type u64 dllh ea) (type u32 len))
   (let ((h (fnv-step dllh 0)))
     (declare (type u64 h))
     (dotimes (i len) (setq h (fnv-step h (mem-read 8 (+ ea i)))))
@@ -152,7 +152,7 @@
   nil)
 (defun hle-bound (index dll name ordinal)
   "an import was bound to the HLE function INDEX: its DLL's name at DLL, its name at NAME (0: by ORDINAL)"
-  (declare (type u32 index dll name ordinal) (ignorable index dll name ordinal))
+  (declare (type u32 index ordinal) (type u64 dll name) (ignorable index dll name ordinal))
   nil)
 (defun export-forward (m at)
   "the address the forwarder string at AT (\"DLL.name\" or \"DLL.#ordinal\") of module M's exports names, 0 when none"
@@ -225,12 +225,13 @@
 
 ;; the unknown imports: each (DLL, function) once, its thunk +hle-max+ + its index
 (declaim (type (simple-array u64 (4096)) *unk-key* *unk-calls*)
-         (type (simple-array u32 (4096)) *unk-dll* *unk-name* *unk-ordinal*)
+         (type (simple-array u64 (4096)) *unk-dll* *unk-name*)
+         (type (simple-array u32 (4096)) *unk-ordinal*)
          (type u32 *unk-count* *link-hle* *link-module* *link-unknown* *link-api-sets* *link-api-sets-lacking*))
 (defparameter *unk-key* (make-array 4096 :element-type 'u64 :initial-element 0))
 (defparameter *unk-calls* (make-array 4096 :element-type 'u64 :initial-element 0))
-(defparameter *unk-dll* (make-array 4096 :element-type 'u32 :initial-element 0))      ; its DLL's name (NUL-ended)
-(defparameter *unk-name* (make-array 4096 :element-type 'u32 :initial-element 0))     ; its name, 0: by ordinal
+(defparameter *unk-dll* (make-array 4096 :element-type 'u64 :initial-element 0))      ; its DLL's name (NUL-ended)
+(defparameter *unk-name* (make-array 4096 :element-type 'u64 :initial-element 0))     ; its name, 0: by ordinal
 (defparameter *unk-ordinal* (make-array 4096 :element-type 'u32 :initial-element 0))
 (defparameter *unk-count* 0)
 (defparameter *link-hle* 0)
@@ -324,8 +325,8 @@
                       (hex +image-end+ 8) ", relocations " (udec (if stripped 0 1)))
                  fmt-e-unsupported)
                 (t
-                 (guest-zero (wrap 32 base) (wrap 32 isize))
-                 (guest-move (wrap 32 base) f (min (guest-ref pe64-opt headers-size opt) (wrap 32 size)))
+                 (guest-zero base isize)
+                 (guest-move base f (min (guest-ref pe64-opt headers-size opt) size))
                  (let ((sec (+ opt (guest-ref coff-header optsize c))))
                    (dotimes (i (guest-ref coff-header nsections c))
                      (let* ((s (+ sec (* i (guest-sizeof pe-section))))
@@ -333,7 +334,7 @@
                                       (if (= (guest-ref pe-section vsize s) 0) #xFFFFFFFF (guest-ref pe-section vsize s)))))
                        (when (and (> raw 0) (<= (+ (guest-ref pe-section raw-ptr s) raw) size)
                                   (<= (+ (guest-ref pe-section vaddr s) raw) isize))
-                         (guest-move (wrap 32 (+ base (guest-ref pe-section vaddr s)))
+                         (guest-move (+ base (guest-ref pe-section vaddr s))
                                      (+ f (guest-ref pe-section raw-ptr s)) raw)))))
                  (setf (aref *mod-base* m) base (aref *mod-size* m) isize
                        (aref *mod-opt* m) (+ base (- opt f))
@@ -396,7 +397,7 @@
 (defun export-find (m name ordinal)
   "the address module M exports for the NUL-ended NAME (when NAME is not 0) or ORDINAL, 0 when none (a
    forwarder is none: said)"
-  (declare (type u32 m name ordinal))
+  (declare (type u32 m ordinal) (type u64 name))
   (let* ((base (aref *mod-base* m)) (rva (dir-rva m +dir-export+)) (dsize (dir-size m +dir-export+))
          (d (+ base rva)) (index #xFFFFFFFF))
     (declare (type u32 index))
@@ -406,7 +407,7 @@
           (let ((n (cstr-len name 4096)))
             (dotimes (i (guest-ref pe-export nnames d))
               (let ((s (+ base (mem-read 32 (+ base (guest-ref pe-export names d) (* 4 i)) :le))))
-                (when (and (= index #xFFFFFFFF) (= (cstr-len (wrap 32 s) 4097) n) (bytes-same-p (wrap 32 s) name n))
+                (when (and (= index #xFFFFFFFF) (= (cstr-len s 4097) n) (bytes-same-p s name n))
                   (setq index (mem-read 16 (+ base (guest-ref pe-export ordinals d) (* 2 i)) :le))))))))
     (if (or (= dsize 0) (>= index (guest-ref pe-export nfuncs d)))
         0
@@ -417,7 +418,7 @@
 
 (defun bytes-same-p (a b n)
   "the N bytes at A are those at B"
-  (declare (type u32 a b n))
+  (declare (type u64 a b) (type u32 n))
   (let ((d 0))
     (declare (type u32 d))
     (dotimes (k n) (when (/= (mem-read 8 (+ a k)) (mem-read 8 (+ b k))) (setq d 1)))
@@ -425,7 +426,7 @@
 
 (defun unknown-thunk (key dll name ordinal)
   "the thunk of the unknown import KEY (its DLL's name at DLL, its name at NAME or its ORDINAL)"
-  (declare (type u64 key) (type u32 dll name ordinal))
+  (declare (type u64 key dll name) (type u32 ordinal))
   (let ((j #xFFFFFFFF))
     (declare (type u32 j))
     (dotimes (i *unk-count*) (when (and (= j #xFFFFFFFF) (= (aref *unk-key* i) key)) (setq j i)))
@@ -437,9 +438,9 @@
 
 (defun bind-import (m dll dllh entry)
   "the address an import lookup ENTRY of module M from the DLL (its name at DLL, its key DLLH) binds to"
-  (declare (type u32 m dll) (type u64 dllh entry))
+  (declare (type u32 m) (type u64 dll dllh entry))
   (let* ((by-ord (= (ash entry -63) 1)) (ordinal (if by-ord (logand entry #xFFFF) 0))
-         (name (if by-ord 0 (wrap 32 (+ (aref *mod-base* m) (logand entry #x7FFFFFFF) 2))))
+         (name (if by-ord 0 (+ (aref *mod-base* m) (logand entry #x7FFFFFFF) 2)))
          (key (if by-ord (ordinal-hash dllh ordinal) (name-hash dllh name (cstr-len name 4096))))
          (owner (module-of-key dllh)) (a 0))
     (declare (type u64 a))
@@ -454,7 +455,7 @@
 
 (defun bind-table (m dll lookup iat)
   "bind the lookup table at LOOKUP of module M's DLL (its name at DLL) into its IAT at IAT"
-  (declare (type u32 m dll) (type u64 lookup iat))
+  (declare (type u32 m) (type u64 dll lookup iat))
   (let ((dllh (dll-hash dll (cstr-len dll 256))) (i 0) (set (api-set-p dll (cstr-len dll 256))))
     (declare (type u32 i))
     (cond ((= set 1) (setq *link-api-sets* (+ *link-api-sets* 1)))
@@ -471,7 +472,7 @@
      (when (/= (dir-size ,m +dir-import+) 0)
        (let ((d (+ base (dir-rva ,m +dir-import+))))
          (loop while (/= (guest-ref pe-import name d) 0)
-               do (let* ((,dll (wrap 32 (+ base (guest-ref pe-import name d))))
+               do (let* ((,dll (+ base (guest-ref pe-import name d)))
                          (,iat (+ base (guest-ref pe-import iat d)))
                          (,lookup (if (= (guest-ref pe-import lookup d) 0) ,iat (+ base (guest-ref pe-import lookup d)))))
                     (declare (ignorable ,dll ,lookup ,iat))
@@ -480,7 +481,7 @@
      (when (/= (dir-size ,m +dir-delay+) 0)
        (let ((d (+ base (dir-rva ,m +dir-delay+))))
          (loop while (/= (guest-ref pe-delay name d) 0)
-               do (let ((,dll (wrap 32 (+ base (guest-ref pe-delay name d))))
+               do (let ((,dll (+ base (guest-ref pe-delay name d)))
                         (,iat (+ base (guest-ref pe-delay iat d)))
                         (,lookup (+ base (guest-ref pe-delay int d))))
                     (declare (ignorable ,dll ,lookup ,iat))
@@ -517,8 +518,8 @@
   (let* ((start (aref *mod-tls-start* m)) (n (wrap 32 (- (aref *mod-tls-end* m) start)))
          (size (+ n (aref *mod-tls-zero* m))) (a *tls-next*))
     (setq *tls-next* (align-up (+ a size 16) 16))
-    (guest-move (wrap 32 a) (wrap 32 start) n)
-    (guest-zero (wrap 32 (+ a n)) (aref *mod-tls-zero* m))
+    (guest-move a start n)
+    (guest-zero (+ a n) (aref *mod-tls-zero* m))
     a))
 
 (defun module-attach (m)

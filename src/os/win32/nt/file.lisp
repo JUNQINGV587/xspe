@@ -38,8 +38,8 @@
 
 (declaim (type (simple-array u8 (#.+file-max+)) *fo-used* *fo-dir* *fo-ro* *fo-delete*)
          (type (simple-array u32 (#.+file-max+)) *fo-host* *fo-plen* *fo-access* *fo-options*
-               *fo-dpos* *fo-mlen* *fo-mask*)
-         (type (simple-array u64 (#.+file-max+)) *fo-pos* *fo-path*)
+               *fo-dpos* *fo-mlen*)
+         (type (simple-array u64 (#.+file-max+)) *fo-pos* *fo-path* *fo-mask*)
          (type (simple-array u8 (32)) *file-said*)
          (type u64 *fo-pool-top* *fo-pool-end* *fs-info*)
          (type u32 *nt-ro* *nt-found* *nt-dir* *fs-nlen* *fs-isdir*)
@@ -54,7 +54,7 @@
 (defparameter *fo-options* (make-array +file-max+ :element-type 'u32 :initial-element 0))
 (defparameter *fo-dpos* (make-array +file-max+ :element-type 'u32 :initial-element 0))
 (defparameter *fo-mlen* (make-array +file-max+ :element-type 'u32 :initial-element 0))
-(defparameter *fo-mask* (make-array +file-max+ :element-type 'u32 :initial-element 0))
+(defparameter *fo-mask* (make-array +file-max+ :element-type 'u64 :initial-element 0))   ; the pool address of a pattern
 (defparameter *fo-pos* (make-array +file-max+ :element-type 'u64 :initial-element 0))
 (defparameter *fo-path* (make-array +file-max+ :element-type 'u64 :initial-element 0))
 (defparameter *file-said* (make-array 32 :element-type 'u8 :initial-element 0))
@@ -84,23 +84,33 @@
   `(progn (file-say-once ,id ,@items) ,status))
 
 (defun file-pool-put (src n)
-  "N bytes at SRC kept in the path pool -> their guest address, 0 when no memory is left"
+  "N bytes at SRC kept in the path pool -> their guest address, 0 when no memory is left. The pool is
+   vm-alloc regions, so its addresses may be above 4 GiB (nt/vm.lisp)"
   (declare (type u32 src) (type u64 n))
   (let ((ok 1))
     (declare (type u32 ok))
     (when (> (+ *fo-pool-top* n) *fo-pool-end*)
-      (let* ((size (max +fo-chunk+ n)) (base (wrap 32 (vm-alloc size))))
-        (declare (type u64 size) (type u32 base))
+      (let* ((size (max +fo-chunk+ n)) (base (vm-alloc size)))
+        (declare (type u64 size base))
         (if (= base 0)
             (setq ok 0)
             (setq *fo-pool-top* base *fo-pool-end* (+ base size)))))
     (if (= ok 0)
         0
-        (let ((at (wrap 32 *fo-pool-top*)))
-          (declare (type u32 at))
+        (let ((at *fo-pool-top*))
+          (declare (type u64 at))
           (guest-move at src n)
           (setq *fo-pool-top* (+ at n))
           at))))
+
+(defun file-stage-copy (src n)
+  "N bytes at SRC (a guest address of any size, a pool path) copied into the staging area, so a host call reads
+   them at a low address -> the staging address, 0 when the area is full. The caller sets *STAGE-TOP* back, as
+   Horizon's file-read does (src/os/horizon/fs/files.lisp, FILE-READ)"
+  (declare (type u64 src) (type u32 n))
+  (let ((buf (stage-alloc n)))
+    (declare (type u32 buf))
+    (if (= buf 0) 0 (progn (guest-move buf src n) buf))))
 
 (defun file-new ()
   "a free file object's slot (now in use), +FILE-MAX+ when none is free"
@@ -127,7 +137,12 @@
     (when (/= (aref *fo-host* payload) +fo-none+)
       (host-file-close (aref *fo-host* payload)))
     (when (and (= (aref *fo-delete* payload) 1) (= (aref *fo-dir* payload) 0))
-      (host-file-remove (wrap 32 (aref *fo-path* payload)) (aref *fo-plen* payload)))
+      (let* ((top *stage-top*)
+             (plen (aref *fo-plen* payload))
+             (p (file-stage-copy (aref *fo-path* payload) plen)))
+        (declare (type u32 top plen p))
+        (when (/= p 0) (host-file-remove p plen))
+        (setq *stage-top* top)))
     (setf (aref *fo-used* payload) 0))
   nil)
 
@@ -136,9 +151,67 @@
   (declare (type u32 payload dst))
   (if (and (< payload +file-max+) (= (aref *fo-used* payload) 1))
       (let ((n (aref *fo-plen* payload)))
-        (guest-move dst (wrap 32 (aref *fo-path* payload)) n)
+        (guest-move dst (aref *fo-path* payload) n)
         n)
       0))
+
+;;; ---- a host file's bytes at any guest address -------------------------------------------------
+
+;; a piece of a file through the staging area: the size Horizon moves at a time (fs-chunk, files.lisp)
+(defconstant +file-piece+ #x10000)
+
+(defun file-direct-p (ea n)
+  "1 when the N bytes at EA are all below 4 GiB: the host reads or writes them at EA itself"
+  (declare (type u64 ea n))
+  (if (and (< ea #x100000000) (<= (+ ea n) #x100000000)) 1 0))
+
+(defun file-read-guest (h off ea n)
+  "N bytes of the host file H at byte OFF into the guest at EA, at any address (a program's buffer, a region
+   above 4 GiB). Below 4 GiB the host reads at EA; otherwise a piece at a time through the staging area, copied
+   to EA, as Horizon's FILE-READ does (src/os/horizon/fs/files.lisp) -> the bytes read (fewer at the end of the
+   file), a negative HOST-FILE- code. *STAGE-TOP* is set back"
+  (declare (type u32 h) (type u64 off ea n))
+  (if (= (file-direct-p ea n) 1)
+      (host-file-read h off ea (wrap 32 n))
+      (let ((top *stage-top*) (buf (stage-alloc +file-piece+)) (end n) (done 0) (got 0))
+        (declare (type u32 top buf) (type u64 end done) (type s64 got))
+        (if (= buf 0)
+            (progn (say 0 "win32: a file transfer past 4 GiB found the staging area full: an I/O error")
+                   (setq got host-file-eio))
+            (loop while (and (< done end) (>= got 0)) do
+              (let* ((k (min +file-piece+ (- end done)))
+                     (g (host-file-read h (+ off done) buf (wrap 32 k))))
+                (declare (type u64 k) (type s64 g))
+                (cond ((< g 0) (setq got g))
+                      ((= g 0) (setq end done))
+                      (t (guest-move (+ ea done) buf (wrap 64 g))
+                         (setq done (+ done g)))))))
+        (setq *stage-top* top)
+        (if (< got 0) got done))))
+
+(defun file-write-guest (h off ea n)
+  "N bytes of the guest at EA, at any address, into the host file H at byte OFF. Below 4 GiB the host writes at
+   EA; otherwise a piece at a time, copied through the staging area, as Horizon's FILE-WRITE does
+   (src/os/horizon/fs/files.lisp) -> the bytes written (fewer when the host fails), a negative HOST-FILE- code.
+   *STAGE-TOP* is set back"
+  (declare (type u32 h) (type u64 off ea n))
+  (if (= (file-direct-p ea n) 1)
+      (host-file-write h off ea (wrap 32 n))
+      (let ((top *stage-top*) (buf (stage-alloc +file-piece+)) (done 0) (got 0))
+        (declare (type u32 top buf) (type u64 done) (type s64 got))
+        (if (= buf 0)
+            (progn (say 0 "win32: a file transfer past 4 GiB found the staging area full: an I/O error")
+                   (setq got host-file-eio))
+            (loop while (and (< done n) (>= got 0)) do
+              (let* ((k (min +file-piece+ (- n done))))
+                (declare (type u64 k))
+                (guest-move buf (+ ea done) k)
+                (let ((g (host-file-write h (+ off done) buf (wrap 32 k))))
+                  (declare (type s64 g))
+                  (cond ((/= g k) (setq got (if (< g 0) g host-file-eio)))
+                        (t (setq done (+ done k))))))))
+        (setq *stage-top* top)
+        (if (< got 0) got done))))
 
 ;;; ---- NT names: UTF-8 and the components -----------------------------------------------------
 
@@ -180,7 +253,7 @@
 
 (defun nt-utf8 (wbuf wlen)
   "the WLEN bytes of UTF-16 at WBUF as UTF-8 at +FS-U8+ -> the length, -1 when it does not fit"
-  (declare (type u32 wbuf wlen))
+  (declare (type u64 wbuf) (type u32 wlen))
   (let ((n 0) (i 0) (c 0) (units (ash wlen -1)) (bad 0))
     (declare (type u32 n i c units bad))
     (loop while (and (< i units) (= bad 0)) do
@@ -308,7 +381,7 @@
   "the NT path of WLEN bytes of UTF-16 at WBUF as a host path, UTF-8, at DST -> its length (*NT-FOUND* and
    *NT-DIR* tell the last component's state; *NT-RO* 1 for a --dll-dir file). -1 a directory on the way is
    missing or a file, -2 an object path (\\Device\\..., another drive), -4 a name too long"
-  (declare (type u32 wbuf wlen dst))
+  (declare (type u64 wbuf) (type u32 wlen dst))
   (let ((n8 (nt-utf8 wbuf wlen)) (p 0) (pre 0) (r -4))
     (declare (type s32 n8 r) (type u32 p pre))
     (setq *nt-ro* 0 *nt-found* 0 *nt-dir* 0)
@@ -340,7 +413,7 @@
 (defun file-root-path (root wbuf wlen dst)
   "the relative NT name of WLEN bytes of UTF-16 at WBUF under the file object ROOT, its host path at DST:
    the result of NT-PATH-TO-HOST. -1 when ROOT is no file object"
-  (declare (type u64 root) (type u32 wbuf wlen dst))
+  (declare (type u64 root wbuf) (type u32 wlen dst))
   (let* ((slot (file-of root)) (n8 (nt-utf8 wbuf wlen)) (r -1))
     (declare (type u32 slot) (type s32 n8 r))
     (setq *nt-ro* 0 *nt-found* 0 *nt-dir* 0)
@@ -349,7 +422,7 @@
           ((and (> n8 0) (= (u8-at 0) 92)) (setq r -4))
           (t
            (setq *nt-ro* (aref *fo-ro* slot))
-           (guest-move dst (wrap 32 (aref *fo-path* slot)) (aref *fo-plen* slot))
+           (guest-move dst (aref *fo-path* slot) (aref *fo-plen* slot))
            (setq r (nt-walk dst 0 n8 (aref *fo-plen* slot)))))
     r))
 
@@ -361,9 +434,9 @@
     (declare (type s32 r))
     (cond ((= name 0) (setq r -4))
           ((= root 0)
-           (setq r (nt-path-to-host (wrap 32 (ustr-buf name)) (wrap 32 (ustr-len name)) dst)))
+           (setq r (nt-path-to-host (ustr-buf name) (wrap 32 (ustr-len name)) dst)))
           (t
-           (setq r (file-root-path root (wrap 32 (ustr-buf name)) (wrap 32 (ustr-len name)) dst))))
+           (setq r (file-root-path root (ustr-buf name) (wrap 32 (ustr-len name)) dst))))
     r))
 
 (defun file-path-status (r)
@@ -400,7 +473,7 @@
   (declare (type u64 handle-out oa io) (type u32 access disp options))
   (let ((st 0) (info 0) (plen -1) (act -1) (ro 0) (found 0) (isdir 0) (want-dir 0) (no-dir 0)
         (hn +fo-none+) (slot +file-max+) (h2 0) (pa 0))
-    (declare (type u32 st info found isdir want-dir no-dir hn slot h2 pa ro) (type s32 plen act))
+    (declare (type u32 st info found isdir want-dir no-dir hn slot h2 ro) (type u64 pa) (type s32 plen act))
     (setq want-dir (if (/= (logand options 1) 0) 1 0))
     (setq no-dir (if (/= (logand options #x40) 0) 1 0))
     (cond ((> disp 5) (setq st +status-invalid-parameter+))
@@ -566,8 +639,8 @@
 (defun file-prog-skip (slot)
   "the bytes of the file's host path that are the program's directory and its slash (0 when elsewhere)"
   (declare (type u32 slot))
-  (let ((plen (aref *fo-plen* slot)) (p0 (wrap 32 (aref *fo-path* slot))) (d *prog-dir-len*) (same 1))
-    (declare (type u32 plen p0 d same))
+  (let ((plen (aref *fo-plen* slot)) (p0 (aref *fo-path* slot)) (d *prog-dir-len*) (same 1))
+    (declare (type u32 plen d same) (type u64 p0))
     (if (and (> plen (+ d 1)) (= (mem-read 8 (+ p0 d)) 47))
         (progn
           (dotimes (i d)
@@ -580,10 +653,10 @@
   "the file object SLOT's name, FileNameInformation's (a length, then UTF-16 of \\ and the path below the
    program's directory, / as \\) at AT, ROOM bytes -> the status; *FS-INFO* the bytes written. The name is
    the host path, not the NT path, for a file outside the program's directory (gap)."
-  (declare (type u32 at room slot))
-  (let* ((plen (aref *fo-plen* slot)) (p0 (wrap 32 (aref *fo-path* slot))) (skip (file-prog-skip slot))
+  (declare (type u64 at) (type u32 room slot))
+  (let* ((plen (aref *fo-plen* slot)) (p0 (aref *fo-path* slot)) (skip (file-prog-skip slot))
          (n (+ 1 (- plen skip))) (total (+ 4 (* 2 n))) (st 0))
-    (declare (type u32 plen p0 skip n total st))
+    (declare (type u32 plen skip n total st) (type u64 p0))
     (when (>= room 4) (mem-write 32 at (* 2 n) :le))
     (dotimes (k n)
       (when (<= (+ 4 (* 2 k) 2) room)
@@ -597,7 +670,7 @@
 (defun file-query-info (slot ptr len cls)
   "NtQueryInformationFile's class CLS for the file object SLOT, at PTR (LEN bytes) -> the status, *FS-INFO*
    the bytes written"
-  (declare (type u32 slot ptr len cls))
+  (declare (type u32 slot len cls) (type u64 ptr))
   (let ((st 0) (need 0) (info 0))
     (declare (type u32 st need info))
     (setq *fs-info* 0)
@@ -678,7 +751,7 @@
 
 (defun file-set-info (slot ptr len cls)
   "NtSetInformationFile's class CLS for the file object SLOT, from PTR (LEN bytes) -> the status"
-  (declare (type u32 slot ptr len cls))
+  (declare (type u32 slot len cls) (type u64 ptr))
   (let ((st 0))
     (declare (type u32 st))
     (cond ((= cls 20)
@@ -720,8 +793,8 @@
   (let ((slot (file-of handle)) (st 0) (info 0))
     (declare (type u32 slot st info))
     (cond ((>= slot +file-max+) (setq st +status-invalid-handle+))
-          ((= setp 1) (setq st (file-set-info slot (wrap 32 ptr) len cls)))
-          (t (setq st (file-query-info slot (wrap 32 ptr) len cls) info *fs-info*)))
+          ((= setp 1) (setq st (file-set-info slot ptr len cls)))
+          (t (setq st (file-query-info slot ptr len cls) info *fs-info*)))
     (when (/= st +status-success+) (when (/= st +status-buffer-overflow+) (setq info 0)))
     (iosb-set io st info)
     st))
@@ -729,7 +802,7 @@
 (defun file-volume (slot ptr len cls)
   "NtQueryVolumeInformationFile's class CLS at PTR (LEN bytes) -> the status, *FS-INFO* the bytes written
    (a fixed volume of the host: gap, its sizes are not the host's)"
-  (declare (type u32 slot ptr len cls))
+  (declare (type u32 slot len cls) (type u64 ptr))
   (let ((st 0) (need 0) (total #x100000) (avail #x80000))
     (declare (type u32 st need) (type u64 total avail))
     (setq *fs-info* 0)
@@ -788,7 +861,7 @@
     (declare (type u32 slot st info))
     (if (>= slot +file-max+)
         (setq st +status-invalid-handle+)
-        (progn (setq st (file-volume slot (wrap 32 ptr) len cls))
+        (progn (setq st (file-volume slot ptr len cls))
                (setq info *fs-info*)))
     (when (/= st +status-success+) (setq info 0))
     (iosb-set io st info)
@@ -799,14 +872,14 @@
 (defun file-transfer (slot buf len offset write)
   "the bytes of the file object SLOT at its position (or OFFSET's, a LARGE_INTEGER address, 0 none):
    LEN bytes at BUF read or written -> the status; *FS-INFO* the bytes moved"
-  (declare (type u32 slot buf len write) (type u64 offset))
+  (declare (type u32 slot len write) (type u64 buf offset))
   (let* ((h (aref *fo-host* slot)) (off (aref *fo-pos* slot)) (st 0))
     (declare (type u32 h st) (type u64 off))
     (setq *fs-info* 0)
     (when (and (/= offset 0) (/= (mem-read 64 offset :le) #xFFFFFFFFFFFFFFFE))
       (setq off (mem-read 64 offset :le)))
     (if (= write 1)
-        (let ((n (host-file-write h off buf len)))
+        (let ((n (file-write-guest h off buf len)))
           (declare (type s64 n))
           (cond ((/= n len) (setq st +status-unsuccessful+))
                 (t (setf (aref *fo-pos* slot) (+ off len))
@@ -816,7 +889,7 @@
           (cond ((= len 0) (setq st +status-success+))
                 ((>= off size) (setq st +status-end-of-file+))
                 (t
-                 (let ((r (host-file-read h off buf (min len (- size off)))))
+                 (let ((r (file-read-guest h off buf (min len (- size off)))))
                    (declare (type s64 r))
                    (cond ((< r 0) (setq st +status-unsuccessful+))
                          (t (setf (aref *fo-pos* slot) (+ off r))
@@ -834,14 +907,14 @@
 (defun file-io (handle event io buf len offset write)
   "NtReadFile (WRITE 0) or NtWriteFile (WRITE 1) on the handle: IO's status and information set, EVENT
    signalled -> the status"
-  (declare (type u64 handle event io offset) (type u32 buf len write))
+  (declare (type u64 handle event io offset buf) (type u32 len write))
   (if (and (= (obj-kind handle) +obj-pipe+) (or (= event 0) (= (obj-kind event) +obj-event+)))
       (pipe-io handle event io buf len write)
       (file-io-file handle event io buf len offset write)))
 
 (defun file-io-file (handle event io buf len offset write)
   "FILE-IO on a handle that is not a pipe end's"
-  (declare (type u64 handle event io offset) (type u32 buf len write))
+  (declare (type u64 handle event io offset buf) (type u32 len write))
   (let ((st 0) (info 0) (slot (file-of handle)))
     (declare (type u32 st info slot))
     (cond ((and (/= event 0) (/= (obj-kind event) +obj-event+))
@@ -860,7 +933,7 @@
 
 (defun file-wild (pat pn nm nn)
   "1 when the NN bytes at NM match the pattern of PN bytes at PAT (* any run, ? one byte, ASCII case ignored)"
-  (declare (type u32 pat pn nm nn))
+  (declare (type u64 pat) (type u32 pn nm nn))
   (let ((p 0) (n 0) (star -1) (mark 0) (ok 1))
     (declare (type u32 p n mark ok) (type s32 star))
     (loop while (and (< n nn) (= ok 1)) do
@@ -890,14 +963,17 @@
          (setq *fs-nlen* 2 *fs-isdir* 1 *fs-size* 0)
          1)
         (t
-         (let* ((path (wrap 32 (aref *fo-path* slot))) (plen (aref *fo-plen* slot))
-                (r (host-file-dirent path plen (- k 2) +fs-name+ 255)))
-           (declare (type u32 path plen) (type s32 r))
-           (cond ((< r 0) 0)
+         ;; the pool's path is copied to the staging area: the host reads it at a low address
+         (let* ((top *stage-top*) (plen (aref *fo-plen* slot))
+                (path (file-stage-copy (aref *fo-path* slot) plen))
+                (r (if (= path 0) host-file-eio (host-file-dirent path plen (- k 2) +fs-name+ 255))))
+           (declare (type u32 top plen path) (type s32 r))
+           (cond ((< r 0) (setq *stage-top* top) 0)
                  (t
                   (setq *fs-nlen* (logand r #xFFFF))
                   (setq *fs-isdir* (if (>= r #x10000) 1 0))
                   (setq *fs-size* (if (= *fs-isdir* 1) 0 (host-file-dirent-size path plen (- k 2))))
+                  (setq *stage-top* top)
                   1))))))
 
 (defun file-dir-name-off (cls)
@@ -910,7 +986,7 @@
 
 (defun file-dir-put (at cls k slot)
   "the entry K of the directory SLOT's class CLS (its name and fields from *FS-...*) at AT -> nothing"
-  (declare (type u32 at cls k slot))
+  (declare (type u64 at) (type u32 cls k slot))
   (let ((name-off (file-dir-name-off cls)) (attrs (file-attr-bits *fs-isdir* (aref *fo-ro* slot))))
     (declare (type u32 name-off attrs))
     (guest-zero at name-off)
@@ -934,20 +1010,20 @@
   "the entries of the directory SLOT of class CLS into BUF (LEN bytes), from its position (RESTART 1: from
    the first). MASK: the UNICODE_STRING address of a pattern (0 none; kept for the next calls) -> the status;
    *FS-INFO* the bytes written"
-  (declare (type u32 slot buf len cls single restart) (type u64 mask))
+  (declare (type u32 slot len cls single restart) (type u64 buf mask))
   (let ((used 0) (prev -1) (stop 0) (st 0) (k 0) (nl 0) (sz 0) (fits 0) (mlen 0))
     (declare (type u32 used stop st k nl sz fits mlen) (type s32 prev))
     (setq *fs-info* 0)
     (when (= restart 1) (setf (aref *fo-dpos* slot) 0))
     (when (/= mask 0)
-      (let ((n8 (nt-utf8 (wrap 32 (ustr-buf mask)) (wrap 32 (ustr-len mask)))))
+      (let ((n8 (nt-utf8 (ustr-buf mask) (wrap 32 (ustr-len mask)))))
         (declare (type s32 n8))
         (cond ((< n8 0) (setq st +status-invalid-parameter+ stop 1))
               ((= n8 0)
                (setf (aref *fo-mlen* slot) 0))
               (t
                (let ((pa (file-pool-put +fs-u8+ n8)))
-                 (declare (type u32 pa))
+                 (declare (type u64 pa))
                  (if (= pa 0)
                      (setq st +status-insufficient-resources+ stop 1)
                      (setf (aref *fo-mask* slot) pa
@@ -957,7 +1033,7 @@
       (setq k (aref *fo-dpos* slot))
       (cond ((= (file-dir-name slot k) 0) (setq stop 1))
             ((and (> mlen 0)
-                  (= (file-wild (wrap 32 (aref *fo-mask* slot)) mlen +fs-name+ *fs-nlen*) 0))
+                  (= (file-wild (aref *fo-mask* slot) mlen +fs-name+ *fs-nlen*) 0))
              (setf (aref *fo-dpos* slot) (+ k 1)))
             (t
              (setq nl *fs-nlen* sz *fs-size*)
@@ -983,7 +1059,7 @@
 
 (defun file-dir-query (handle event io buf len cls single restart mask)
   "NtQueryDirectoryFile on the handle: IO's status and information set, EVENT signalled -> the status"
-  (declare (type u64 handle event io mask) (type u32 buf len cls single restart))
+  (declare (type u64 handle event io mask buf) (type u32 len cls single restart))
   (let ((slot (file-of handle)) (st 0) (info 0))
     (declare (type u32 slot st info))
     (cond ((and (/= event 0) (/= (obj-kind event) +obj-event+))
@@ -994,7 +1070,7 @@
            (setq st (file-refuse 3 +status-not-implemented+
                                  "win32: NtQueryDirectoryFile, class " (udec cls)
                                  " is not implemented")))
-          (t (setq st (file-list slot (wrap 32 buf) len cls single restart mask))
+          (t (setq st (file-list slot buf len cls single restart mask))
              (setq info *fs-info*)))
     (when (/= st +status-success+) (setq info 0))
     (iosb-set io st info)

@@ -46,7 +46,7 @@
    (an NTSTATUS such as C0000142h is negative)"
   (sext 32 (wrap 32 *exit-code*)))
 
-(defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
+(defun machine-peek (address) (declare (type u64 address)) (mem-read 32 address :le))
 
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))

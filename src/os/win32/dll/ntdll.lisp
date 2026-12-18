@@ -548,10 +548,10 @@
   (file-open handle (wrap 32 access) attr io 1 (wrap 32 options)))
 ;; [WINESRC] dlls/ntdll/unix/file.c, NtReadFile (facts); the helpers are in nt/file.lisp
 (defwin32-stdcall "NtReadFile" :ret :i32 :args ((handle :addr) (event :addr) (apc :addr) (apc-user :addr) (io :addr) (buffer :addr) (length :u32) (offset :addr) (key :addr))
-  (file-io handle event io (wrap 32 buffer) length offset 0))
+  (file-io handle event io buffer length offset 0))
 ;; [WINESRC] dlls/ntdll/unix/file.c, NtWriteFile (facts); the helpers are in nt/file.lisp
 (defwin32-stdcall "NtWriteFile" :ret :i32 :args ((handle :addr) (event :addr) (apc :addr) (apc-user :addr) (io :addr) (buffer :addr) (length :u32) (offset :addr) (key :addr))
-  (file-io handle event io (wrap 32 buffer) length offset 1))
+  (file-io handle event io buffer length offset 1))
 ;; [WINESRC] dlls/ntdll/unix/file.c, NtQueryInformationFile (facts); the helpers are in nt/file.lisp
 (defwin32-stdcall "NtQueryInformationFile" :ret :i32 :args ((handle :addr) (io :addr) (ptr :addr) (len :u32) (class :i32))
   (file-info-call handle io ptr len (wrap 32 class) 0))
@@ -566,7 +566,7 @@
   (file-full-attributes attr info))
 ;; [WINESRC] dlls/ntdll/unix/file.c, NtQueryDirectoryFile (facts); the helpers are in nt/file.lisp
 (defwin32-stdcall "NtQueryDirectoryFile" :ret :i32 :args ((handle :addr) (event :addr) (apc-routine :addr) (apc-context :addr) (io :addr) (buffer :addr) (length :u32) (info-class :i32) (single-entry :u8) (mask :addr) (restart-scan :u8))
-  (file-dir-query handle event io (wrap 32 buffer) length (wrap 32 info-class) (wrap 32 single-entry) (wrap 32 restart-scan) mask))
+  (file-dir-query handle event io buffer length (wrap 32 info-class) (wrap 32 single-entry) (wrap 32 restart-scan) mask))
 ;; [WINESRC] dlls/ntdll/unix/file.c, NtQueryVolumeInformationFile (facts); the helpers are in nt/file.lisp
 (defwin32-stdcall "NtQueryVolumeInformationFile" :ret :i32 :args ((handle :addr) (io :addr) (buffer :addr) (length :u32) (info-class :i32))
   (file-volume-call handle io buffer length (wrap 32 info-class)))

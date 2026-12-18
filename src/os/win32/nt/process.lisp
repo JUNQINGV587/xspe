@@ -126,7 +126,7 @@
   "the address the forwarder string at AT (\"DLL.name\" or \"DLL.#ordinal\") of module M names: the export of
    a loaded module (loaded now when it is not yet), else the virtual DLL's thunk; 0 when neither has it"
   (declare (type u32 m) (type u64 at) (ignorable m))
-  (let* ((s (wrap 32 at)) (n (cstr-len s 512)) (dot 0) (dll (+ +buf-base+ #x6000)) (file (+ +buf-base+ #x6200)))
+  (let* ((s at) (n (cstr-len s 512)) (dot 0) (dll (+ +buf-base+ #x6000)) (file (+ +buf-base+ #x6200)))
     (declare (type u32 dot))
     (dotimes (i n) (when (= (mem-read 8 (+ s i)) 46) (setq dot i)))
     (guest-move dll s dot)
@@ -248,7 +248,7 @@
   "the block at TEB of the thread TID whose stack is STACK-SIZE bytes below STACK-TOP: its TEB, its TLS slot
    array and blocks; GS at it"
   (declare (type u64 teb stack-top stack-size) (type u32 tid))
-  (guest-zero (wrap 32 teb) +teb-block+)
+  (guest-zero teb +teb-block+)
   (mem-write 64 (+ teb #x08) stack-top :le)
   (mem-write 64 (+ teb #x10) (- stack-top stack-size) :le)
   (mem-write 64 (+ teb #x30) teb :le)

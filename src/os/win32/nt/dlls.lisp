@@ -103,18 +103,19 @@
 
 ;;; ---- the HLE's state ------------------------------------------------------------------------------
 
-(declaim (type (simple-array u32 (#.+hle-max+)) *w32-fn-dll* *w32-fn-name* *w32-fn-ordinal*)
+(declaim (type (simple-array u64 (#.+hle-max+)) *w32-fn-dll* *w32-fn-name*)
+         (type (simple-array u32 (#.+hle-max+)) *w32-fn-ordinal*)
          (type (simple-array u64 (#.+hle-max+)) *w32-fn-calls*)
          (type u8 *w32-log*))
-(defparameter *w32-fn-dll* (make-array +hle-max+ :element-type 'u32 :initial-element 0))   ; the DLL's name, 0: none yet
-(defparameter *w32-fn-name* (make-array +hle-max+ :element-type 'u32 :initial-element 0))  ; the name, 0: by ordinal
+(defparameter *w32-fn-dll* (make-array +hle-max+ :element-type 'u64 :initial-element 0))   ; the DLL's name, 0: none yet
+(defparameter *w32-fn-name* (make-array +hle-max+ :element-type 'u64 :initial-element 0))  ; the name, 0: by ordinal
 (defparameter *w32-fn-ordinal* (make-array +hle-max+ :element-type 'u32 :initial-element 0))
 (defparameter *w32-fn-calls* (make-array +hle-max+ :element-type 'u64 :initial-element 0))
 (defparameter *w32-log* 0)       ; 1: every call of a virtual DLL's function
 
 (defun hle-bound (index dll name ordinal)
   "the names the first import bound to INDEX gave, kept for its messages"
-  (declare (type u32 index dll name ordinal))
+  (declare (type u32 index ordinal) (type u64 dll name))
   (when (= (aref *w32-fn-dll* index) 0)
     (setf (aref *w32-fn-dll* index) dll (aref *w32-fn-name* index) name (aref *w32-fn-ordinal* index) ordinal))
   nil)
@@ -248,12 +249,12 @@
 
 (defun apiset-p (ea len)
   "the LEN bytes at EA name an API set: they begin with \"api-\" or \"ext-\""
-  (declare (type u32 ea len))
+  (declare (type u64 ea) (type u32 len))
   (or (lower-prefix-p ea len "api-") (lower-prefix-p ea len "ext-")))
 
 (defun apiset-stripped-len (ea len)
   "the length of the API set's name at EA as the map compares it: no \".dll\", no last \"-N\""
-  (declare (type u32 ea len))
+  (declare (type u64 ea) (type u32 len))
   (let ((n len) (dash 0))
     (declare (type u32 n dash))
     (when (and (>= n 4) (= (mem-read 8 (+ ea n -4)) 46) (= (lower-byte (+ ea n -3)) 100)
@@ -264,7 +265,7 @@
 
 (defun apiset-host-of (ea len)
   "the index of the host of the API set named by the LEN bytes at EA, -1 when it is none the map has"
-  (declare (type u32 ea len))
+  (declare (type u64 ea) (type u32 len))
   (if (apiset-p ea len)
       (let ((h +fnv-basis+))
         (declare (type u64 h))
@@ -282,7 +283,7 @@
 
 (defun dll-hash (ea len)
   "the key of the DLL name of LEN bytes at EA: its API set's host's, or its own name's in lower case"
-  (declare (type u32 ea len))
+  (declare (type u64 ea) (type u32 len))
   (let ((k (apiset-host-of ea len)))
     (if (>= k 0)
         (host-name-hash (wrap 32 k))
@@ -294,7 +295,7 @@
 (defun dll-file-name (ea len dst)
   "the file name of the DLL named by the LEN bytes at EA (its API set's host, or itself; lower case) written
    at DST, NUL-ended -> its length"
-  (declare (type u32 ea len dst))
+  (declare (type u64 ea) (type u32 len dst))
   (let ((k (apiset-host-of ea len)) (n 0))
     (declare (type u32 n))
     (if (>= k 0)

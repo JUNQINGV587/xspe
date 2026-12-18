@@ -37,7 +37,7 @@
 (defconstant +si-uuid-epoch+ #x01B21DD213814000
   "the FILETIME of 15 October 1582, the UUID epoch's offset *(unverified: from RFC 4122's table)*")
 (defconstant +si-cookie+ #x2A5F1C3D "KUSER_SHARED_DATA's Cookie, a fixed value *(gap: Windows chooses it at random)*")
-(defconstant +si-phys-pages+ (ash (- +vm-hi+ +vm-lo+) -12)
+(defconstant +si-phys-pages+ (ash (- +vm-flat-hi+ +vm-lo+) -12)
   "the machine's physical pages: those of the regions a program allocates (nt/vm.lisp), as the PS5's kernel
    reports the size of its own range as the direct memory (src/sys/ps5/params.lisp): what fits the flat 4 GiB,
    so a program that sizes itself by the memory it is told of fits")

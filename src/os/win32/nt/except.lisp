@@ -92,7 +92,7 @@
   (declare (type u32 code nparams) (type u64 p0 p1))
   (let* ((rip (isa.x86:x86-rip *cpu*)) (stack (exc-layout (gpr 4))) (r (+ stack +exc-rec+)))
     (declare (type u64 rip stack r))
-    (guest-zero (wrap 32 stack) +exc-layout-size+)
+    (guest-zero stack +exc-layout-size+)
     (context-save stack +context-all+)
     (mem-write 32 r code :le)
     (mem-write 64 (+ r #x10) rip :le)
@@ -143,10 +143,10 @@
           (declare (type u64 stack))
           ;; NtSetContextThread of the CONTEXT, then the layout below its Rsp
           (context-load context)
-          (guest-zero (wrap 32 stack) +exc-layout-size+)
-          (guest-move (wrap 32 stack) (wrap 32 context) +context-size+)
+          (guest-zero stack +exc-layout-size+)
+          (guest-move stack context +context-size+)
           (mem-write 32 (+ stack #x30) (logand (mem-read 32 (+ stack #x30) :le) (lognot #x40)) :le)
-          (guest-move (wrap 32 (+ stack +exc-rec+)) (wrap 32 rec) +exc-rec-size+)
+          (guest-move (+ stack +exc-rec+) rec +exc-rec-size+)
           ;; EXCEPTION_BREAKPOINT: the CONTEXT's Rip backs up over the int3
           (when (= code +exc-breakpoint+)
             (mem-write 64 (+ stack #xF8) (wrap 64 (- (mem-read 64 (+ stack #xF8) :le) 1)) :le))

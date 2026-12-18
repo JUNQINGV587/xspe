@@ -47,7 +47,7 @@
 
 (defun syscall-stub-number (a)
   "the system call number of the stub at A (4C 8B D1 B8 imm32), #xFFFFFFFF when A is not one"
-  (declare (type u32 a))
+  (declare (type u64 a))
   (if (and (= (mem-read 8 a) #x4C) (= (mem-read 8 (+ a 1)) #x8B) (= (mem-read 8 (+ a 2)) #xD1)
            (= (mem-read 8 (+ a 3)) #xB8))
       (mem-read 32 (+ a 4) :le)
@@ -62,10 +62,10 @@
     (declare (type u32 got))
     (when (/= (dir-size m +dir-export+) 0)
       (dotimes (i (guest-ref pe-export nnames d))
-        (let* ((s (wrap 32 (+ base (mem-read 32 (+ base (guest-ref pe-export names d) (* 4 i)) :le))))
+        (let* ((s (+ base (mem-read 32 (+ base (guest-ref pe-export names d) (* 4 i)) :le)))
                (o (mem-read 16 (+ base (guest-ref pe-export ordinals d) (* 2 i)) :le))
                (f (mem-read 32 (+ base (guest-ref pe-export funcs d) (* 4 o)) :le))
-               (n (if (= f 0) #xFFFFFFFF (syscall-stub-number (wrap 32 (+ base f))))))
+               (n (if (= f 0) #xFFFFFFFF (syscall-stub-number (+ base f)))))
           (when (< n +syscall-max+)
             (let ((k (hle-resolve (name-hash dllh s (cstr-len s 256)))))
               (setq got (+ got 1))
@@ -149,7 +149,11 @@
     (cond ((and (= h +ntdll-unixlib+) (= code 2))
            (let* ((s (mem-read 64 args :le)) (n (mem-read 32 (+ args 8) :le))
                   (m (if (and (> n 0) (= (mem-read 8 (+ s n -1)) 10)) (- n 1) n)))
-             (say 0 "wine: " (text (wrap 32 s) (wrap 32 m)))
+             ;; the message at S may lie above 4 GiB: it is copied to the staging area when so (as file.lisp's
+             ;; file reads do), for the host's write, which takes a low address
+             (let* ((top *stage-top*) (p (if (< (+ s m) #x100000000) s (file-stage-copy s m))))
+               (say 0 "wine: " (text p m))
+               (setq *stage-top* top))
              (setf (gpr 0) n)))
           ((and (= h +ntdll-unixlib+) (= code 7))
            (mem-write 64 args (nt-system-time) :le)

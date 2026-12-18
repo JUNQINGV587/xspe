@@ -824,10 +824,11 @@
 (defconstant +nls-cache-max+ 16)
 
 (declaim (type u32 *nls-count*)
-         (type (simple-array u32 (#.+nls-cache-max+)) *nls-key* *nls-base* *nls-size*))
+         (type (simple-array u32 (#.+nls-cache-max+)) *nls-key* *nls-size*)
+         (type (simple-array u64 (#.+nls-cache-max+)) *nls-base*))
 (defparameter *nls-count* 0)
 (defparameter *nls-key* (make-array +nls-cache-max+ :element-type 'u32 :initial-element 0))
-(defparameter *nls-base* (make-array +nls-cache-max+ :element-type 'u32 :initial-element 0))
+(defparameter *nls-base* (make-array +nls-cache-max+ :element-type 'u64 :initial-element 0))   ; a region's address
 (defparameter *nls-size* (make-array +nls-cache-max+ :element-type 'u32 :initial-element 0))
 
 (defun nls-digits (at id)
@@ -897,7 +898,7 @@
                       (if (= base 0)
                           (progn (host-file-close h) 0)
                           (progn
-                            (host-file-read h 0 (wrap 32 base) size)
+                            (file-read-guest h 0 base size)
                             (host-file-close h)
                             (setf (aref *nls-key* *nls-count*) key
                                   (aref *nls-base* *nls-count*) base
