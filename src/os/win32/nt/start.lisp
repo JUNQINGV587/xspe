@@ -59,7 +59,7 @@
                      (let ((h (host-file-open path len)))
                        (when (>= h 0)
                          (stage-reset)
-                         (let* ((size (host-file-size h)) (f (if (> size 0) (stage-alloc (wrap 32 size)) 0)))
+                         (let* ((size (host-file-size h)) (f (if (and (> size 0) (<= size +stage-limit+)) (stage-alloc (wrap 32 size)) 0)))
                            (when (and (/= f 0) (= (host-file-read h 0 f (wrap 32 size)) size))
                              (let ((coff (pe-check f size)))
                                (when (>= coff 0)

@@ -27,4 +27,6 @@
 (defconstant +image-end+ #x20000000)
 (defconstant +kdata-base+ #x22100000)
 (defconstant +max-modules+ 16)
+;; the loader's use of the staging area (src/lib/util.lisp): all of it
+(defconstant +stage-limit+ stage-size)
 (defconstant +hle-max+ 8192)

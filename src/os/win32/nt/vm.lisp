@@ -152,7 +152,7 @@
   (vm-add-fixed +stack-base+ (- +stack-end+ +stack-base+) 4)
   (vm-add-fixed +teb-base+ (- +pstr-end+ +teb-base+) 4)
   (vm-add-fixed +kdata-base+ #x200000 4)
-  (vm-add-fixed stage-base stage-size 4)
+  (vm-add-fixed stage-base +stage-limit+ 4)
   (vm-add-fixed +apiset-base+ +apiset-max+ 2)
   (vm-add-fixed +kuser-base+ #x2000 2)
   nil)
@@ -413,6 +413,7 @@
         (let ((got (vm-claim base n +vm-committed+ 4 4)))
           (declare (type u64 got))
           (when (/= got 0) (guest-zero (wrap 32 base) n))
+          (say 3 "win32: vm-alloc: " (hex base 8) " " (hex n 1) " (a section's store or a view)")
           got))))
 
 (defun vm-free (base)
@@ -494,6 +495,9 @@
       +status-no-memory+
       (progn
         (when (/= commit 0) (guest-zero (wrap 32 b) n))
+        (if (/= commit 0)
+            (say 3 "win32: NtAllocateVirtualMemory: " (hex b 8) " " (hex n 1) " committed")
+            (say 3 "win32: NtAllocateVirtualMemory: " (hex b 8) " " (hex n 1) " reserved"))
         (mem-write 64 ret b :le)
         (mem-write 64 size-ptr n :le)
         +status-success+)))
@@ -536,14 +540,22 @@
                  (when (= (aref *vm-said* 20) 0)
                    (setf (aref *vm-said* 20) 1)
                    (say 0 "win32: NtAllocateVirtualMemory of " (hex n 1) " bytes (type " (hex type 1)
-                        "): no free range of the regions, STATUS_NO_MEMORY"))
+                        "): no free range of the regions, STATUS_NO_MEMORY")
+                   ;; the regions then, for --log 2: what fills the space
+                   (dotimes (i *vm-n*)
+                     (when (>= (vm-end i) +vm-lo+)
+                       (say 2 "win32:   region " (hex (aref *vm-base* i) 8) "-" (hex (vm-end i) 8) " of "
+                            (hex (aref *vm-alloc* i) 8) " state " (hex (aref *vm-state* i) 1) " type "
+                            (hex (aref *vm-type* i) 1)))))
                  +status-no-memory+)
                (vm-alloc-done ret size-ptr b n cflag (vm-claim b n state prot protect))))
           (reserve
            (setq b (vm-down req +vm-gran+))
            (if (vm-free-range-p b n)
                (vm-alloc-done ret size-ptr b n cflag (vm-claim b n state prot protect))
-               +status-conflicting-addresses+))
+               (progn (say 2 "win32: NtAllocateVirtualMemory: the reserve at " (hex b 8) " of " (hex n 1)
+                           " bytes is not free: STATUS_CONFLICTING_ADDRESSES")
+                      +status-conflicting-addresses+)))
           (t
            (setq b (vm-down req +vm-page+))
            (cond ((vm-free-range-p b n)
@@ -551,7 +563,9 @@
                  ((and (vm-covered-p b n +vm-reserved+) (vm-all-private-p b n))
                   (vm-alloc-done ret size-ptr b n cflag
                                  (if (= (vm-set-range b n +vm-committed+ protect) 0) 0 b)))
-                 (t +status-conflicting-addresses+))))))
+                 (t (say 2 "win32: NtAllocateVirtualMemory: the commit at " (hex b 8) " of " (hex n 1)
+                         " bytes is not in one reserve: STATUS_CONFLICTING_ADDRESSES")
+                    +status-conflicting-addresses+))))))
 
 ;; [WINESRC] dlls/ntdll/unix/virtual.c, NtProtectVirtualMemory (the old protection is the first page's)
 (defun vm-protect (addr-ptr size-ptr prot old-ptr)

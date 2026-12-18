@@ -14,7 +14,7 @@
   (:use :cl :core :lib :isa.x86)
   (:export
     ;; the machine's parameters (params.lisp)
-    #:+thunk-base+ #:+thunk-size+ #:*x64-abi* #:*api-sets* #:+image-base+ #:+image-end+ #:+kdata-base+
+    #:+thunk-base+ #:+thunk-size+ #:*x64-abi* #:*api-sets* #:+image-base+ #:+image-end+ #:+kdata-base+ #:+stage-limit+
     #:+max-modules+ #:+hle-max+
     ;; the CPU (cpu.lisp)
     #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*exit-code* #:*cpu-nested* #:*cpu-rip-set* #:gpr #:xmm

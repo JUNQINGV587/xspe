@@ -22,4 +22,8 @@
 (defconstant +image-end+ #x10000000)
 (defconstant +kdata-base+ #x14800000)
 (defconstant +max-modules+ 256)
+;; the loader's use of the staging area (src/lib/util.lisp, at 60000000h): the bytes of the largest file it reads at
+;; once (a PE image, apisetschema.dll), as the PS4's and the PS5's +stage-limit+; the rest of the area is the
+;; process's regions (a Unity player's UnityPlayer.dll is 31 MB)
+(defconstant +stage-limit+ #x04000000)
 (defconstant +hle-max+ #x18000)

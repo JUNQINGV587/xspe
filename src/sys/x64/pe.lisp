@@ -293,9 +293,14 @@
   (let ((h (host-file-open path len)))
     (if (< h 0)
         fmt-e-io
-        (let* ((size (host-file-size h)) (f (if (> size 0) (stage-alloc (wrap 32 size)) 0)))
+        (let* ((size (host-file-size h))
+               (f (if (and (> size 0) (<= (+ (- *stage-top* stage-base) size) +stage-limit+))
+                      (stage-alloc (wrap 32 size))
+                      0)))
           (if (= f 0)
-              (progn (host-file-close h) fmt-e-space)
+              (progn (say 0 "pe: a file of " (udec size) " bytes does not fit the staging area's "
+                          (udec +stage-limit+) " (the machine's +stage-limit+)")
+                     (host-file-close h) fmt-e-space)
               (let ((got (host-file-read h 0 f (wrap 32 size))))
                 (host-file-close h)
                 (cond ((/= got size) fmt-e-io)
