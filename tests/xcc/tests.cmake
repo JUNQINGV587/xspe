@@ -295,6 +295,12 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             set_tests_properties(xcc_a64_exec PROPERTIES RUN_SERIAL ON)
         endif()
     endif()
+    if(TARGET cbcaot AND TARGET cbcaot_a64)
+        add_test(NAME xcc_cross_obj
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
+                -DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64> -DSRC=${PROJECT_SOURCE_DIR}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_cross_obj -P ${cc_t}/cross_obj.cmake)
+    endif()
     if(TARGET cbcaot_rv64)
         add_test(NAME xcc_rv64_obj
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT_RV64=$<TARGET_FILE:cbcaot_rv64>

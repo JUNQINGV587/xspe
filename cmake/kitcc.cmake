@@ -33,6 +33,17 @@ function(xspe_kit_cc_cbcaot_target out processor)
     endif()
 endfunction()
 
+# xspe_kit_cc_obj_format(OUT PLATFORM APPLE WIN32): cbcaot --format= value for the target OS
+function(xspe_kit_cc_obj_format out platform apple win32)
+    if(win32 OR platform STREQUAL "win32")
+        set(${out} coff PARENT_SCOPE)
+    elseif(apple OR platform STREQUAL "macos" OR platform STREQUAL "darwin")
+        set(${out} macho PARENT_SCOPE)
+    else()
+        set(${out} elf PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(xspe_cc_check option cc build_xcc processor platform win32 compiler)
     if(NOT cc STREQUAL "cc" AND NOT cc STREQUAL "xcc")
         message(FATAL_ERROR "${option}=${cc} is not one of: cc (the build's C compiler, ${compiler}), "
@@ -61,6 +72,14 @@ function(xspe_cc_check option cc build_xcc processor platform win32 compiler)
 endfunction()
 
 if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
+    if(DEFINED CHECK_OBJ_FORMAT)
+        xspe_kit_cc_obj_format(fmt "${XSPE_PLATFORM}" "${APPLE}" "${WIN32}")
+        if(NOT fmt STREQUAL "${CHECK_OBJ_FORMAT}")
+            message(FATAL_ERROR "xspe_kit_cc_obj_format gave ${fmt}, expected ${CHECK_OBJ_FORMAT} "
+                "(XSPE_PLATFORM=${XSPE_PLATFORM}, APPLE=${APPLE}, WIN32=${WIN32})")
+        endif()
+        message(STATUS "obj_format=${fmt}: ok")
+    endif()
     foreach(option XSPE_KIT_CC XSPE_TOOLS_CC)
         if(DEFINED ${option})
             xspe_cc_check(${option} "${${option}}" "${XSPE_BUILD_XCC}" "${PROCESSOR}" "${XSPE_PLATFORM}" "${WIN32}"
@@ -85,3 +104,4 @@ if(XSPE_TOOLS_CC STREQUAL "xcc")
 endif()
 xspe_kit_cc_aot(xspe_kit_cc_aot_here "${CMAKE_SYSTEM_PROCESSOR}" "${XSPE_PLATFORM}" "${WIN32}")
 xspe_kit_cc_cbcaot_target(xspe_cbcaot_host_target "${CMAKE_SYSTEM_PROCESSOR}")
+xspe_kit_cc_obj_format(xspe_cbcaot_obj_format "${XSPE_PLATFORM}" "${APPLE}" "${WIN32}")

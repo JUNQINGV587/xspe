@@ -31,6 +31,12 @@ foreach(o KIT TOOLS)
     add_test(NAME ${n}_taken_rv64
         COMMAND ${kitcc_run} "-DARGS=-DXSPE_${o}_CC=xcc|-DXSPE_BUILD_XCC=ON|-DPROCESSOR=riscv64|-DXSPE_PLATFORM=unix|-DCOMPILER=/usr/bin/cc" ${kitcc_check})
 endforeach()
+add_test(NAME kit_cc_format_elf
+    COMMAND ${CMAKE_COMMAND} -DXSPE_PLATFORM=unix -DAPPLE=0 -DWIN32=0 -DCHECK_OBJ_FORMAT=elf -P ${PROJECT_SOURCE_DIR}/cmake/kitcc.cmake)
+add_test(NAME kit_cc_format_coff
+    COMMAND ${CMAKE_COMMAND} -DXSPE_PLATFORM=win32 -DAPPLE=0 -DWIN32=1 -DCHECK_OBJ_FORMAT=coff -P ${PROJECT_SOURCE_DIR}/cmake/kitcc.cmake)
+add_test(NAME kit_cc_format_macho
+    COMMAND ${CMAKE_COMMAND} -DXSPE_PLATFORM=unix -DAPPLE=1 -DWIN32=0 -DCHECK_OBJ_FORMAT=macho -P ${PROJECT_SOURCE_DIR}/cmake/kitcc.cmake)
 # the ctil every step of this tree runs is XSPE_TOOLS_CC's (xcc itself is lowered from Lisp by ctil2)
 set(toolscc_tools $<TARGET_FILE:ctil> $<TARGET_FILE:ctil_moved>)
 if(CMAKE_NM)
