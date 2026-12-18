@@ -30,6 +30,13 @@
 set(XSPE_ISEL_FMODEL_EXACT ${XSPE_CORE_FMODEL_EXACT})
 set(XSPE_ISEL_FMODEL_UNSAFE ${XSPE_CORE_FMODEL_UNSAFE})
 set(XSPE_ISEL_GRV ${XSPE_CORE_GRV})
+# unified host-neutral GPU shader translator front end (gpuxl/gpuxlf -> core:grv RVSDG graphs)
+set(XSPE_ISEL_GRVXL
+    ${CMAKE_CURRENT_LIST_DIR}/grvop.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/struct.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gpuxl.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gpuxlf.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/grvxl.lisp)
 # host APIs as command ISAs (docs/hostisa.md): the declarations and the frame's solver, after XSPE_ISEL_CORE's
 # package.lisp; each back end's table is src/hostisa/<option>/<host>.lisp
 set(XSPE_ISEL_HOSTISA ${CMAKE_CURRENT_LIST_DIR}/hostisa.lisp)
@@ -291,6 +298,11 @@ foreach(host ${XSPE_GPU_ISAS} ${XSPE_HOST})
     string(TOUPPER ${h} name)
     list(APPEND XSPE_LISP ${XSPE_ISEL_${name}})
 endforeach()
+# on Direct3D 12 (XSPE_GPU=dx12), GPU shader translators route through core:grv -> grvdxil.lisp
+# (cmake/kit.cmake inserts grvdxilpl.lisp right after grvdxil.lisp)
+if(XSPE_GPU STREQUAL "dx12" AND "dxil" IN_LIST XSPE_GPU_ISAS)
+    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvdxil.lisp ${XSPE_ISEL_GRVXL})
+endif()
 # on Vulkan (XSPE_GPU=vk) when RSX is a guest, RSX shaders route through core:grv (rsxgrv.lisp -> grvspv.lisp,
 # after XSPE_ISEL_SPV; cmake/kit.cmake inserts grvspvpl.lisp right after grvspv.lisp)
 if(XSPE_GPU STREQUAL "vk" AND "rsx" IN_LIST XSPE_GUESTS)

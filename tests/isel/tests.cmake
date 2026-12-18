@@ -1202,6 +1202,7 @@ set_tests_properties(isel_sm53rdna PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 # SM53's integer, float and constant-buffer instructions on the DXIL host's scalar/float tiles
 # (src/isel/dxil.lisp: :dxil-gpu, :dxil-float, :dxil-float-any) through host-gpu and the generic front.
 set(sm53dxil_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_NVSASS_SM53} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL})
+set(grvdxil_xl_lisp ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${grvdxil_plans_exact} ${XSPE_ISEL_GRVXL})
 xspe_eval_test(isel_sm53dxil ${sm53dxil_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53dxil.lisp)
 xspe_ctil_opts(TESTS isel_sm53dxil OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm53dxil PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
@@ -1219,7 +1220,7 @@ endif()
 add_test(NAME isel_sm53dxil_xl
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_sm53dxil_xl.rsp
         -DDXC=${XSPE_DXC} -DDXILVAL=${sm53dxil_dxilval_target} -DDXIL_DLL=${sm53dxil_dxil_dll}
-        "-DINPUT=${sm53dxil_lisp};${CMAKE_CURRENT_LIST_DIR}/sm53dxilxl.lisp"
+        "-DINPUT=${sm53dxil_lisp};${grvdxil_xl_lisp};${CMAKE_CURRENT_LIST_DIR}/sm53dxilxl.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53dxilxl
         -P ${CMAKE_CURRENT_LIST_DIR}/sm53dxilval.cmake)
 xspe_ctil_opts(TESTS isel_sm53dxil_xl OPTS --workers ${XSPE_CTIL_WORKERS})
@@ -1314,7 +1315,7 @@ set_tests_properties(isel_sm86spv_core_val PROPERTIES PROCESSORS ${XSPE_CTIL_WOR
 # the same SM86 declaration as DXIL (guest-sm86.lisp, DEFINE-SM86-TRANSLATOR :ir :dxil: the Switch 2's Direct3D 12
 # translator): compute programs translated and checked as DXBC containers, one refusal
 xspe_eval_test(isel_sm86dxil_xl ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVSASS_SM86} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL}
-    ${PROJECT_SOURCE_DIR}/src/isel/guest-sm86.lisp ${CMAKE_CURRENT_LIST_DIR}/sm86dxilxl.lisp)
+    ${grvdxil_xl_lisp} ${PROJECT_SOURCE_DIR}/src/isel/guest-sm86.lisp ${CMAKE_CURRENT_LIST_DIR}/sm86dxilxl.lisp)
 xspe_ctil_opts(TESTS isel_sm86dxil_xl OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm86dxil_xl PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 # a pair's plan search past its limit stops, the pair and the limit said, where a build would seem

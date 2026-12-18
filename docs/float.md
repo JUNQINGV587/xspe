@@ -93,7 +93,7 @@ prover) compares their rules, and the primitive means the same everywhere.
   Every relaxed plan is marked visibly: `GPU-ROUNDING-RELAXED-P` identifies
   the lowered `:rne` substitution, `PROVE-WRITES` / `PROVE-REPORT` record
   `:assume :unsafe-rm->rne` alongside the proof status (matching `:assume`
-  on finite-only proofs), and `spvxl`/`dxilxl` count relaxed instructions in
+  on finite-only proofs), and `spvxl`/`grvxl` count relaxed instructions in
   their `RELAXED` counter.
 
 ## The primitives

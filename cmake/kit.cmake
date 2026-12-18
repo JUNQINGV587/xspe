@@ -292,6 +292,22 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         math(EXPR at "${at} + 1")
         list(INSERT kit_lisp ${at} ${XSPE_GRVSPV_PLANS})
     endif()
+    # grv's plans on DXIL (src/isel/grvrules.lisp, cmake/grvdxil.lisp), when grvdxil.lisp is in the kit
+    list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp at)
+    if(at GREATER_EQUAL 0)
+        set(kit_grvdxilplans ${XSPE_GEN_DIR}/grvdxilpl.lisp)
+        set(kit_grvdxilplans_in ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL} ${XSPE_ISEL_GRV}
+            ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp)
+        add_custom_command(OUTPUT ${kit_grvdxilplans}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_grvdxilplans_in}"
+                -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvdxil.lisp -DOUT=${kit_grvdxilplans}
+                ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            DEPENDS ctil ${kit_grvdxilplans_in} ${PROJECT_SOURCE_DIR}/cmake/grvdxil.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            COMMENT "isel: grv's plans on DXIL"
+            VERBATIM)
+        math(EXPR at "${at} + 1")
+        list(INSERT kit_lisp ${at} ${kit_grvdxilplans})
+    endif()
     # the Voodoo2 combiner table (src/present/vdgfx.lisp), made once per change of what it
     # depends on (cmake/vdgfxkeys.lisp) and loaded before vdgfx.lisp
     list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/present/vdgfx.lisp at)
