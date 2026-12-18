@@ -1115,6 +1115,19 @@ xspe_lower_test(passplan_hybrid ${XSPE_CORE} ${XSPE_VOODOO} ${XSPE_TPU}
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/passplan_hybrid.lisp)
 # zero-allocation Data-Oriented concurrency, fibering & syncpoint diversification runtime (src/core/concplan.lisp), lowered to C99
 xspe_lower_test(concplan ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/concplan.lisp)
+# live core:concplan wiring inside src/core/sched (build-time spin prices, EWMA syncpoint observation,
+# adaptive weak-CAS vs strong-futex lock switching & recovery, M:N hybrid & big.LITTLE cluster placement)
+xspe_lower_test(sched_conc ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/sched/hostweak.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/sched/spinpriced.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/sched/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/sched/hosts.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/sched/table.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/sched/hooks.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/sched/conc.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/sched/wait.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/sched/run.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/sched/host.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/lower/sched_conc.lisp)
 # zero-allocation Data-Oriented command-stream multiplexing & syncpoint runtime (src/core/streamplan.lisp), lowered to C99
 xspe_lower_test(streamplan ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/streamplan.lisp)
 # zero-allocation Data-Oriented GFX command-stream execution bridge (src/core/gfx/streamexec.lisp), lowered to C99

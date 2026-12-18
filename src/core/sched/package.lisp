@@ -41,4 +41,14 @@
     ;; the host's threads (hosts.lisp)
     #:host-sched-usec #:host-sched-lock #:host-sched-unlock #:host-sched-self #:host-sched-held
     ;; calls without the machine lock (host.lisp)
-    #:sched-weak-held-p #:sched-self #:*thr-weak*))
+    #:sched-weak-held-p #:sched-self #:*thr-weak*
+    ;; solver-driven concurrency, syncpoint & lock diversification (conc.lisp)
+    #:+sched-conc-kinds-max+ #:+sched-conc-lock-slot+
+    #:*sched-conc-table* #:*sched-conc-state* #:*sched-conc-calibrated*
+    #:*sched-conc-exec-packed* #:*sched-conc-lock-mode*
+    #:*sched-conc-spin-hits* #:*sched-conc-futex-sleeps*
+    #:*sched-conc-weak-hits* #:*sched-conc-weak-upgrades* #:*sched-conc-weak-bypasses* #:*sched-conc-pinned*
+    #:sched-conc-reset #:sched-conc-calibrate #:sched-conc-set-kind-hint #:sched-conc-set-cluster
+    #:sched-conc-select-exec #:sched-conc-pin-thread
+    #:sched-conc-observe-wait #:sched-conc-pick-sync-way #:sched-conc-sync-spin-budget
+    #:sched-conc-try-weak-p #:sched-conc-observe-lock-turn))

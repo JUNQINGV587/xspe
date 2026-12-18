@@ -13,6 +13,7 @@ not an area of `src/files.cmake`: each system that uses it includes
 | `hosts.lisp` | the host interfaces of the host mode: host threads, the machine lock, waits, the monotonic clock |
 | `table.lisp` | the thread table (state, priority, core and core mask, the wait record), the virtual clock |
 | `hooks.lisp` | the `os-` hooks, a system's policy: the registers of a new thread, its calls (and those that need no machine lock), its guest code, the pick, the timeouts, the platform |
+| `conc.lisp` | live `core:concplan` wiring: build-time/calibrated host table, per-wait-kind EWMA syncpoint observation & spin-before-futex budgets, adaptive weak-CAS vs strong-futex lock policy, execution-mode resolution, and heterogeneous cluster affinity |
 | `wait.lisp` | blocking and waking in the futex form; the waiter of an object in FIFO or priority order |
 | `run.lisp` | the slice and the deterministic loop, `sched-loop` |
 | `host.lisp` | the host mode: a host thread for each guest thread, the loop on the binary's main thread |

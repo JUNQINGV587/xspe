@@ -15,5 +15,27 @@
   static/dynamic/hybrid partitioning verified.
 === 7. CONCPLAN-VERIFY rejects 7 broken plan classes ===
   all 7 broken-plan classes rejected cleanly.
+=== 8. HOSTISA-EMIT-CONC-KIT build-time C header emission ===
+/* concplan (unix, wait wait-io_uring, cpu x86-64): 1 cluster(s), 6 core(s), default thread (4w x 1f), handoff 2714 ns, kernel_wait 1352 ns, fiber_sw 7 ns, spin_budget 5653 ns */
+#define HOSTISA_CONC_KIT 1u
+#define HOSTISA_CONC_CLUSTERS 1u
+#define HOSTISA_CONC_CORES 6u
+#define HOSTISA_CONC_AFFINITY 1u
+#define HOSTISA_CONC_HANDOFF_NS 2714ull
+#define HOSTISA_CONC_HANDOFF_P99_NS 6351ull
+#define HOSTISA_CONC_KERNEL_WAIT_NS 1352ull
+#define HOSTISA_CONC_MUX_LATE_NS 29000ull
+#define HOSTISA_CONC_MUX_P99_NS 108000ull
+#define HOSTISA_CONC_FIBER_SWITCH_NS 7u
+#define HOSTISA_CONC_SPIN_TURN_NS 12u
+#define HOSTISA_CONC_MWAIT_TURN_NS 0u
+#define HOSTISA_CONC_MWAIT_BUSY 1000u
+#define HOSTISA_CONC_WEAK_CAS_NS 15u
+#define HOSTISA_CONC_FUTEX_WAKE_NS 1357u
+#define HOSTISA_CONC_OVERSUB_NS 5428u
+#define HOSTISA_CONC_DEFAULT_EXEC 2u
+#define HOSTISA_CONC_DEFAULT_WORKERS 4u
+#define HOSTISA_CONC_DEFAULT_FPW 1u
+#define HOSTISA_CONC_SPIN_BUDGET_NS 5653ull
 ALL core_concplan TESTS PASSED.
 [exit 0]

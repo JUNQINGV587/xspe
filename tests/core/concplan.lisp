@@ -273,4 +273,15 @@
       (must-fail "unbounded-static" :desktop-kevent bad :s usyncs)))
   (format t "  all 7 broken-plan classes rejected cleanly.~%"))
 
+;; ================================================================================================
+;; 8. Build-time hostisa_kit.h C constant emission (HOSTISA-EMIT-CONC-KIT)
+;; ================================================================================================
+(format t "=== 8. HOSTISA-EMIT-CONC-KIT build-time C header emission ===~%")
+(let ((*cpu-clusters* '((0 :kind core :cpus (0 1 2 3 4 5) :cores 6 :smt 1 :clock-mhz 4800 :l3-kib 32768 :capacity 1024)))
+      (*cpu-affinity* t))
+  (let ((tbl (isel::hostisa-emit-conc-kit 'isel::unix 'isel::wait-io_uring 'isel::x86-64)))
+    (cc-assert (= (ccrt-total-cores tbl) 6) "kit cores must be 6")
+    (cc-assert (= (ccrt-affinity tbl) 1) "kit affinity must be 1")
+    (cc-assert (= (ccrt-handoff-ns tbl) 2714) "kit handoff must come from unix.lisp (2714 ns)")))
+
 (format t "ALL core_concplan TESTS PASSED.~%")

@@ -26,6 +26,7 @@
         (aref *thr-wait* slot) kind
         (aref *thr-wobj* slot) obj
         (aref *thr-deadline* slot) (clock-deadline timeout)
+        (aref *thr-wait-start* slot) (if (sched-host-mode-p) (clock-now) 0)
         (aref *thr-seq* slot) *sched-seq*
         (aref *thr-warg0* slot) 0 (aref *thr-warg1* slot) 0 (aref *thr-warg2* slot) 0)
   (when (= slot *thr-current*) (setq *sched-switch* 1))
@@ -42,6 +43,13 @@
   "Thread SLOT, waiting, runs again with its registers untouched (a call it
    makes again)"
   (declare (type (unsigned-byte 32) slot))
+  (when (sched-host-mode-p)
+    (let ((kind (aref *thr-wait* slot)) (obj (aref *thr-wobj* slot)))
+      (declare (type (unsigned-byte 8) kind) (type (unsigned-byte 64) obj))
+      (when (> kind 0)
+        (let ((dt (wrap 64 (- (clock-now) (aref *thr-wait-start* slot)))))
+          (declare (type (unsigned-byte 64) dt))
+          (sched-conc-observe-wait kind (* 1000 (min dt #xFFFFFFFF)) (max 1 (sched-waiters kind obj)))))))
   (setf (aref *thr-state* slot) thread-ready
         (aref *thr-wait* slot) wait-none
         (aref *thr-deadline* slot) no-deadline)
@@ -63,6 +71,13 @@
 (defun sched-wake (slot result)
   "End the wait of thread SLOT with RESULT (the system's result code)."
   (declare (type (unsigned-byte 32) slot result))
+  (when (sched-host-mode-p)
+    (let ((kind (aref *thr-wait* slot)) (obj (aref *thr-wobj* slot)))
+      (declare (type (unsigned-byte 8) kind) (type (unsigned-byte 64) obj))
+      (when (> kind 0)
+        (let ((dt (wrap 64 (- (clock-now) (aref *thr-wait-start* slot)))))
+          (declare (type (unsigned-byte 64) dt))
+          (sched-conc-observe-wait kind (* 1000 (min dt #xFFFFFFFF)) (max 1 (sched-waiters kind obj)))))))
   (os-set-result slot result)
   (setf (aref *thr-state* slot) thread-ready
         (aref *thr-wait* slot) wait-none

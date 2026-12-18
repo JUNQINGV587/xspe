@@ -78,10 +78,15 @@
 ;; a call run without the machine lock (the weak-locks switch; host.lisp, sched-host-weak), by slot, each
 ;; element its own host thread's: 0 no such call, 1 the thread is in one and has not taken the lock, 2 it took
 ;; the lock on the way (STRONGLY) and holds it; and what that call returned for the run (a SCHED-STOP- code, or 0)
-(declaim (type (simple-array (unsigned-byte 8) (256)) *thr-weak* *thr-weak-stop*))
+(declaim (type (simple-array (unsigned-byte 8) (256)) *thr-weak* *thr-weak-stop* *thr-conc-weak*)
+         (type (simple-array (unsigned-byte 32) (256)) *thr-weak-ok*)
+         (type (simple-array (unsigned-byte 64) (256)) *thr-wait-start*))
 (defparameter *thr-weak* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *thr-weak-stop* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
-(weak-globals :own *thr-weak* *thr-weak-stop*)
+(defparameter *thr-conc-weak* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 1))
+(defparameter *thr-weak-ok* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *thr-wait-start* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
+(weak-globals :own *thr-weak* *thr-weak-stop* *thr-conc-weak* *thr-weak-ok*)
 ;; the mode of a run is set before its boot
 (weak-globals :frozen *sched-host*)
 
@@ -182,10 +187,16 @@
 ;; run loop's controls, which each run sets again, and the reference's clock.
 (defmacro define-machine-state (&key packages variables except)
   `(define-state :packages (,@packages :sched) :variables ,variables
-                 :except (,@except *sched-host* *thr-host* *thr-weak* *thr-weak-stop* *unit-host* *unit-running*
-                          *unit-parked*
+                 :except (,@except *sched-host* *thr-host* *thr-weak* *thr-weak-stop* *thr-conc-weak* *thr-weak-ok*
+                          *thr-wait-start* *unit-host* *unit-running* *unit-parked*
                           *sched-world-stop* *sched-world-who* *sched-unlocked* *clock-host0*
                           *sched-quantum* *sched-stop* *sched-ran* *sched-idle* *sched-dump* *sched-until*
+                          *sched-conc-table* *sched-conc-state* *sched-conc-calibrated*
+                          *sched-conc-exec-packed* *sched-conc-lock-mode* *sched-conc-weak-probe*
+                          *sched-conc-spin-hits* *sched-conc-futex-sleeps*
+                          *sched-conc-weak-hits* *sched-conc-weak-upgrades* *sched-conc-weak-bypasses*
+                          *sched-conc-pinned* *sched-conc-kind-lw* *sched-conc-kind-mux*
+                          *sched-conc-cl-mask-lo* *sched-conc-cl-mask-hi*
                           *ref-sched-usec*)))
 
 ;;; ---- the reset ------------------------------------------------------------------------
@@ -197,5 +208,6 @@
           (aref *thr-mark* i) 0 (aref *thr-wobj* i) 0 (aref *thr-deadline* i) no-deadline
           (aref *thr-seq* i) 0 (aref *thr-stamp* i) 0 (aref *thr-warg0* i) 0
           (aref *thr-warg1* i) 0 (aref *thr-warg2* i) 0 (aref *thr-prio* i) 0
-          (aref *thr-core* i) 0 (aref *thr-mask* i) 0))
+          (aref *thr-core* i) 0 (aref *thr-mask* i) 0
+          (aref *thr-wait-start* i) 0 (aref *thr-weak-ok* i) 0 (aref *thr-conc-weak* i) 1))
   (setq *thr-current* 0 *sched-seq* 0 *sched-switch* 0))

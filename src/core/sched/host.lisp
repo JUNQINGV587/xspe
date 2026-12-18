@@ -100,6 +100,7 @@
    ready and the run goes on, the lock let go during the code"
   (declare (type (unsigned-byte 32) u))
   (host-sched-lock)
+  (sched-conc-pin-thread +cc-role-compute+)
   (loop
     (cond
       ((/= *sched-stop* sched-stop-running)
@@ -216,7 +217,8 @@
         (when (= (aref *thr-weak* slot) 2)
           (setf (aref *thr-weak-stop* slot) (ldb (byte 8 0) r))
           (return))
-        (setf (aref *thr-weak* slot) 0)))
+        (setf (aref *thr-weak-ok* slot) (+ (aref *thr-weak-ok* slot) 1)
+              (aref *thr-weak* slot) 0)))
     n))
 
 (defun sched-host-run (slot)
@@ -232,10 +234,12 @@
       (if (os-call-p slot)
           (build-case
             (:weak-locks
-             (let ((w (sched-host-weak slot (- q n))))
-               (declare (type (unsigned-byte 64) w))
-               (setq n (+ n w))
-               (when (or (sched-weak-held-p slot) (= w 0)) (return))))
+             (if (= (aref *thr-conc-weak* slot) 0)
+                 (return)
+                 (let ((w (sched-host-weak slot (- q n))))
+                   (declare (type (unsigned-byte 64) w))
+                   (setq n (+ n w))
+                   (when (or (sched-weak-held-p slot) (= w 0)) (return)))))
             (t (return)))
           (setq n (+ n (os-step slot (- q n))))))
     n))
@@ -304,10 +308,44 @@
       (os-timeout slot)))
   nil)
 
+(defun sched-host-wait-sync (slot)
+  "thread SLOT, waiting on a syncpoint without a deadline (the lock held): consults CONCPLAN for a
+   bounded spin-before-futex budget when observed waits are short and spin is priced, then sleeps."
+  (declare (type (unsigned-byte 32) slot))
+  (let ((budget (sched-conc-sync-spin-budget (aref *thr-wait* slot)))
+        (mhz (wait-price (guest-timeout) :mhz)))
+    (declare (type (unsigned-byte 64) budget) (type (unsigned-byte 32) mhz))
+    (when (and (> budget 0) (> mhz 0))
+      (let ((left budget)
+            (way (if (> (ccrt-mwait-turn-ns *sched-conc-table*) 0)
+                     wait-way-spin-mwaitx
+                     wait-way-spin-pause)))
+        (declare (type (unsigned-byte 64) left) (type (unsigned-byte 8) way))
+        (loop while (> left 0) do
+          (let ((slice (min left 1000)))
+            (declare (type (unsigned-byte 64) slice))
+            (host-sched-unlock)
+            (host-wait-run slice way mhz)
+            (host-sched-lock)
+            (setq *thr-current* slot)
+            (setq left (- left slice))
+            (when (/= (aref *thr-state* slot) thread-waiting)
+              (setq *sched-conc-spin-hits* (+ *sched-conc-spin-hits* 1))
+              (return-from sched-host-wait-sync nil))
+            (when (or (/= *sched-stop* sched-stop-running) (/= *sched-world-stop* 0))
+              (return-from sched-host-wait-sync nil))))))
+    (when (and (= (aref *thr-state* slot) thread-waiting)
+               (= *sched-stop* sched-stop-running)
+               (= *sched-world-stop* 0))
+      (setq *sched-conc-futex-sleeps* (+ *sched-conc-futex-sleeps* 1))
+      (host-sched-wait slot 0)))
+  nil)
+
 (defun sched-host-thread (slot)
   "the life of the host thread of SLOT"
   (declare (type (unsigned-byte 32) slot))
   (host-sched-lock)
+  (sched-conc-pin-thread +cc-role-latency+)
   (loop
     (let ((state (aref *thr-state* slot)))
       (cond
@@ -315,12 +353,16 @@
         ((and (= state thread-waiting) (/= (aref *thr-deadline* slot) no-deadline)
               (= *sched-stop* sched-stop-running) (= *sched-world-stop* 0))
          (sched-host-wait-own slot))
+        ((and (= state thread-waiting) (= *sched-stop* sched-stop-running) (= *sched-world-stop* 0))
+         (sched-host-wait-sync slot))
         ((or (= state thread-waiting) (/= *sched-stop* sched-stop-running) (= *sched-world-stop* 1))
          (host-sched-wait slot 0))
         (t
          (when (= (aref *thr-fresh* slot) 1)
            (setf (aref *thr-fresh* slot) 0)
            (os-setup slot))
+         (setf (aref *thr-weak-ok* slot) 0
+               (aref *thr-conc-weak* slot) (sched-conc-try-weak-p))
          (setq *sched-unlocked* (+ *sched-unlocked* 1))
          (host-sched-unlock)
          (let ((n (sched-host-run slot)))
@@ -330,6 +372,12 @@
              (sched-host-relocked))
            (setq *thr-current* slot *sched-switch* 0
                  *sched-steps* (wrap 64 (+ *sched-steps* n)) *sched-ran* (wrap 64 (+ *sched-ran* n))))
+         (let ((wok (aref *thr-weak-ok* slot))
+               (wup (if (sched-weak-held-p slot) 1 0)))
+           (declare (type (unsigned-byte 32) wok wup))
+           (when (or (> wok 0) (/= wup 0))
+             (setf (aref *thr-weak-ok* slot) 0)
+             (sched-conc-observe-lock-turn wok wup (max 1 (+ *sched-unlocked* 1)))))
          (cond ((sched-weak-held-p slot)
                 ;; that call is done (sched-host-weak counted it): what follows any call
                 (setf (aref *thr-weak* slot) 0)
@@ -364,6 +412,8 @@
 (defun sched-loop-host (max)
   "the host mode's loop, on the binary's main thread"
   (declare (type (unsigned-byte 64) max))
+  ;; Calibrate OS sleep lateness once outside the machine lock so worker threads never stall on it.
+  (sched-conc-calibrate)
   (host-sched-lock)
   (setq *sched-stop* sched-stop-running *sched-stop-slot* 0 *sched-ran* 0 *sched-idle* 0)
   (host-sched-broadcast)                  ; the threads a previous stop put to sleep go on

@@ -81,7 +81,12 @@ function(xspe_hostisa_table target)
     if(XSPE_GPU MATCHES "^vk")
         set(api ${XSPE_VK} ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/mesa/lavapipe.lisp)
     endif()
-    set(in ${XSPE_CORE} ${api} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${XSPE_ISEL_HOSTISA} ${files} ${facts})
+    set(topo ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp)
+    if(EXISTS ${CMAKE_BINARY_DIR}/gen/cputopo.lisp)
+        list(APPEND topo ${CMAKE_BINARY_DIR}/gen/cputopo.lisp)
+    endif()
+    set(in ${XSPE_CORE} ${topo} ${api} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${XSPE_ISEL_HOSTISA}
+        ${files} ${PROJECT_SOURCE_DIR}/src/hostisa/conc.lisp ${facts})
     add_custom_command(OUTPUT ${out}
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${in}"
             -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/hostisa-kit.lisp -DOUT=${out} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake

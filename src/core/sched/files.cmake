@@ -7,6 +7,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/table.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/conc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wait.lisp
     ${CMAKE_CURRENT_LIST_DIR}/run.lisp
     ${CMAKE_CURRENT_LIST_DIR}/host.lisp)
