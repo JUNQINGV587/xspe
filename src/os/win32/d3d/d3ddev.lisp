@@ -256,12 +256,31 @@
                  (mem-write 32 (+ data 8) s2 :le)
                  0)))))
 
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS (16 bytes: Format, SampleCount,
+;; Flags, NumQualityLevels) and d3d12_device_check_multisample_quality_levels: a size other than 16 is E_INVALIDARG;
+;; NumQualityLevels 0 first; a SampleCount of 0 is E_FAIL; 1 is one level; DXGI_FORMAT_UNKNOWN none; a format with no
+;; description E_INVALIDARG. The bridge describes no multisample resource (d3dres.lisp keeps one sample), so any count
+;; above 1 has no level: the title makes one sample *(a gap, named once)*.
+(defun d3-feature-msaa-levels (data size)
+  (declare (type u64 data) (type u32 size))
+  (if (or (= data 0) (/= size 16))
+      +hr-e-invalidarg+
+      (let ((fmt (mem-read 32 data :le)) (count (mem-read 32 (+ data 4) :le)))
+        (declare (type u32 fmt count))
+        (mem-write 32 (+ data 12) 0 :le)
+        (cond ((= count 0) +hr-e-fail+)
+              ((= count 1) (mem-write 32 (+ data 12) 1 :le) 0)
+              ((= fmt 0) 0)
+              ((= (isa.dx12::dx12-format-support fmt 1) #xFFFFFFFF) +hr-e-invalidarg+)
+              (t (d3-refuse +d3-i-msaa+ "d3d12: no multisample resource is described: no quality level above one sample" 0))))))
+
 (defun d3-dev-check-feature (this feature data size)
   (declare (type u64 this data) (type u32 feature size))
   (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CheckFeatureSupport on an object that is no device (refused)" +hr-e-invalidarg+))
         ((= feature 0) (d3-feature-options data size))
         ((= feature 27) (d3-feature-options5 data size))
         ((= feature 3) (d3-feature-format-support data size))
+        ((= feature 4) (d3-feature-msaa-levels data size))
         ((/= feature 2)
          (say 2 "d3d12: CheckFeatureSupport of feature " (udec feature) ", " (udec size) " bytes: refused")
          (d3-refuse +d3-i-feature+ "d3d12: ID3D12Device::CheckFeatureSupport refused (E_NOTIMPL): this feature is not described (only the feature levels)" +hr-e-notimpl+))

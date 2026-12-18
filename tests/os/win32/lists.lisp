@@ -126,4 +126,17 @@
 (lt-check "its bits cleared" (mem-read 32 #x9104 :le) 0)
 (lt-check "a size of 16" (lt-fmt 28 16) +hr-e-invalidarg+)
 
+;; MULTISAMPLE_QUALITY_LEVELS (feature 4): one level at one sample, none above (no multisample resource is described)
+(defun lt-msaa (fmt count size)
+  (mem-write 32 #x9200 fmt :le) (mem-write 32 #x9204 count :le) (mem-write 32 #x9208 0 :le) (mem-write 32 #x920C 7 :le)
+  (d3-dev-check-feature *lt-dev* 4 #x9200 size))
+(lt-check "quality levels at 1 sample" (lt-msaa 28 1 16) 0)
+(lt-check "its one level" (mem-read 32 #x920C :le) 1)
+(lt-check "quality levels at 4 samples" (lt-msaa 28 4 16) 0)
+(lt-check "none" (mem-read 32 #x920C :le) 0)
+(lt-check "a SampleCount of 0" (lt-msaa 28 0 16) +hr-e-fail+)
+(lt-check "4 samples of DXGI_FORMAT_UNKNOWN" (lt-msaa 0 4 16) 0)
+(lt-check "4 samples of a format with no description" (lt-msaa 27 4 16) +hr-e-invalidarg+)
+(lt-check "a size of 12" (lt-msaa 28 1 12) +hr-e-invalidarg+)
+
 (if (= *lt-fail* 0) (format t "PASS: queues, lists and maps~%") (format t "~D failed~%" *lt-fail*))

@@ -100,6 +100,7 @@
 (defconstant +d3-i-heaptype+ 516)            ; GetDescriptorHandleIncrementSize: a heap type out of range
 (defconstant +d3-i-kind+ 517)                ; CreateCommandAllocator or CreateCommittedResource: a heap type out of range
 (defconstant +d3-i-custom+ 524)              ; Map of a resource on a CUSTOM heap: its CPU page property is not described
+(defconstant +d3-i-msaa+ 525)                ; MULTISAMPLE_QUALITY_LEVELS above one sample: no multisample resource is described
 (defconstant +d3-i-gpupref+ 518)             ; EnumAdapterByGpuPreference: the preference is not read (one adapter)
 (defconstant +d3-i-adchg+ 519)               ; RegisterAdaptersChangedEvent and Unregister: no adapter change is described
 (defconstant +d3-i-d11own+ 522)              ; D3D11CreateDevice(AndSwapChain): a D3D11 device of its own
