@@ -275,6 +275,14 @@ foreach(host ${xspe_isel_hosts})
         endif()
     endforeach()
 endforeach()
+# DXIL's programs on SPIR-V have no dxilspv pair: they go through grv (tests/isel/dx12guest.cmake's rule), so the
+# pair is grv's run-time RVSDG, the DXIL layer's lambdas (dxil.lisp), grvspv.lisp (its plans the build's:
+# cmake/kit.cmake runs cmake/grvspv.lisp, right after it) and grvop.lisp's plans of the DXIL operations;
+# dx12vk.lisp compiles its kernels with them
+if(NOT XSPE_ISEL_DXILSPV)
+    set(XSPE_ISEL_DXILSPV ${XSPE_CORE_GRV} ${CMAKE_CURRENT_LIST_DIR}/dxil.lisp ${CMAKE_CURRENT_LIST_DIR}/grvrun.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp ${CMAKE_CURRENT_LIST_DIR}/grvop.lisp)
+endif()
 
 set(xspe_isel_host_pairs)
 set(xspe_isel_before ${XSPE_LISP})
