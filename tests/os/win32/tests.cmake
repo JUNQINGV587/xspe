@@ -52,9 +52,27 @@ list(TRANSFORM win32_dx12 REPLACE "/model/${XSPE_DX12_MODEL}\\.lisp$" "/model/fl
 add_test(NAME win32_lists COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
          ${XSPE_CORE} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${win32_dx12} ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dobj.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3d11.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dres.lisp
-         ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddev.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dlist.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddev.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddesc.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dlist.lisp
          ${CMAKE_CURRENT_LIST_DIR}/listpre.lisp ${CMAKE_CURRENT_LIST_DIR}/lists.lisp)
 set_tests_properties(win32_lists PROPERTIES PASS_REGULAR_EXPRESSION "PASS: queues, lists and maps" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_descs, win32_cmds, win32_roots, win32_psos: the bridge's descriptor records (d3d/d3ddesc.lisp), recorded command
+#   lists run at ExecuteCommandLists (d3dcmd.lisp), root signatures and their blobs, heaps, placed resources and query heaps
+#   (d3droot.lisp), and pipeline state records (d3dpso.lisp), on the same reference state and guest memory
+set(win32_d3d_in ${XSPE_CORE} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${win32_dx12}
+    ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dobj.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3d11.lisp
+    ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dres.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddev.lisp
+    ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddesc.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3droot.lisp
+    ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dpso.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dlist.lisp
+    ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dcmd.lisp ${CMAKE_CURRENT_LIST_DIR}/listpre.lisp)
+foreach(t descs:descriptor\ heaps\ and\ views cmds:recorded\ command\ lists roots:root\ signatures psos:pipeline\ state\ objects)
+    string(REPLACE ":" ";" tp "${t}")
+    list(GET tp 0 tn)
+    list(GET tp 1 tpass)
+    add_test(NAME win32_${tn} COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+             ${win32_d3d_in} ${CMAKE_CURRENT_LIST_DIR}/${tn}.lisp)
+    set_tests_properties(win32_${tn} PROPERTIES PASS_REGULAR_EXPRESSION "PASS: ${tpass}" FAIL_REGULAR_EXPRESSION "FAIL:")
+endforeach()
 # - win32_thrctx: another thread's CONTEXT read and written (nt/thread.lisp, THREAD-CONTEXT-OTHER) on the x86 CPU
 add_test(NAME win32_thrctx COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
          ${XSPE_CORE} ${XSPE_X86} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp

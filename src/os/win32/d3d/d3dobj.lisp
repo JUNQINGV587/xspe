@@ -299,6 +299,15 @@
   (aref *d3-vts* kind))
 
 ; xspe's own: a COM object of 32 bytes, [vtable, payload, references] (include/unknwn.idl layout)
+;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_descriptor_heap_GetCPUDescriptorHandleForHeapStart; device.c,
+;; d3d12_device_GetAdapterLuid: a COM method that returns a struct (an 8-byte handle or LUID too) takes the caller's place
+;; after THIS (MSVC's x64 member function return, WIDL_EXPLICIT_AGGREGATE_RETURNS), writes it and returns the place
+(defun d3-struct-out (out v)
+  "the 8-byte struct V written to the caller's place OUT -> OUT"
+  (declare (type u64 out v))
+  (when (/= out 0) (mem-write 64 out v :le))
+  out)
+
 (defun d3-new (kind payload refs)
   "a guest object of KIND with PAYLOAD and REFS references -> its address, 0 when there is no room"
   (declare (type u32 kind) (type u64 payload refs))
@@ -502,6 +511,8 @@
         *d3-d11dev* 0 *d3-d11ctx* 0 *d3-on12* 0 *d3-dxgidev* 0 *d3-latency* 3 *d3-d11-level* 0 *d3-d11-flags* 0)
   ;; the queues and lists the reference state keeps (its other records are made once)
   (setf (isa.dx12::dx12-state-queue-count *d3-dx12*) 0 (isa.dx12::dx12-state-cmdlist-count *d3-dx12*) 0)
+  ;; the descriptor heaps' table (d3ddesc.lisp): an entry kept over a boot names memory the reset gave back
+  (d3-desc-reset)
   ;; the reference state (*d3-dx12*) and the abstract state (*d3-gfx*) are made once, at load, as the Xbox bridge's
   ;; (src/os/xbox/hle/xd3d12.lisp): a boot is once a process, and a structure is not made at run time
   nil)

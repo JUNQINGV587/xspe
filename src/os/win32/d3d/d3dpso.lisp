@@ -251,9 +251,9 @@
               (declare (type u64 start sz bit))
               (cond ((/= (logand seen bit) 0) (setq h +hr-e-invalidarg+))
                     ((> (+ start sz) (- size i)) (setq h +hr-e-invalidarg+))
-                    (t (setq seen (logor seen bit))
+                    (t (setq seen (logior seen bit))
                        (setq h (pso-sub-store r ty (+ stream i start)))
-                       (setq i (+ i (align-up (+ start sz) 8))))))))
+                       (setq i (+ i (align-up (+ start sz) 8)))))))))
     h))
 
 ; [WINE1123] libs/vkd3d/libs/vkd3d/state.c, pipeline_state_desc_from_d3d12_stream_desc: the bind point is graphics when the
@@ -586,4 +586,4 @@
                                 (declare (type u64 hd))
                                 (if (/= hd 0)
                                     (progn (d3-put pp 0) hd)
-                                    (pso-make r riid pp))))))))))))
+                                    (pso-make r riid pp)))))))))))

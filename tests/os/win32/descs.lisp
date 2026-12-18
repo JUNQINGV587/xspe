@@ -184,4 +184,10 @@
 (ds-check "GPU handle past the heap" (d3-desc-of-gpu (+ *ds-g1* (* 8 64))) 0)
 (ds-check "a CPU handle is no GPU handle" (d3-desc-of-gpu *ds-c1*) 0)
 
+;; a heap start is a struct return: THIS, then the caller's place, which gets the handle and is returned
+;; ([WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_descriptor_heap_GetCPUDescriptorHandleForHeapStart)
+(mem-write 64 #x9F000 0 :le)
+(ds-check "a struct return: the place returned" (d3-struct-out #x9F000 (d3-h-cpu *ds-cbv-heap*)) #x9F000)
+(ds-check "a struct return: the handle written" (mem-read 64 #x9F000 :le) *ds-c1*)
+
 (if (= *ds-fail* 0) (format t "PASS: descriptor heaps and views~%") (format t "~D failed~%" *ds-fail*))

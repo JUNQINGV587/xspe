@@ -112,7 +112,7 @@
     (cond ((= r 0) (logxor z (logand x (logxor y z))))
           ((= r 1) (logxor y (logand z (logxor x y))))
           ((= r 2) (logxor x (logxor y z)))
-          (t (logxor y (logor x (logxor z #xFFFFFFFF)))))))
+          (t (logxor y (logior x (logxor z #xFFFFFFFF)))))))
 
 ; xspe's own: the 32-bit rotation of MD5STEP (checksum.c), the right part by 32 - S
 (defun d3-rotl (x s)

@@ -43,7 +43,7 @@
 (rt-check "the blob's size" (d3-blob-size *rt-blob*) 132)
 (rt-check "the container's tag" (mem-read 32 (d3-blob-data *rt-blob*) :le) #x43425844)
 (rt-check "the RTS0 tag" (mem-read 32 (+ (d3-blob-data *rt-blob*) 36) :le) #x30535452)
-(rt-check "the container's checksum" (d3-dxbc-sum-ok (d3-blob-data *rt-blob*) 132) 1)
+(rt-check "the container's checksum" (if (d3-dxbc-sum-ok (d3-blob-data *rt-blob*) 132) 1 0) 1)
 (rt-check "the version word" (mem-read 32 (+ (d3-blob-data *rt-blob*) 44) :le) 1)
 (rt-check "the parameter count" (mem-read 32 (+ (d3-blob-data *rt-blob*) 48) :le) 2)
 
@@ -59,14 +59,17 @@
 (mem-write 32 #x8508 1 :le) (mem-write 32 #x850C 0 :le) (mem-write 32 #x8510 0 :le)
 (rt-check "serialize the versioned 1.1 description" (d3-serialize-versioned #x8400 #x8320 #x8328) 0)
 (defvar *rt-blob11* (rt-word #x8320))
-(rt-check "the 1.1 blob's size" (d3-blob-size *rt-blob11*) 80)
+;; 32 (DXBC header) + 4 (the chunk's offset) + 8 (its tag and size) + 24 (RTS0 1.1's header) + 12 (the parameter) + 12 (its
+;; root descriptor: register, space, flags; [WINE1123] libs/vkd3d/libs/vkd3d-shader/dxbc.c, shader_write_root_descriptor1)
+(rt-check "the 1.1 blob's size" (d3-blob-size *rt-blob11*) 92)
 (rt-check "the 1.1 version word" (mem-read 32 (+ (d3-blob-data *rt-blob11*) 44) :le) 2)
 
 ;; a root signature from the 1.0 blob: E_INVALIDARG for a constant of 65 values (cost 65 > 64), else an object
 (rt-check "create the root signature" (d3-dev-create-rootsig *rt-dev* (d3-blob-data *rt-blob*) 132 #x5000 #x8600) 0)
 (defvar *rt-rs* (rt-word #x8600))
 (rt-check "its kind" (d3-kind-of *rt-rs*) +d3-k-rootsig+)
-(mem-write 32 #x8128 65 :le)
+;; D3D12_ROOT_CONSTANTS at #x8128: ShaderRegister, RegisterSpace, Num32BitValues (#x8130)
+(mem-write 32 #x8130 65 :le)
 (rt-check "a constant of 65 values is over the cost" (d3-serialize-root-signature #x8000 1 #x8330 #x8338) 0)
 (rt-check "CreateRootSignature refuses the cost" (d3-dev-create-rootsig *rt-dev* (d3-blob-data (rt-word #x8330)) (d3-blob-size (rt-word #x8330)) #x5000 #x8610) +hr-e-invalidarg+)
 (mem-write 32 #x8128 3 :le)

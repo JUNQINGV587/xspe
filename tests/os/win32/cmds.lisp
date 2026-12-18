@@ -4,8 +4,8 @@
 ;;;; A list records a buffer copy, a texture copy of a footprint into a texture and back, and two depth clears of
 ;;;; D32_FLOAT. Nothing runs at recording: the source written after the buffer copy is recorded is what arrives, as
 ;;;; vkd3d's ExecuteCommandLists runs the recorded buffer ([WINE1123] libs/vkd3d/libs/vkd3d/command.c,
-;;;; d3d12_command_queue_ExecuteCommandLists). A Reset empties the stream. The descriptor records of d3ddesc.lisp are
-;;;; not loaded here: the DSV handle D000h is stubbed as a view of the depth texture, format 40.
+;;;; d3d12_command_queue_ExecuteCommandLists). A Reset empties the stream. The clears name a DSV record of d3ddesc.lisp:
+;;;; the default view of the depth texture, in a DSV heap of one record.
 
 (in-package :os.win32)
 
@@ -14,12 +14,6 @@
   (unless (eql got want)
     (incf *cm-fail*)
     (format t "FAIL: ~A: ~X, not ~X~%" what got want)))
-
-;; the descriptor stubs (d3ddesc.lisp is not loaded here): DSV handle D000h, a view of *CM-DSV-RES* in format 40
-(defvar *cm-dsv-res* 0)
-(defun d3-desc-type (h) (if (= h #xD000) 6 0))
-(defun d3-desc-res (h) (if (= h #xD000) *cm-dsv-res* 0))
-(defun d3-desc-format (h) (if (= h #xD000) 40 0))
 
 ;; the device, a DIRECT queue, an allocator and a DIRECT list: the IUnknown IID at 5000h (every kind accepts it)
 (mem-write 64 #x5000 0 :le)
@@ -90,11 +84,14 @@
 ;; 3. depth clears of D32_FLOAT (40): a 4 x 4 texture, the whole of it at 0.5, then the rectangle (0,0)-(2,2) at 0.25
 (defvar *cm-dtex* (cm-res 1 3 4 4 1 1 40))
 (defvar *cm-dmem2* (d3-res-mem (d3-res-of *cm-dtex*)))
-(setq *cm-dsv-res* *cm-dtex*)
+;; a DSV heap (D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 3) of one record, and the texture's default view in it (a null desc)
+(defvar *cm-dsv* (d3-heap-cpu-start (d3-heap-make 3 1 0)))
+(d3-desc-dsv *cm-dev* *cm-dtex* 0 *cm-dsv*)
+(cm-check "the DSV record names the depth texture" (d3-desc-res *cm-dsv*) *cm-dtex*)
 (dotimes (i 64) (mem-write 8 (+ *cm-dmem2* i) 0))
 (mem-write 64 #x9700 0 :le) (mem-write 64 #x9708 #x0000000200000002 :le)
-(d3-c-clear-dsv *cm-list* #xD000 1 0.5 0 0 0)
-(d3-c-clear-dsv *cm-list* #xD000 1 0.25 0 1 #x9700)
+(d3-c-clear-dsv *cm-list* *cm-dsv* 1 0.5 0 0 0)
+(d3-c-clear-dsv *cm-list* *cm-dsv* 1 0.25 0 1 #x9700)
 (cm-check "the depth is not written before the execute" (mem-read 32 *cm-dmem2* :le) 0)
 
 ;; 4. the state calls are recorded, and the list is closed and run
