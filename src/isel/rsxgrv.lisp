@@ -670,7 +670,7 @@
 (declaim (type u32 *rsxgrv-wpos-w-input*))
 (defparameter *rsxgrv-wpos-w-input* 0
   "0: WPOS.w is input 3, the window position's as the rasterizer gives it (1 / w, linear on the screen); else the
-   reciprocal of input N: a GPU host that interpolates each vertex's clip w with perspective there (presenta8.lisp),
+   reciprocal of input N: a GPU host that interpolates each vertex's clip w with perspective there (a8raster.lisp),
    whose interpolation of w is 1 / (1 / w linear)")
 
 (defun rg-wpos-w ()

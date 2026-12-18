@@ -124,7 +124,7 @@
   nil)
 
 ;; the fragment program's input attributes from the rasterizer's varyings, one table for every path that runs the
-;; program (FP-RUN here, the CPU's lanes through rastergrv.lisp, the Adreno in presenta8.lisp): attribute ATTR's varying,
+;; program (FP-RUN here, the CPU's lanes, the AMD GPU and the Adreno through rastergrv.lisp): attribute ATTR's varying,
 ;; BACK 1 on a back face of a two-sided draw (COL0 and COL1 then varyings 2 and 3); 255 for an attribute the
 ;; rasterizer does not interpolate (0 the window position, 14 the facing: each path gives those itself)
 (defun ps3sw-attr-varying (attr back)

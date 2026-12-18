@@ -12,12 +12,11 @@
 ;; Provide a minimal valid 2-instruction ir3 fragment shader for testing a8raster.lisp GPU-free
 (defparameter *test-fs-hash* #x1122334455667788)
 
-(defun present::present-a8-fragment-hash (gfx)
-  (declare (type gfx gfx) (ignorable gfx))
+;; the host's seams (a8raster.lisp), not a machine's hooks: a fixed program, its one varying the software's 0
+(defun present::a8r-fp-hash ()
   *test-fs-hash*)
 
-(defun present::present-a8-fragment-compile (gfx)
-  (declare (type gfx gfx) (ignorable gfx))
+(defun present::a8r-fp-compile ()
   (setf (aref isel::*ad-code* 0) (ir3-encode "bary.f" :full 1 :repeat 3 :ei 1 :src1_r 1 :dst 4
                                              :src1 (ir3-encode "#mulitsrc-immed" :immed 0)
                                              :src2 (ir3-encode "#multisrc-gpr" :src 0))
@@ -28,9 +27,9 @@
         isel::*ad-cb-n* 0)
   2)
 
-(defun present::present-a8-varying (slot)
-  (declare (type u32 slot))
-  (if (= slot 0) 0 255))
+(defun present::a8r-varyings-ready ()
+  (dotimes (k 16) (setf (aref present::*a8r-vary* k) (if (= k 0) 0 255)))
+  nil)
 
 (defun put-test-tri (idx x0 y0 x1 y1 x2 y2)
   "populate *sw-v* and triangle IDX with a single clip-space triangle + colour varying 0"

@@ -3,15 +3,15 @@
 ;;;;
 ;;;; swraster.lisp shades the vertices and assembles the triangles (clip space, 16 varyings a vertex); here, where the
 ;;;; draw is one the Adreno takes, those triangles go to src/isa/adreno/draw.lisp in place of the CPU's tiles
-;;;; (PRESENT-SW-GPU-DRAW): the fragment program the pair compiles to ir3 (the hooks PRESENT-A8-FRAGMENT-HASH,
-;;;; -COMPILE, -CONSTANTS and -VARYING: src/sys/ps3/presenta8.lisp for the RSX), the draw's state as the draw's ST
+;;;; (PRESENT-SW-GPU-DRAW): the pair's fragment program (swshade.lisp's PRESENT-GRV-FP-* hooks: its identity,
+;;;; grv graph, constants and inputs) compiled to ir3 by grvadreno.lisp, its inputs at the draw's varyings (those
+;;;; the pair reads on a front face, then the clip w for the window position's w), the draw's state as the draw's ST
 ;;;; (depth test and writes, blending, viewport, scissor), its textures decoded by the CPU (SW-TEXEL: every format
 ;;;; the software path reads) into RGBA8 with their samplers (tex.lisp). The Adreno's rules are Vulkan's, as the
 ;;;; software rasterizer's.
 ;;;;
 ;;;; In place, where the GPU shares the CPU's memory: the machine names the guest memory its surfaces live in
-;;;; (PRESENT-A8-GUEST-BASE, -SIZE: the PS3's RSX local memory) and which colour formats are 32-bit A R G B bytes
-;;;; (PRESENT-A8-GUEST-ARGB). A target in that memory, of such a format, is drawn where the guest has it: its pages
+;;;; (PRESENT-GUEST-BASE, -SIZE) and which colour formats are 32-bit A R G B bytes there (PRESENT-GUEST-ARGB). A target in that memory, of such a format, is drawn where the guest has it: its pages
 ;;;; mapped for the GPU as it is first drawn (kmd-import-useraddr; a window of its own rows, as KGSL pins every page
 ;;;; it maps: never the machine's whole memory), up to 8 windows, all given back when a ninth is needed; no copy, the
 ;;;; CPU's floats loaded from and stored to guest memory instead of a copy's, its cache cleaned before the GPU's
@@ -27,7 +27,7 @@
 ;;;;
 ;;;; Not taken (the CPU draws them, each reason counted and said in the pair's summary): points and lines, more than
 ;;;; one colour target, a target format other than 8 bits a channel, stencil, the alpha test, logic operations, a
-;;;; colour write mask, a blend factor or operation the Adreno has no form of (constants, the RSX's signed ones),
+;;;; colour write mask, a blend factor or operation the Adreno has no form of (constants, signed ones),
 ;;;; a texture other than 2D or with unnormalized coordinates, a fragment program the pair or grvadreno refuses.
 ;;;; Every draw is submitted and waited for (one second at most); a failure turns the GPU path off for the run,
 ;;;; said with its step.
@@ -295,34 +295,99 @@
 (defparameter *a8r-gs-pm4-dw-saved* 0 "PM4 dwords saved by gpustate zero-context-roll fast-path draws")
 (defparameter *a8r-gm-clears-elided* 0 "redundant identical full clears elided by gpumeta tracking")
 
-;;; ---- the pair's hooks (src/sys/ps3/presenta8.lisp for the RSX): none by default, every draw the CPU's
+;;; ---- the machine's guest memory, where its surfaces are drawn in place: none by default (the copies)
 
-(declaim (notinline present-a8-fragment-hash present-a8-fragment-compile present-a8-constants present-a8-varying))
-(defun present-a8-fragment-hash (gfx)
-  "the draw's fragment program's identity, or 0 when the pair has none to compile"
-  (declare (type gfx gfx) (ignorable gfx))
-  0)
-(defun present-a8-fragment-compile (gfx)
-  "the draw's fragment program as ir3 in isel::*ad-code* (grvadreno-compile-fs, *ad-inloc* the pair's) -> its
-   instructions, or 0 refused"
-  (declare (type gfx gfx) (ignorable gfx))
-  0)
-(defun present-a8-constants (gfx key)
-  "the draw's constant bank word KEY names (bank << 16 | index)"
-  (declare (type gfx gfx) (type u32 key) (ignorable gfx key))
-  0)
-(declaim (notinline present-a8-guest-base present-a8-guest-size present-a8-guest-argb))
-(defun present-a8-guest-base () "the guest memory the machine's surfaces live in: its first byte" 0)
-(defun present-a8-guest-size () "its size, 0 for none (the copies)" 0)
-(defun present-a8-guest-argb (code)
+(declaim (notinline present-guest-base present-guest-size present-guest-argb))
+(defun present-guest-base () "the guest memory the machine's surfaces live in: its first byte" 0)
+(defun present-guest-size () "its size, 0 for none (the copies)" 0)
+(defun present-guest-argb (code)
   "1 when colour format CODE is 32-bit, its bytes A R G B in guest memory (drawn there in place)"
   (declare (type u32 code) (ignorable code))
   0)
 
-(defun present-a8-varying (slot)
-  "the software varying at the draw's varying SLOT (0 .. 14; 16 the vertex's clip w), or 255 past the last"
-  (declare (type u32 slot) (ignorable slot))
-  255)
+;;; ---- the pair's fragment program (swshade.lisp's PRESENT-GRV-FP-* hooks) as ir3
+
+(declaim (type (simple-array u8 (16)) *a8r-vary*) (type (simple-array u32 (4096)) *a8r-banks*)
+         (type u32 *a8r-fp-compiled* *a8r-fp-refused*))
+(defvar *a8r-vary* (make-array 16 :element-type 'u8 :initial-element 255)
+  "the software varying at each of the draw's varying slots (16: the vertex's clip w), 255 past the last")
+(defvar *a8r-banks* (make-array 4096 :element-type 'u32 :initial-element 0) "the draw's constant banks")
+(defparameter *a8r-fp-compiled* 0 "fragment programs compiled to ir3")
+(defparameter *a8r-fp-refused* 0 "fragment programs refused (the pair's reason or grvadreno's): the CPU drew them")
+
+(declaim (notinline a8r-varyings-ready a8r-fp-hash a8r-fp-compile))
+
+(defun a8r-varyings-ready ()
+  "the draw's varying slots: the varyings the pair's inputs read on a front face, in order, then the clip w"
+  (let ((mask 0) (n 0))
+    (declare (type u32 mask n))
+    (dotimes (a 16)
+      (let ((v (present-grv-fp-input a 0)))
+        (declare (type u32 v))
+        (when (< v 16) (setq mask (logior mask (ash 1 v))))))
+    (dotimes (k 16) (setf (aref *a8r-vary* k) 255))
+    (dotimes (v 16)
+      (when (and (logbitp v mask) (< n +a8r-nvary-max+))
+        (setf (aref *a8r-vary* n) v)
+        (setq n (+ n 1))))
+    (when (< n +a8r-nvary-max+) (setf (aref *a8r-vary* n) 16)))
+  nil)
+
+(defun a8r-vary-slot (v)
+  "software varying V's slot in the draw (16: the clip w), or 255"
+  (declare (type u32 v))
+  (let ((s 255))
+    (declare (type u32 s))
+    (dotimes (k +a8r-nvary-max+)
+      (when (and (= s 255) (= (aref *a8r-vary* k) v)) (setq s k)))
+    s))
+
+(defun a8r-fp-hash ()
+  "the draw's fragment program's identity, or 0 when the CPU draws it: none, one that writes depth, or one whose
+   inputs differ by face (a two-sided draw's back colours: the Adreno's draw has one set of varyings)"
+  (when (= (present-grv-fp-writes-depth) 1) (return-from a8r-fp-hash 0))
+  (dotimes (a 16)
+    (unless (= (present-grv-fp-input a 0) (present-grv-fp-input a 1)) (return-from a8r-fp-hash 0)))
+  (present-grv-fp-hash))
+
+(defun a8r-fp-compile ()
+  "the draw's fragment program as ir3 in isel::*ad-code* -> its instructions, or 0 refused (counted and said: the
+   program is kept refused)"
+  ;; input a's component c at its varying's slot, 4 slot + c; the window position and the facing have none
+  (dotimes (k 64)
+    (let* ((v (present-grv-fp-input (ash k -2) 0)) (s (if (< v 16) (a8r-vary-slot v) 255)))
+      (declare (type u32 v s))
+      (setf (aref isel::*ad-inloc* k) (if (= s 255) isel::+ad-no-inloc+ (+ (* 4 s) (logand k 3))))))
+  ;; the window position's w: the reciprocal of the clip w's slot, at input 63 when the pair reads nothing there
+  (let ((ws (a8r-vary-slot 16)))
+    (declare (type u32 ws))
+    (when (and (< ws 255) (= (present-grv-fp-input 15 0) 255))
+      (setf (aref isel::*ad-inloc* 63) (* 4 ws))
+      (setq *grv-fp-position-w* 63)))
+  (let* ((g (present-grv-fp-graph)) (n (if (= g 1) (isel::grvadreno-compile-fs) 0)))
+    (declare (type u32 g n))
+    (setq *grv-fp-position-w* 0)
+    (dotimes (k 64) (setf (aref isel::*ad-inloc* k) k))
+    (if (= n 0)
+        (progn
+          (setq *a8r-fp-refused* (+ *a8r-fp-refused* 1))
+          ;; each refusal once (the program is kept refused): why the CPU draws it
+          (host-write-string "present: a fragment program refused for the Adreno: ")
+          (if (= g 0)
+              (present-grv-fp-refusal)
+              (progn (host-write-string "grvadreno's why ") (host-write-udec isel::*grvadreno-why*)
+                     (host-write-string ", node kind ") (host-write-udec isel::*grvadreno-why-kind*)))
+          (host-newline))
+        (setq *a8r-fp-compiled* (+ *a8r-fp-compiled* 1)))
+    n))
+
+(defun a8r-constant (key)
+  "KEY #xFFFFFFFF: the draw's constants made (PRESENT-GRV-FP-CONSTANTS) -> 0; else the word KEY names
+   (bank << 16 | index)"
+  (declare (type u32 key))
+  (if (= key #xFFFFFFFF)
+      (progn (present-grv-fp-constants *a8r-banks*) 0)
+      (aref *a8r-banks* (+ (* 2048 (logand (ash key -16) 1)) (logand key 2047)))))
 
 ;;; ---- the device
 
@@ -399,7 +464,7 @@
                  *a8r-pp-dead-clears* 0 *a8r-pp-fused-clears* 0)
            (dotimes (i 16) (setf (aref *a8r-sf-cclear* i) 0))
            ;; the machine's guest memory in place, each target's window mapped as it is drawn; else the copies
-           (let ((base (present-a8-guest-base)) (size (present-a8-guest-size)))
+           (let ((base (present-guest-base)) (size (present-guest-size)))
              (declare (type u32 base size))
              (setq *a8r-win-first* (isa.adreno::kmd-nbos k) *a8r-nwin* 0)
              (if (= size 0)
@@ -422,7 +487,7 @@
   (declare (type u32 slot))
   (let ((ea (ldb (byte 32 0) (aref *sw-sf-address* slot))) (pitch (a8r-gpitch slot)))
     (declare (type u32 ea pitch))
-    (if (and (= *a8r-inplace* 1) (= (present-a8-guest-argb (aref *sw-sf-format* slot)) 1)
+    (if (and (= *a8r-inplace* 1) (= (present-guest-argb (aref *sw-sf-format* slot)) 1)
              (= (logand pitch 63) 0) (= (logand ea 63) 0) (>= ea *a8r-gbase*)
              (<= (+ (- ea *a8r-gbase*) (* pitch (aref *sw-sf-height* slot))) *a8r-gsize*))
         1 0)))
@@ -1359,14 +1424,15 @@ the kernel maps none (the copies from then on, said)"
 
 (defun a8r-program (gfx)
   "the draw's fragment program uploaded (found by its hash or compiled) -> its index, or #xFFFFFFFF"
-  (declare (type gfx gfx))
-  (let ((h (present-a8-fragment-hash gfx)))
+  (declare (type gfx gfx) (ignorable gfx))
+  (a8r-varyings-ready)
+  (let ((h (a8r-fp-hash)))
     (declare (type u64 h))
     (when (= h 0) (return-from a8r-program #xFFFFFFFF))
     ;; a program refused before is kept with no instructions: still refused, never drawn
     (dotimes (i *a8r-nprog*)
       (when (= (aref *a8r-p-hash* i) h) (return-from a8r-program (if (= (aref *a8r-p-n* i) 0) #xFFFFFFFF i))))
-    (let ((n (present-a8-fragment-compile gfx)))
+    (let ((n (a8r-fp-compile)))
       (declare (type u32 n))
       (when (= n 0)
         ;; a refusal is kept too: the same program is not compiled again
@@ -1405,7 +1471,7 @@ the kernel maps none (the copies from then on, said)"
           (declare (type u32 r at))
           (dotimes (j 4) (isa.adreno::host-adreno-map-write32 m (+ at (* 4 j)) (f32-bits (sw-v r j))))
           (dotimes (s nvary)
-            (let ((v (present-a8-varying s)))
+            (let ((v (aref *a8r-vary* s)))
               (declare (type u32 v))
               (dotimes (j 4)
                 (isa.adreno::host-adreno-map-write32 m (+ at 16 (* 16 s) (* 4 j))
@@ -1424,7 +1490,7 @@ the kernel maps none (the copies from then on, said)"
   "the draw's varyings the pair places"
   (let ((n 0))
     (declare (type u32 n))
-    (loop (when (or (>= n +a8r-nvary-max+) (= (present-a8-varying n) 255)) (return n)) (setq n (+ n 1)))))
+    (loop (when (or (>= n +a8r-nvary-max+) (= (aref *a8r-vary* n) 255)) (return n)) (setq n (+ n 1)))))
 
 ;;; ---- the draw
 
@@ -1718,9 +1784,9 @@ the kernel maps none (the copies from then on, said)"
              (cbn (aref *a8r-p-cbn* p))
              (cb-hash 0))
         (declare (type u32 p rt-pitch rt-kind ext-fp cbn cb-hash) (type (unsigned-byte 64) rt-iova))
-        (present-a8-constants gfx #xFFFFFFFF)
+        (a8r-constant #xFFFFFFFF)
         (dotimes (j cbn)
-          (let ((cw (present-a8-constants gfx (aref *a8r-p-cb* (+ (* 1008 p) j)))))
+          (let ((cw (a8r-constant (aref *a8r-p-cb* (+ (* 1008 p) j)))))
             (declare (type u32 cw))
             (setf (aref *a8r-consts* (+ isel::+ad-cb-base+ j)) cw)
             (setq cb-hash (wrap 32 (logxor (* cb-hash 16777619) cw)))))
@@ -1849,5 +1915,13 @@ the kernel maps none (the copies from then on, said)"
     (host-write-string "; depth the CPU drew after the GPU, not carried: ") (host-write-udec *a8r-zlost*))
   (host-write-string (if (= *a8r-inplace* 1) "; in place, " "; into copies, "))
   (host-write-udec *a8r-wins-made*) (host-write-string " windows of guest memory mapped")
+  (host-newline)
+  nil)
+
+(defun present-sw-gpu-summary ()
+  "the Adreno's draws and the fragment programs it compiled, when the presenter closes"
+  (present-a8-summary)
+  (host-write-string "present: fragment programs as ir3: ") (host-write-udec *a8r-fp-compiled*)
+  (host-write-string " compiled, ") (host-write-udec *a8r-fp-refused*) (host-write-string " refused (the CPU drew them)")
   (host-newline)
   nil)

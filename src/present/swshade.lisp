@@ -210,6 +210,11 @@
 
 (defconstant +grv-in-position+ 254 "a fragment input that is the window position (x y z 1/w), not a varying")
 (defconstant +grv-in-facing+ 253 "a fragment input that is the facing: 1.0 on a front face, -1.0 on a back one")
+(declaim (type u32 *grv-fp-position-w*))
+(defparameter *grv-fp-position-w* 0
+  "0, or the input a host gives the window position's w at while PRESENT-GRV-FP-GRAPH builds the graph: the
+   reciprocal of that input, a varying the host interpolates with perspective (the Adreno's clip w, a8raster.lisp),
+   where the host has no window position to give whole")
 
 (declaim (notinline present-grv-vp-hash present-grv-vp-graph present-grv-vp-constants present-grv-vp-inputs
                     present-grv-vp-param present-grv-fp-hash present-grv-fp-graph present-grv-fp-constants

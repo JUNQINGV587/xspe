@@ -463,18 +463,22 @@ blending, viewport, scissor) is the software path's; the textures are its units'
 reads) uploaded as RGBA8 with their samplers (`src/isa/adreno/tex.lisp`). What it does not take (each reason counted in
 the closing summary) the CPU draws.
 
-A machine joins with its pair (the PS3's: `src/sys/ps3/presenta8.lisp`), four hooks:
+A machine joins with the hooks every rasterizer host takes (`swshade.lisp`'s `present-grv-fp-*`; the PS3's:
+`src/sys/ps3/rastergrv.lisp`), and `a8raster.lisp` does the rest:
 
-| Hook | What it gives |
+| Step | How |
 |---|---|
-| `present-a8-fragment-hash` | the draw's fragment program's identity (0: none, the CPU draws) |
-| `present-a8-fragment-compile` | that program as a grv graph lowered by `grvadreno-compile-fs`, its inputs placed by `*ad-inloc*` at the draw's varyings |
-| `present-a8-constants` | the program's constant words (`*ad-cb-src*`'s keys), made once a draw |
-| `present-a8-varying` | the software varying at each of the draw's 15 varying slots |
+| the draw's varyings | those the pair's inputs read on a front face (`present-grv-fp-input`), in order, then the clip w: up to 15 slots |
+| which programs | `present-grv-fp-hash`, but none that writes depth or whose inputs differ by face (a two-sided draw's back colours): the CPU draws those |
+| the program | `present-grv-fp-graph` lowered by `grvadreno-compile-fs`, its inputs placed by `*ad-inloc*` at the draw's varying slots; the window position's w from the clip w's slot (`*grv-fp-position-w*`); a refusal said once with the pair's reason (`present-grv-fp-refusal`) or grvadreno's |
+| the constants | `present-grv-fp-constants`, made once a draw, read by `*ad-cb-src*`'s keys |
+
+In place, the machine names its guest memory (`present-guest-base`, `present-guest-size`, `present-guest-argb`: the
+PS3's `src/sys/ps3/localmem.lisp`, after LV2).
 
 A machine whose shading is fixed function builds the graph from its state (as `sxgrv.lisp` builds SX's forms); the
-graph, its kinds and the rest are shared with the CPU's lanes (`swlanes.lisp`), so a pair's table of inputs (the
-PS3's `ps3sw-attr-varying`) serves every path.
+graph, its kinds and the rest are shared with the CPU's lanes (`swlanes.lisp`) and the AMD GPU's kernels
+(`am3d.lisp`), so a pair's table of inputs (the PS3's `ps3sw-attr-varying`) serves every path.
 
 ## Tests (`tests/present`)
 

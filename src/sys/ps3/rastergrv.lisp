@@ -1,10 +1,12 @@
-;;;; rastergrv.lisp - the RSX's vertex and fragment programs as grv graphs (rsxgrv.lisp), for the host's code: the CPU's lanes (src/present/swlanes.lisp) and the AMD GPU's kernels (src/present/am3d.lisp).
+;;;; rastergrv.lisp - the RSX's vertex and fragment programs as grv graphs (rsxgrv.lisp), for the host's code: the CPU's lanes (src/present/swlanes.lisp), the AMD GPU's kernels (src/present/am3d.lisp) and the Adreno's ir3 (src/present/a8raster.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; raster.lisp runs each vertex on VP-RUN and each fragment on FP-RUN. Where the build has the CPU back end
 ;;;; (src/isel/files.cmake: XSPE_GRVX64), swlanes.lisp compiles a draw's programs and runs them on the
 ;;;; rasterizer's lanes; on an AMD GPU (XSPE_GPU=amdgpu), am3d.lisp compiles the fragment program into its
-;;;; draw kernels. These are their hooks (src/present/swshade.lisp's), the RSX's programs:
+;;;; draw kernels; on an Adreno (XSPE_GPU=adreno), a8raster.lisp into ir3, WPOS.w from the clip w it gives
+;;;; (*GRV-FP-POSITION-W*, rsxgrv.lisp's *RSXGRV-WPOS-W-INPUT*). These are their hooks (src/present/swshade.lisp's),
+;;;; the RSX's programs:
 ;;;;   fragment   RSXGRV-FP-GRAPH, its identity RSXGRV-FP-HASH of its slots and SET_SHADER_CONTROL, its
 ;;;;              constants bank 1 (RSXGRV-FP-CONSTANTS); its inputs as FP-RUN's in raster.lisp: WPOS (0)
 ;;;;              the window position, attributes 1 to 13 by PS3SW-ATTR-VARYING (the back colours on a back
@@ -46,7 +48,12 @@
         (if (= h 0) 1 h))))
 
 (defun present::present-grv-fp-graph ()
-  (isel::rsxgrv-fp-graph *ps3sw-fp* (ps3sw-fp-control)))
+  ;; WPOS.w from the host's input where it gives only that (the Adreno's clip w), else WPOS whole
+  (setq isel::*rsxgrv-wpos-w-input* present::*grv-fp-position-w*)
+  (let ((g (isel::rsxgrv-fp-graph *ps3sw-fp* (ps3sw-fp-control))))
+    (declare (type u32 g))
+    (setq isel::*rsxgrv-wpos-w-input* 0)
+    g))
 
 (defun present::present-grv-fp-constants (banks)
   (declare (type (simple-array u32 (4096)) banks))
