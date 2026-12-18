@@ -45,3 +45,13 @@ add_test(NAME win32_feature COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win
          ${CMAKE_CURRENT_LIST_DIR}/featpre.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dobj.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddev.lisp ${CMAKE_CURRENT_LIST_DIR}/feature.lisp)
 set_tests_properties(win32_feature PROPERTIES PASS_REGULAR_EXPRESSION "PASS: feature support" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_lists: queues, allocators and lists of each type and Map of an upload buffer (d3d/d3ddev.lisp, d3dlist.lisp)
+#   on the dx12 reference state (src/isa/dx12/defdx12.lisp) and the core's guest memory (listpre.lisp)
+set(win32_dx12 ${PROJECT_SOURCE_DIR}/src/lib/surface.lisp ${XSPE_DX12})
+list(TRANSFORM win32_dx12 REPLACE "/model/${XSPE_DX12_MODEL}\\.lisp$" "/model/fl12_0.lisp")
+add_test(NAME win32_lists COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${XSPE_CORE} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${win32_dx12} ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dobj.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3d11.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddev.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dlist.lisp
+         ${CMAKE_CURRENT_LIST_DIR}/listpre.lisp ${CMAKE_CURRENT_LIST_DIR}/lists.lisp)
+set_tests_properties(win32_lists PROPERTIES PASS_REGULAR_EXPRESSION "PASS: queues, lists and maps" FAIL_REGULAR_EXPRESSION "FAIL:")

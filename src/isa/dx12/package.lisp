@@ -56,6 +56,8 @@
     #:dx12-surf-elements #:dx12-surf-size #:dx12-resource-size #:dx12-resource-servable-p
     #:dx12-fence-completed #:dx12-fence-set-event #:dx12-fence-set-value
     #:dx12-cmdlist-open-as #:dx12-cmdlist-close #:dx12-cmdlist-reset
+    #:dx12-register-queue #:dx12-register-cmdlist #:dx12-queue-slot #:dx12-cmdlist-slot
+    #:dx12-cmdlist-close-at #:dx12-cmdlist-reset-at
     #:dx12-root-sig-bake #:dx12/create-graphics-pipeline-state #:dx12/create-root-signature
     #:dx12/set-pipeline-state #:dx12/set-graphics-root-signature #:dx12/set-compute-root-signature
     ;; cost model and build-time plan selector (cost.lisp)

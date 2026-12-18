@@ -101,6 +101,7 @@
 (defconstant +d3-i-rslot+ 515)               ; ResizeBuffers: the old buffers' resource slots are not reused
 (defconstant +d3-i-heaptype+ 516)            ; GetDescriptorHandleIncrementSize: a heap type out of range
 (defconstant +d3-i-kind+ 517)                ; CreateCommandAllocator or CreateCommittedResource: a heap type out of range
+(defconstant +d3-i-custom+ 524)              ; Map of a resource on a CUSTOM heap: its CPU page property is not described
 (defconstant +d3-i-gpupref+ 518)             ; EnumAdapterByGpuPreference: the preference is not read (one adapter)
 (defconstant +d3-i-adchg+ 519)               ; RegisterAdaptersChangedEvent and Unregister: no adapter change is described
 (defconstant +d3-i-d11own+ 522)              ; D3D11CreateDevice(AndSwapChain): a D3D11 device of its own
@@ -113,7 +114,7 @@
          (type (simple-array u64 (14)) *d3-vts*)
          (type u64 *d3-chunk-next* *d3-chunk-end* *d3-dev* *d3-adapter* *d3-sc* *d3-sc-d1* *d3-sc-hwnd*
                *d3-presents* *d3-shown*)
-         (type u32 *d3-ndev* *d3-nq* *d3-nl* *d3-sc-idx* *d3-sc-windowed*))
+         (type u32 *d3-ndev* *d3-sc-idx* *d3-sc-windowed*))
 ;; the reference state the cores act on (src/isa/dx12): one record per process, made at load and at a boot; the abstract
 ;; graphics state the clears write (core:gfx): the frame hooks show the pictures (src/sys/win32/gpu)
 (defparameter *d3-dx12* (isa.dx12::make-dx12-state))
@@ -134,8 +135,6 @@
 (defparameter *d3-dev* 0)                   ; the device object (0: none yet)
 (defparameter *d3-ndev* 0)
 (defparameter *d3-adapter* 0)               ; the adapter object, made at the first EnumAdapters
-(defparameter *d3-nq* 0)                    ; command queues made
-(defparameter *d3-nl* 0)                    ; command lists made
 ;; the one swap chain: its object, its DXGI_SWAP_CHAIN_DESC1 (a 48-byte block of the title's memory), the window,
 ;; the index of the current back buffer, whether it is windowed, the back buffers' tagged handles and objects
 (defparameter *d3-sc* 0)
@@ -409,9 +408,11 @@
   (dotimes (i +d3-nref+) (setf (aref *d3-refused* i) 0 (aref *d3-said* i) 0))
   (dotimes (k +d3-kinds+) (setf (aref *d3-vts* k) 0))
   (dotimes (i 16) (setf (aref *d3-bufh* i) 0 (aref *d3-bufobj* i) 0))
-  (setq *d3-chunk-next* 0 *d3-chunk-end* 0 *d3-dev* 0 *d3-ndev* 0 *d3-adapter* 0 *d3-nq* 0 *d3-nl* 0
+  (setq *d3-chunk-next* 0 *d3-chunk-end* 0 *d3-dev* 0 *d3-ndev* 0 *d3-adapter* 0
         *d3-sc* 0 *d3-sc-d1* 0 *d3-sc-hwnd* 0 *d3-sc-idx* 0 *d3-sc-windowed* 1 *d3-presents* 0 *d3-shown* 0
         *d3-d11dev* 0 *d3-d11ctx* 0 *d3-on12* 0 *d3-dxgidev* 0 *d3-latency* 3 *d3-d11-level* 0 *d3-d11-flags* 0)
+  ;; the queues and lists the reference state keeps (its other records are made once)
+  (setf (isa.dx12::dx12-state-queue-count *d3-dx12*) 0 (isa.dx12::dx12-state-cmdlist-count *d3-dx12*) 0)
   ;; the reference state (*d3-dx12*) and the abstract state (*d3-gfx*) are made once, at load, as the Xbox bridge's
   ;; (src/os/xbox/hle/xd3d12.lisp): a boot is once a process, and a structure is not made at run time
   nil)

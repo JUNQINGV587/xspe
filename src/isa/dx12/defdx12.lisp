@@ -61,6 +61,13 @@
   (queue-flags 0 :type (unsigned-byte 32))
   (queue-process-priority 0 :type (unsigned-byte 32))
   (queue-global-priority 0 :type (unsigned-byte 32))
+  ;; each command queue's type, and each command list's type and recording flag (8 queues, 32 lists); the scalars
+  ;; above are the active queue's and list's
+  (queue-count 0 :type (unsigned-byte 32))
+  (queue-types (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (8)))
+  (cmdlist-count 0 :type (unsigned-byte 32))
+  (cmdlist-types (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))
+  (cmdlist-opens (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (32)))
   (timestamp-frequency 1000000000 :type (unsigned-byte 64))
   (gpu-timestamp 0 :type (unsigned-byte 64))
   (cpu-timestamp 0 :type (unsigned-byte 64))
@@ -252,6 +259,12 @@
 (defun dx12-fence-slot (handle)
   (logand handle 31))
 
+(defun dx12-queue-slot (handle)
+  (logand handle 7))
+
+(defun dx12-cmdlist-slot (handle)
+  (logand handle 31))
+
 (defun dx12-heap-slot (handle)
   (logand handle 15))
 
@@ -343,6 +356,40 @@
           (aref (dx12-state-fence-flags s) idx) flags
           (aref (dx12-state-fence-event s) idx) 0)
     h))
+
+(defun dx12-register-queue (s type priority flags)
+  "register a newly created ID3D12CommandQueue of TYPE in S, the active queue -> its tagged handle"
+  (let* ((idx (logand (dx12-state-queue-count s) 7))
+         (h (logior (ash #xC0 32) idx)))
+    (setf (dx12-state-queue-count s) (1+ (dx12-state-queue-count s))
+          (aref (dx12-state-queue-types s) idx) type)
+    (dx12-queue-set-desc s type priority flags)
+    h))
+
+(defun dx12-register-cmdlist (s type)
+  "register a newly created ID3D12GraphicsCommandList of TYPE in S, recording and the active list -> its tagged handle"
+  (let* ((idx (logand (dx12-state-cmdlist-count s) 31))
+         (h (logior (ash #xCA 32) idx)))
+    (setf (dx12-state-cmdlist-count s) (1+ (dx12-state-cmdlist-count s))
+          (aref (dx12-state-cmdlist-types s) idx) type
+          (aref (dx12-state-cmdlist-opens s) idx) 1)
+    (dx12-cmdlist-open-as s type)
+    h))
+
+(defun dx12-cmdlist-close-at (s slot)
+  "close recording on the command list SLOT, the active list (E_FAIL, 80004005h, when it is not recording)"
+  (cond ((= (aref (dx12-state-cmdlist-opens s) slot) 0) #x80004005)
+        (t (setf (aref (dx12-state-cmdlist-opens s) slot) 0)
+           (dx12-cmdlist-open-as s (aref (dx12-state-cmdlist-types s) slot))
+           (dx12-cmdlist-close s))))
+
+(defun dx12-cmdlist-reset-at (s slot)
+  "reset the command list SLOT to recording, the active list (E_FAIL, 80004005h, when it is still recording)"
+  (cond ((/= (aref (dx12-state-cmdlist-opens s) slot) 0) #x80004005)
+        (t (setf (aref (dx12-state-cmdlist-opens s) slot) 1)
+           (setf (dx12-state-cmdlist-type s) (aref (dx12-state-cmdlist-types s) slot))
+           (dx12-cmdlist-reset s)
+           0)))
 
 ;; ---- value-taking cores of the queue, command-list and fence commands ----
 ;; Each core takes decoded values (and the fence SLOT, not the global active fence) on a dx12-state, so a lowered

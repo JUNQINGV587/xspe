@@ -11,11 +11,11 @@
 
 (in-package :os.win32)
 
-;; [WINESRC] include/d3d12.idl, ID3D12CommandList::GetType (vtable slot 8): the list's type (DIRECT, 0)
+;; [WINESRC] include/d3d12.idl, ID3D12CommandList::GetType (vtable slot 8): the list's type, its record's
 (defun d3-l-type (this)
   (declare (type u64 this))
   (if (= (d3-kind-of this) +d3-k-list+)
-      (isa.dx12::dx12-state-cmdlist-type *d3-dx12*)
+      (aref (isa.dx12::dx12-state-cmdlist-types *d3-dx12*) (isa.dx12::dx12-cmdlist-slot (d3-payload this)))
       0))
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_list_ResourceBarrier: a barrier orders the GPU's work, and the

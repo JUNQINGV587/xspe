@@ -11,54 +11,64 @@
 
 (in-package :os.win32)
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateCommandQueue: the descriptor's type must be DIRECT (0) for
-;; the one queue; a second queue is refused (the reference state keeps one queue's record)
+;; [WINE1123] libs/vkd3d/libs/vkd3d/command.c, d3d12_device_get_vkd3d_queue: the list types a queue, an allocator and a
+;; list take, DIRECT (0), COMPUTE (2) and COPY (3); BUNDLE (1) and the video types have no queue there (E_NOTIMPL)
+(defun d3-list-type-p (kind)
+  (declare (type u32 kind))
+  (or (= kind 0) (= kind 2) (= kind 3)))
+
+;; [WINE1123] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_queue_init: the descriptor's type must have a queue (else
+;; E_NOTIMPL); each queue is a record of the reference state (isa.dx12:dx12-register-queue), and the 9th is refused (the
+;; reference state has 8)
 (defun d3-dev-create-queue (this desc riid pp)
   (declare (type u64 this desc riid pp))
   (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-put pp 0) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CreateCommandQueue on an object that is no device (refused)" +hr-e-invalidarg+))
         ((= desc 0) (d3-put pp 0) +hr-e-invalidarg+)
-        ((/= (mem-read 32 desc :le) 0) (d3-put pp 0)
-         (d3-refuse +d3-i-qtype+ "d3d12: ID3D12Device::CreateCommandQueue refused (E_NOTIMPL): only the DIRECT queue is described" +hr-e-notimpl+))
-        ((/= *d3-nq* 0) (d3-put pp 0)
-         (d3-refuse +d3-i-q2+ "d3d12: ID3D12Device::CreateCommandQueue refused (E_NOTIMPL): one command queue is kept (the reference state has one record)" +hr-e-notimpl+))
-        (t (isa.dx12::dx12-queue-set-desc *d3-dx12* 0 (mem-read 32 (+ desc 4) :le) (mem-read 32 (+ desc 8) :le))
-           (let ((o (d3-new +d3-k-queue+ 0 0)))
-             (declare (type u64 o))
-             (if (= o 0)
-                 (progn (d3-put pp 0) +hr-e-outofmemory+)
-                 (let ((hr (d3-qi o riid pp)))
-                   (when (= hr 0) (setq *d3-nq* 1))
-                   hr))))))
+        ((not (d3-list-type-p (mem-read 32 desc :le))) (d3-put pp 0)
+         (d3-refuse +d3-i-qtype+ "d3d12: ID3D12Device::CreateCommandQueue refused (E_NOTIMPL): a queue type with no queue (bundle or video)" +hr-e-notimpl+))
+        ((>= (isa.dx12::dx12-state-queue-count *d3-dx12*) 8) (d3-put pp 0)
+         (d3-refuse +d3-i-q2+ "d3d12: ID3D12Device::CreateCommandQueue refused (E_NOTIMPL): the reference state has 8 queues" +hr-e-notimpl+))
+        (t (let* ((h (isa.dx12::dx12-register-queue *d3-dx12* (mem-read 32 desc :le) (mem-read 32 (+ desc 4) :le)
+                                                    (mem-read 32 (+ desc 8) :le)))
+                  (o (d3-new +d3-k-queue+ h 0)))
+             (declare (type u64 h o))
+             (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateCommandAllocator: the allocator's type must be DIRECT
+;; [WINE1123] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_allocator_init: the allocator's type must have a queue (else
+;; E_NOTIMPL); the object's payload is its type
 (defun d3-dev-create-alloc (this kind riid pp)
   (declare (type u64 this riid pp) (type u32 kind))
   (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-put pp 0) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CreateCommandAllocator on an object that is no device (refused)" +hr-e-invalidarg+))
-        ((/= kind 0) (d3-put pp 0)
-         (d3-refuse +d3-i-kind+ "d3d12: ID3D12Device::CreateCommandAllocator refused (E_NOTIMPL): only the DIRECT allocator is described" +hr-e-notimpl+))
-        (t (let ((o (d3-new +d3-k-allocator+ 0 0)))
+        ((not (d3-list-type-p kind)) (d3-put pp 0)
+         (d3-refuse +d3-i-kind+ "d3d12: ID3D12Device::CreateCommandAllocator refused (E_NOTIMPL): an allocator type with no queue (bundle or video)" +hr-e-notimpl+))
+        (t (let ((o (d3-new +d3-k-allocator+ kind 0)))
              (declare (type u64 o))
              (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateCommandList: a list is created recording (its type DIRECT);
-;; a second list is refused, and an initial pipeline state is refused (the list keeps none)
+;; [WINE1123] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_list_reset: the allocator must be one, of the list's type
+;; (else E_INVALIDARG)
+(defun d3-alloc-fits (palloc kind)
+  (declare (type u64 palloc) (type u32 kind))
+  (and (= (d3-kind-of palloc) +d3-k-allocator+) (= (d3-payload palloc) kind)))
+
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateCommandList: a list is made, then reset with the
+;; allocator (d3d12_command_list_reset: E_INVALIDARG for none or one of another type), recording; each list is a record
+;; of the reference state (isa.dx12:dx12-register-cmdlist); the 33rd is refused (the reference state has 32), and an
+;; initial pipeline state is refused (the list keeps none)
 (defun d3-dev-create-list (this node kind palloc pinit riid pp)
   (declare (type u64 this palloc pinit riid pp) (type u32 node kind))
   (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-put pp 0) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CreateCommandList on an object that is no device (refused)" +hr-e-invalidarg+))
-        ((/= kind 0) (d3-put pp 0)
-         (d3-refuse +d3-i-ltype+ "d3d12: ID3D12Device::CreateCommandList refused (E_NOTIMPL): only the DIRECT list is described" +hr-e-notimpl+))
+        ((not (d3-list-type-p kind)) (d3-put pp 0)
+         (d3-refuse +d3-i-ltype+ "d3d12: ID3D12Device::CreateCommandList refused (E_NOTIMPL): a list type with no queue (bundle or video)" +hr-e-notimpl+))
+        ((not (d3-alloc-fits palloc kind)) (d3-put pp 0) +hr-e-invalidarg+)
         ((/= pinit 0) (d3-put pp 0)
          (d3-refuse +d3-i-linit+ "d3d12: ID3D12Device::CreateCommandList refused (E_NOTIMPL): an initial pipeline state is not described" +hr-e-notimpl+))
-        ((/= *d3-nl* 0) (d3-put pp 0)
-         (d3-refuse +d3-i-l2+ "d3d12: ID3D12Device::CreateCommandList refused (E_NOTIMPL): one command list is kept (the reference state has one record)" +hr-e-notimpl+))
-        (t (isa.dx12::dx12-cmdlist-open-as *d3-dx12* 0)
-           (let ((o (d3-new +d3-k-list+ 0 0)))
-             (declare (type u64 o))
-             (if (= o 0)
-                 (progn (d3-put pp 0) +hr-e-outofmemory+)
-                 (let ((hr (d3-qi o riid pp)))
-                   (when (= hr 0) (setq *d3-nl* 1))
-                   hr))))))
+        ((>= (isa.dx12::dx12-state-cmdlist-count *d3-dx12*) 32) (d3-put pp 0)
+         (d3-refuse +d3-i-l2+ "d3d12: ID3D12Device::CreateCommandList refused (E_NOTIMPL): the reference state has 32 command lists" +hr-e-notimpl+))
+        (t (let* ((h (isa.dx12::dx12-register-cmdlist *d3-dx12* kind))
+                  (o (d3-new +d3-k-list+ h 0)))
+             (declare (type u64 h o))
+             (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateFence: the fence's initial value and flags; the 33rd fence
 ;; is refused (the reference state has 32)
@@ -114,6 +124,38 @@
                  (let ((o (d3-new +d3-k-resource+ h 0)))
                    (declare (type u64 o))
                    (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))))
+
+;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_resource_Map: the resource must be CPU-accessible (an UPLOAD, 2, or
+;; READBACK, 3, heap; d3d12_resource_is_cpu_accessible), a buffer (a texture is E_INVALIDARG there) and SUB its one
+;; subresource, else E_INVALIDARG; *PDATA (when given) is the buffer's memory. Here that is guest memory the title reads and
+;; writes, committed at the first map (vm-alloc) and kept in the object's fourth word. A CUSTOM heap (4) is refused: its
+;; CPU page property is not described yet.
+(defun d3-r-map (this sub prange pdata)
+  (declare (type u64 this prange pdata) (type u32 sub) (ignore prange))
+  (if (/= (d3-kind-of this) +d3-k-resource+)
+      +hr-e-invalidarg+
+      (let* ((slot (logand (d3-payload this) 31))
+             (htype (aref (isa.dx12::dx12-state-resource-heap-type *d3-dx12*) slot))
+             (dim (aref (isa.dx12::dx12-state-resource-dim *d3-dx12*) slot)))
+        (declare (type u32 slot htype dim))
+        (cond ((= htype 4)
+               (d3-refuse +d3-i-custom+ "d3d12: ID3D12Resource::Map refused (E_NOTIMPL): a CUSTOM heap's CPU page property is not described" +hr-e-notimpl+))
+              ((and (/= htype 2) (/= htype 3)) +hr-e-invalidarg+)
+              ((or (/= dim 1) (/= sub 0)) +hr-e-invalidarg+)
+              (t (let ((mem (mem-read 64 (+ this 24) :le)))
+                   (declare (type u64 mem))
+                   (when (= mem 0)
+                     (setq mem (vm-alloc (max 1 (aref (isa.dx12::dx12-state-resource-width *d3-dx12*) slot))))
+                     (mem-write 64 (+ this 24) mem :le))
+                   (cond ((= mem 0) +hr-e-outofmemory+)
+                         (t (when (/= pdata 0) (mem-write 64 pdata mem :le))
+                            0))))))))
+
+;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_resource_Unmap: a flush of the written range to the GPU's memory;
+;; the mapped memory is the one the bridge reads, so there is nothing to flush (no effect)
+(defun d3-r-unmap (this sub prange)
+  (declare (type u64 this prange) (type u32 sub) (ignore this sub prange))
+  nil)
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateRenderTargetView: the view of the resource RES at DEST
 ;; (a descriptor handle) in the reference's view table; a null desc takes the resource's default view
@@ -310,21 +352,23 @@
   (declare (type u64 this data) (type u32 meta size))
   nil)
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_list_Close: the list's recording ends
+;; [WINE1123] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_list_Close: the list's recording ends (E_FAIL when it is not
+;; recording)
 (defun d3-l-close (this)
   (declare (type u64 this))
   (if (= (d3-kind-of this) +d3-k-list+)
-      (progn (isa.dx12::dx12-cmdlist-close *d3-dx12*) 0)
+      (isa.dx12::dx12-cmdlist-close-at *d3-dx12* (isa.dx12::dx12-cmdlist-slot (d3-payload this)))
       +hr-e-invalidarg+))
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_list_Reset: recording starts again; an initial pipeline state
-;; is refused
+;; [WINE1123] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_list_reset: the allocator must be one, of the list's type
+;; (E_INVALIDARG), and the list closed (E_FAIL); recording starts again; an initial pipeline state is refused
 (defun d3-l-reset (this palloc pinit)
   (declare (type u64 this palloc pinit))
   (cond ((/= (d3-kind-of this) +d3-k-list+) +hr-e-invalidarg+)
+        ((not (d3-alloc-fits palloc (d3-l-type this))) +hr-e-invalidarg+)
         ((/= pinit 0)
          (d3-refuse +d3-i-linit+ "d3d12: ID3D12GraphicsCommandList::Reset refused (E_NOTIMPL): an initial pipeline state is not described" +hr-e-notimpl+))
-        (t (isa.dx12::dx12-cmdlist-reset *d3-dx12*) 0)))
+        (t (isa.dx12::dx12-cmdlist-reset-at *d3-dx12* (isa.dx12::dx12-cmdlist-slot (d3-payload this))))))
 
 ;; [WINESRC] dlls/d3d12/d3d12_main.c, D3D12CreateDevice: an adapter must be the one the bridge made (or null); a minimum
 ;; feature level above the model's is E_INVALIDARG; a null out pointer is S_FALSE (no device made); one device is kept
