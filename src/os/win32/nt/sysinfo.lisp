@@ -822,7 +822,7 @@
 
 ;; [WINESRC] dlls/ntdll/unix/thread.c, NtQueryInformationThread: the classes the PE DLLs ask for
 (defun si-thr-query (handle class info size retp)
-  "NtQueryInformationThread for the current thread (one thread in this kit)"
+  "NtQueryInformationThread for the current thread"
   (declare (type u64 handle class info size retp))
   (cond ((not (si-self-thread-p handle)) (si-refuse "NtQueryInformationThread of another thread"))
         ((= class 0) (si-thr-basic info size retp))
@@ -841,7 +841,7 @@
            (cond ((/= bad 0) bad) (t (put-u64 info *si-thr-start*) (put-u32 retp 8) +status-success+))))
         ((= class 12)
          (let ((bad (si-data-len retp info size 4)))
-           (cond ((/= bad 0) bad) (t (put-u32 info 1) (put-u32 retp 4) +status-success+))))
+           (cond ((/= bad 0) bad) (t (put-u32 info (thread-last-p)) (put-u32 retp 4) +status-success+))))
         ((= class 20)
          (let ((bad (si-data-len retp info size 4)))
            (cond ((/= bad 0) bad) (t (put-u32 info 0) (put-u32 retp 4) +status-success+))))

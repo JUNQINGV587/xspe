@@ -125,3 +125,10 @@ add_test(NAME win32_systz COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/reg.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sysinfo.lisp
          ${CMAKE_CURRENT_LIST_DIR}/systz.lisp)
 set_tests_properties(win32_systz PROPERTIES PASS_REGULAR_EXPRESSION "PASS: time zones and machines" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_lastthr: ThreadAmILastThread from the live threads (nt/thread.lisp, THREAD-LAST-P)
+add_test(NAME win32_lastthr COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${XSPE_CORE} ${XSPE_X86} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp
+         ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/cpu.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/object.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${CMAKE_CURRENT_LIST_DIR}/lastthr.lisp)
+set_tests_properties(win32_lastthr PROPERTIES PASS_REGULAR_EXPRESSION "PASS: last thread" FAIL_REGULAR_EXPRESSION "FAIL:")

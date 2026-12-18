@@ -241,6 +241,17 @@
   (declare (type u64 top))
   (- (logand top (lognot 15)) #x28))
 
+;; [WINE1123] dlls/ntdll/unix/thread.c, NtQueryInformationThread, ThreadAmILastThread (the server's get_thread_info
+;; "last"): the current thread is the process's last one when no other has its state other than exited. Wine's
+;; RtlExitUserThread (dlls/ntdll/thread.c) ends the whole process with the thread's code when it is.
+(defun thread-last-p ()
+  "1 when every thread but the current one has exited, else 0"
+  (let ((r 1))
+    (declare (type u8 r))
+    (dotimes (i *thr-count*)
+      (when (and (/= i *thr-cur*) (/= (aref *thr-state* i) +thr-exited+)) (setq r 0)))
+    r))
+
 (defun thread-yield ()
   "the current thread gives the processor to the next runnable one after its call returns -> 1 when another thread
    runs, 0 when none can (or the call is nested)"
