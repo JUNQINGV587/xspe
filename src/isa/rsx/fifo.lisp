@@ -93,6 +93,8 @@
           (mem-write 32 (+ control 4) next)
           (setq n (+ n 1))
           (setf (rsx-commands rsx) (wrap 32 (+ (rsx-commands rsx) 1))))))
+    (when (or (= (rsx-status rsx) +rsx-idle+) (= (rsx-status rsx) +rsx-spin+))
+      (rsx-stream-flush rsx))
     n))
 
 ;;; ---- static-subset run-time pushbuffer emitter (host role) -----------------------------------------

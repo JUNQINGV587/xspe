@@ -26,3 +26,5 @@ xspe_eval_test(rsx_fp ${XSPE_CORE} ${XSPE_RSX} ${rsx_t}/gta.lisp ${rsx_t}/fp.lis
 xspe_eval_test(rsx_bidir ${XSPE_CORE} ${XSPE_RSX} ${rsx_t}/util.lisp ${rsx_t}/bidir.lisp)
 # declarative RSX & Cell heterogeneous cost models: PPU/SPU/RSX composition, contention, and workload placement
 xspe_eval_test(rsx_cost ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/contend.lisp ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${rsx_t}/cost.lisp)
+# live RSX FIFO -> core:stream-exec / core:streamplan bridge: semaphore elision, coalescing, bubble hoisting, CPU/GPU multiplexing
+xspe_eval_test(rsx_stream ${XSPE_CORE} ${XSPE_RSX} ${rsx_t}/util.lisp ${rsx_t}/stream.lisp)

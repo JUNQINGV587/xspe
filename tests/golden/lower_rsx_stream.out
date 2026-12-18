@@ -1,0 +1,13 @@
+f1-batches: 1
+f1-live: 5
+f1-elided: 1
+f1-coalesced: 1
+f1-hoisted: 1
+f1-ord3-kind: 3
+f1-ord4-kind: 6
+f1-xfer-mode: 3
+f1-xfer-cpu: 321
+f1-xfer-gpu: 191
+f1-saved-pos: 1
+f2-batches: 2
+f2-xfer-mode: 2

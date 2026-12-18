@@ -1,0 +1,11 @@
+=== 1. RSX FIFO frame (cold CPU + warm GPU) ===
+f1: batches=1 live=5 elided=1 coalesced=1 hoisted=1
+f1: kinds=(2 1 5 3 6) xfer-mode=3(321+191) saved>0=T
+=== 2. RSX FIFO frame (hot CPU -> full GPU shove) ===
+f2: xfer-mode=2 gpu=3 split=0
+=== 3. RSX FIFO tight VRAM cap ===
+f3: m0=3(256+256) m1=1 vram-used=262144<=262144
+=== 4. RSX NV4097_WAIT_FOR_IDLE barrier ===
+f4: hoisted=0 kinds=(1 5 6 4 3)
+PASS rsx_stream
+[exit 0]

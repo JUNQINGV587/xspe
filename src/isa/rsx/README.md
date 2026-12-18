@@ -16,6 +16,7 @@ Package `ISA.RSX` (uses `CL` and `CORE`).
 | `package.lisp` | the package and its exports |
 | `defrsx.lisp` | `defmethod-rsx` and friends, the method table, RSX enumerants to canonical codes, RSX formats to VkFormat, guest-memory fields to host fields |
 | `state.lisp` | the machine: method registers, the abstract state, memory windows and the IO map, FIFO and draw state, transform program and constants, display buffers and flips, `rsx-reset`, the event sink `rsx-event` |
+| `stream.lisp` | live RSX FIFO bridge into `core:stream-exec` / `core:streamplan`: records NV4097 draws/clears/backend-syncs, NV406E semaphores, NV0039/NV3089 transfers, and `WAIT_FOR_IDLE` barriers into zero-allocation batches resolved at flip/FIFO boundaries |
 | `nv406e.lisp` | NV406E (the channel): reference, semaphores; the GCM driver's flip methods |
 | `nv4097.lisp` | NV4097 (3D): surfaces, viewport, scissor, depth/stencil, alpha test, blending, raster, vertex and index arrays, draws, clears, programs, semaphores |
 | `vp.lisp`, `fp.lisp` | the vertex and fragment programs as ISAs: encodings, decoders, semantics on the shading machine (`src/core/shade.lisp`), interpreters, assemblers ([docs/shade.md](../../../docs/shade.md)) |

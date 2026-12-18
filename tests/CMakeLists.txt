@@ -1119,6 +1119,8 @@ xspe_lower_test(concplan ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/concplan
 xspe_lower_test(streamplan ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/streamplan.lisp)
 # zero-allocation Data-Oriented GFX command-stream execution bridge (src/core/gfx/streamexec.lisp), lowered to C99
 xspe_lower_test(streamexec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/streamexec.lisp)
+# live RSX FIFO -> core:stream-exec / core:streamplan bridge (src/isa/rsx/stream.lisp), lowered to C99
+xspe_lower_test(rsx_stream ${XSPE_CORE} ${XSPE_RSX} ${CMAKE_CURRENT_SOURCE_DIR}/lower/rsx_stream.lisp)
 # the zero-allocation Data-Oriented Cell (:ppu/:spu/:rsx) runtime dispatcher (src/sys/ps3/cellplan.lisp), lowered to C99
 xspe_lower_test(cell_dispatch ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX}
     ${PROJECT_SOURCE_DIR}/src/sys/ps3/cellplan.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/cell_dispatch.lisp)

@@ -66,6 +66,9 @@
               (mem-write 8 (wrap 32 (+ dst (* b out-inc))) (mem-read 8 (wrap 32 (+ src (* b in-inc)))))))))
     (when (/= value 0)
       (rsx-dma-notify rsx (mreg NV0039_SET_CONTEXT_DMA_NOTIFIES)))
+    (let ((lcnt (mreg NV0039_LINE_COUNT)) (len64 length))
+      (declare (type u64 lcnt len64))
+      (rsx-stream-note-xfer rsx in out (* lcnt len64)))
     (setf (rsx-transfers rsx) (wrap 32 (+ (rsx-transfers rsx) 1)))))
 
 ;;; ---- NV3062 / NV309E: the 2D surfaces the image classes write ----------------------------------------
@@ -289,5 +292,6 @@
                        (unless (and (= op 1) (= px 0))
                          (if (= sbpp 4)
                              (mem-write 32 (wrap 32 (+ drow (* 4 x))) px)
-                             (mem-write 16 (wrap 32 (+ drow (* 2 x))) px))))))))))))))
+                             (mem-write 16 (wrap 32 (+ drow (* 2 x))) px))))))))))
+          (rsx-stream-note-blit rsx src dst w-clip h-clip sbpp (if is-swz 1 0))))))
   (setf (rsx-blits rsx) (wrap 32 (+ (rsx-blits rsx) 1))))

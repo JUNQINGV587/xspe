@@ -566,6 +566,7 @@
         (rsx-note-zpass rsx)
         (setf (rsx-draws rsx) (wrap 32 (+ (rsx-draws rsx) 1)))
         (when (= (rsx-first-draw rsx) 0) (setf (rsx-first-draw rsx) (wrap 32 (+ (rsx-flips rsx) 1))))
+        (rsx-stream-note-draw rsx (rsx-draw-count rsx))
         (rsx-event rsx +rsx-event-draw+)))
     (setf (rsx-draw-open rsx) 0))
   nil)
@@ -586,6 +587,7 @@
       (rsx-note-zpass rsx)
       (setf (rsx-draws rsx) (wrap 32 (+ (rsx-draws rsx) 1)))
       (when (= (rsx-first-draw rsx) 0) (setf (rsx-first-draw rsx) (wrap 32 (+ (rsx-flips rsx) 1))))
+      (rsx-stream-note-draw rsx (rsx-immediate-count rsx))
       (rsx-event rsx +rsx-event-draw+))
     (setf (rsx-immediate-count rsx) 0 (rsx-immediate-lost rsx) 0))
   nil)
@@ -873,11 +875,13 @@
           (gfx-clear-masked gfx 1 i mask (rsx-unorm8 c 16) (rsx-unorm8 c 8) (rsx-unorm8 c 0) (rsx-unorm8 c 24)
                             0.0 0 x y w ht)
           (setf (rsx-clears rsx) (wrap 32 (+ (rsx-clears rsx) 1)))
+          (rsx-stream-note-clear rsx w ht 4)
           (rsx-event rsx +rsx-event-clear+))))
     (let ((aspects (logior (ash (rsx-bit value 0) 1) (ash (rsx-bit value 1) 2))))
       (unless (= aspects 0)
         (gfx-clear gfx aspects 0 0.0 0.0 0.0 0.0 depth stencil x y w ht)
         (setf (rsx-clears rsx) (wrap 32 (+ (rsx-clears rsx) 1)))
+        (rsx-stream-note-clear rsx w ht 4)
         (rsx-event rsx +rsx-event-clear+)))))
 
 ;;; ---- programs --------------------------------------------------------------------------------------
@@ -926,14 +930,18 @@
 
 (defmethod-rsx NV4097_TEXTURE_READ_SEMAPHORE_RELEASE #x1D74 (value)
   "once the textures read so far are fetched: the value at the semaphore"
-  (mem-write 32 (rsx-semaphore-4097 rsx) value))
+  (let ((addr (rsx-semaphore-4097 rsx)))
+    (mem-write 32 addr value)
+    (rsx-stream-note-signal rsx +rsx-q-3d+ addr value)))
 
 (defmethod-rsx NV4097_BACK_END_WRITE_SEMAPHORE_RELEASE #x1D70 (value)
   "once everything before is written: the value, bytes 0 and 2 swapped, at the semaphore"
-  (setf (rsx-sync-addr rsx) 0)
-  (rsx-event rsx +rsx-event-sync+)
-  (mem-write 32 (rsx-semaphore-4097 rsx)
-             (logior (logand value #xFF00FF00) (ash (ldb (byte 8 0) value) 16) (ldb (byte 8 16) value))))
+  (let ((addr (rsx-semaphore-4097 rsx))
+        (swapped (logior (logand value #xFF00FF00) (ash (ldb (byte 8 0) value) 16) (ldb (byte 8 16) value))))
+    (setf (rsx-sync-addr rsx) 0)
+    (rsx-event rsx +rsx-event-sync+)
+    (mem-write 32 addr swapped)
+    (rsx-stream-note-signal rsx +rsx-q-3d+ addr swapped)))
 
 ;;; ---- reports ------------------------------------------------------------------------------------
 ;;;; GET_REPORT writes a 16-byte report: the time (u64), the value (u32), 0
@@ -991,7 +999,8 @@
 (defmethod-rsx NV4097_WAIT_FOR_IDLE #x0110 (value)
   "flush any open draws and ensure preceding writes complete"
   (rsx-flush-draw rsx)
-  (rsx-flush-immediate rsx))
+  (rsx-flush-immediate rsx)
+  (rsx-stream-note-idle rsx))
 
 (defmethods-rsx ((NV4097_SET_OBJECT #x0000) (NV4097_NO_OPERATION #x0100) (NV4097_PM_TRIGGER #x0140)
                  (NV4097_INVALIDATE_ZCULL #x0234) (NV4097_ZCULL_SYNC #x0A1C)

@@ -21,11 +21,15 @@
   (rsx-address rsx (mreg NV406E_SET_CONTEXT_DMA_SEMAPHORE) (mreg NV406E_SEMAPHORE_OFFSET)))
 
 (defmethod-rsx NV406E_SEMAPHORE_ACQUIRE #x0068 (value)
-  (unless (= (mem-read 32 (rsx-semaphore-406e rsx)) value)
-    (setf (rsx-status rsx) +rsx-blocked+)))
+  (let ((addr (rsx-semaphore-406e rsx)))
+    (if (= (mem-read 32 addr) value)
+        (rsx-stream-note-wait rsx +rsx-q-sync+ addr value)
+        (setf (rsx-status rsx) +rsx-blocked+))))
 
 (defmethod-rsx NV406E_SEMAPHORE_RELEASE #x006C (value)
-  (mem-write 32 (rsx-semaphore-406e rsx) value))
+  (let ((addr (rsx-semaphore-406e rsx)))
+    (mem-write 32 addr value)
+    (rsx-stream-note-signal rsx +rsx-q-sync+ addr value)))
 
 ;;; ---- the GCM driver's methods (the hypervisor's, in the real system) --------------------------------
 
@@ -161,7 +165,8 @@
    at it, as at a semaphore"
   (declare (type rsx rsx) (type u32 buffer))
   (if (or (= (rsx-flip-sync rsx) 0) (= (rsx-flip-wait rsx) 2))
-      (progn (setf (rsx-flip-wait rsx) 0)
+      (progn (rsx-stream-flush rsx)
+             (setf (rsx-flip-wait rsx) 0)
              (rsx-flip rsx buffer))
       (setf (rsx-flip-wait rsx) 1 (rsx-status rsx) +rsx-blocked+)))
 

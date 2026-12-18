@@ -51,4 +51,17 @@
     #:rsx-method-cost-class #:rsx-method-cost #:rsx-state-change-plan #:rsx-op-plan
     #:rsx-vp-insn-cost #:rsx-fp-insn-cost #:rsx-transfer-time-ns #:rsx-work-cost-ns
     #:cell-topology-cost #:cell-transfer-entry #:cell-transfer-cost-ns #:cell-sync-cost-ns
-    #:cell-domain-work-cost-ns #:cell-best-domain #:cell-register-pass-host))
+    #:cell-domain-work-cost-ns #:cell-best-domain #:cell-register-pass-host
+    ;; live RSX command-stream resolver bridge over core:stream-exec / streamplan (stream.lisp)
+    #:+rsx-q-3d+ #:+rsx-q-sync+ #:+rsx-q-dma+
+    #:rsx-stream-ctx #:make-rsx-stream-ctx #:rsx-stream
+    #:rss-sx #:rss-tbl #:rss-enabled #:rss-flushed #:rss-next-tag
+    #:rss-cpu-busy-pm #:rss-gpu-busy-pm #:rss-vram-free #:rss-wide-stall-ns #:rss-split-overhead
+    #:rss-batches #:rss-cmds-in #:rss-cmds-live #:rss-elided-syncs #:rss-coalesced-syncs
+    #:rss-hoisted-bubbles #:rss-cpu-dispatches #:rss-gpu-dispatches #:rss-split-dispatches
+    #:rss-cpu-items #:rss-gpu-items #:rss-saved-cost-ns
+    #:rsx-stream-init-table #:rsx-stream-ctx-reset #:rsx-stream-reset #:rsx-stream-configure
+    #:rsx-stream-res-bit #:rsx-stream-mem-of #:rsx-stream-sync-id
+    #:rsx-stream-flush #:rsx-stream-note-clear #:rsx-stream-note-draw
+    #:rsx-stream-note-xfer #:rsx-stream-note-blit #:rsx-stream-note-signal
+    #:rsx-stream-note-wait #:rsx-stream-note-idle #:rsx-stream-verify))
