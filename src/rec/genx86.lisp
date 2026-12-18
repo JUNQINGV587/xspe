@@ -544,7 +544,7 @@
                   word loaded into the result's register (REC-FP-STATUS-CLEAR,
                   REC-FP-STATUS-READ)"
                  (destructuring-bind ((x name) rkind okinds &rest children) (cdr p)
-                   (declare (ignore rkind okinds children))
+                   (declare (ignore rkind children))
                    (let* ((tile (tile-of (second p)))
                           (params (getf tile :params))
                           (widths (getf tile :widths))
@@ -588,8 +588,8 @@
                        (push (form-call (if (eql (getf tile :rwidth) 32) 'isa.x86::vmovd.r32/m32.xmm 'isa.x86::vmovq.r64/m64.xmm)
                                         (list r d))
                              forms))
-                     (loop for a in args for w in widths
-                           unless w do (push `(rec-temp-free ,a ,r) forms))
+                     (loop for a in args for w in widths for k in okinds
+                           unless (or w (and (consp k) (eq (car k) :imm))) do (push `(rec-temp-free ,a ,r) forms))
                      (dolist (x (remove-duplicates (cons d (remove nil xs))))
                        (push `(rec-vtemp-free ,x 255) forms))
                      r)))

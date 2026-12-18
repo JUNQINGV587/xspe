@@ -27,7 +27,8 @@
     #:x86-fp32-to-bf16 #:x86-dpbf16ps #:x86-fp-rndscale #:x86-fp-reduce #:x86-fp-getexp #:x86-fp-getmant
     #:x86-fp-scalef #:x86-fp-fixupimm
     #:+x86-indefinite-f32+ #:+x86-indefinite-f64+ #:x86-fp-indefinite #:x86-cmp-truth-table
-    #:x86-fp-cmp-reset-form #:x86-fp-to-int-reset-form #:x86-fp-invalid-form
+    #:x86-fp-cmp-reset-form #:x86-fp-cmp-imm #:x86-fp-round-reset-form #:x86-fp-round-imm
+    #:x86-fp-to-int-reset-form #:x86-fp-invalid-form
     #:x86-fp-exact-form #:x86-fp-sqrt-exact-form #:x86-fp-fma-exact-form #:x86-fp-cvt-exact-form
     ;; crypto & CRC helpers (aes.lisp)
     #:x86-gf2p8-mul #:x86-gf2p8-inv #:x86-gf2p8-affine #:x86-gf2p8-affine-inv #:x86-sm4-sbox #:x86-crc32

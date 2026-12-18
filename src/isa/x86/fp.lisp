@@ -367,7 +367,24 @@
              (+ (* ,pred 4)
                 (if (= (funord ,fmt ,a ,b) 1) 0
                     (if (= (flt ,fmt ,a ,b) 1) 1
-                        (if (= (feq ,fmt ,a ,b) 1) 2 3)))))))
+                        (if (= (feq ,fmt ,a ,b) 1) 2 3))))))
+
+  (defun x86-fp-cmp-imm (op)
+    "the 3-bit CMPPS/CMPPD imm8 predicate for ordered comparison OP (flt fle feq), or nil"
+    (let ((nibble (case op (flt #b0010) (fle #b0110) (feq #b0100))))
+      (and nibble
+           (loop for k from 0 below 8
+                 when (= (ldb (byte 4 (* 4 k)) (x86-cmp-truth-table)) nibble) return k))))
+
+  (defun x86-fp-round-imm (rm)
+    "rounding mode RM (keyword or core code) as ROUND*/VROUND*'s imm8 (SAE=1, MXCSR=0, RC in bits 1:0), or nil"
+    (case rm ((:rne 0) 8) ((:rdn 4) 9) ((:rup 3) 10) ((:rtz 2) 11) (t nil)))
+
+  (defun x86-fp-round-reset-form (fmt control a)
+    "x86's reset-MXCSR roundToIntegral of A in format FMT under imm8 CONTROL (X86-FP-ROUND):
+     a NaN quieted, else fround-int in imm8[2:0] via #x2340 (0..3 -> :rne/:rdn/:rup/:rtz, 4..7 -> :rne)"
+    `(if (fnan-p ,fmt ,a) (fquiet ,fmt ,a)
+         (fround-int ,fmt (bit-field #x2340 (* 4 (bit-field ,control 0 3)) 4) ,a))))
 
 (defmacro x86-fp-order (fmt a b)
   "0 unordered, 1 A < B, 2 A = B, 3 A > B: core's quiet comparisons"

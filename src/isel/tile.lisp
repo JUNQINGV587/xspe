@@ -1173,7 +1173,7 @@
     (multiple-value-bind (status new-facts)
         (filter-new-range-facts (test-ranges test truth) *range-facts* #'const-range-1-cached)
       (cond ((eq status :contradiction) (values nil nil))
-            ((and new-facts (some (lambda (f) (or (consp (car f)) (mentions-p x (list (car f))))) new-facts))
+            ((and new-facts (labels ((has (e k) (or (equal e k) (and (consp e) (or (has (car e) k) (has (cdr e) k)))))) (some (lambda (f) (has x (car f))) new-facts)))
              (let ((*range-facts* (append new-facts *range-facts*)))
                (cover x kind leaves (make-hash-table :test 'equal))))
             (t (cover x kind leaves memo)))))

@@ -1,4 +1,4 @@
-every feature: 248 scalar float tiles, 180 of them EVEX
+every feature: 252 scalar float tiles, 180 of them EVEX
   addsd.xmm.xmm/m64 :f64 (:f64 :f64) finite (fadd :f64 :rne dest src)
   addss.xmm.xmm/m32 :f32 (:f32 :f32) finite (fadd :f32 :rne dest src)
   cmpsd.xmm.xmm/m64.imm8 :f64 (:f64 :f64 (:imm 8 :zext)) (if (= (bit-at 330697533168417877095751735079329273380 (+ (* (bit-field src2 0 3) 4) (if (= (funord :f64 dest src1) 1) 0 (if (= (flt :f64 dest src1) 1) 1 (if (= (feq :f64 dest src1) 1) 2 3))))) 1) 18446744073709551615 0)
@@ -17,6 +17,8 @@ every feature: 248 scalar float tiles, 180 of them EVEX
   divss.xmm.xmm/m32 :f32 (:f32 :f32) finite (fdiv :f32 :rne dest src)
   mulsd.xmm.xmm/m64 :f64 (:f64 :f64) finite (fmul :f64 :rne dest src)
   mulss.xmm.xmm/m32 :f32 (:f32 :f32) finite (fmul :f32 :rne dest src)
+  roundsd.xmm.xmm/m64.imm8 :f64 (:f64 (:imm 8 :zext)) (if (fnan-p :f64 src1) (fquiet :f64 src1) (fround-int :f64 (bit-field 9024 (* 4 (bit-field src2 0 3)) 4) src1))
+  roundss.xmm.xmm/m32.imm8 :f32 (:f32 (:imm 8 :zext)) (if (fnan-p :f32 src1) (fquiet :f32 src1) (fround-int :f32 (bit-field 9024 (* 4 (bit-field src2 0 3)) 4) src1))
   sqrtsd.xmm.xmm/m64 :f64 (:f64) finite (fsqrt :f64 :rne src)
   sqrtss.xmm.xmm/m32 :f32 (:f32) finite (fsqrt :f32 :rne src)
   subsd.xmm.xmm/m64 :f64 (:f64 :f64) finite (fsub :f64 :rne dest src)
@@ -39,6 +41,8 @@ every feature: 248 scalar float tiles, 180 of them EVEX
   vdivss.xmm.xmm.xmm/m32 :f32 (:f32 :f32) finite (fdiv :f32 :rne src1 src2)
   vmulsd.xmm.xmm.xmm/m64 :f64 (:f64 :f64) finite (fmul :f64 :rne src1 src2)
   vmulss.xmm.xmm.xmm/m32 :f32 (:f32 :f32) finite (fmul :f32 :rne src1 src2)
+  vroundsd.xmm.xmm.xmm/m64.imm8 :f64 (:f64 (:imm 8 :zext)) (if (fnan-p :f64 src2) (fquiet :f64 src2) (fround-int :f64 (bit-field 9024 (* 4 (bit-field src3 0 3)) 4) src2))
+  vroundss.xmm.xmm.xmm/m32.imm8 :f32 (:f32 (:imm 8 :zext)) (if (fnan-p :f32 src2) (fquiet :f32 src2) (fround-int :f32 (bit-field 9024 (* 4 (bit-field src3 0 3)) 4) src2))
   vsqrtsd.xmm.xmm.xmm/m64 :f64 (:f64) finite (fsqrt :f64 :rne src2)
   vsqrtss.xmm.xmm.xmm/m32 :f32 (:f32) finite (fsqrt :f32 :rne src2)
   vsubsd.xmm.xmm.xmm/m64 :f64 (:f64 :f64) finite (fsub :f64 :rne src1 src2)
@@ -247,7 +251,7 @@ every feature: 248 scalar float tiles, 180 of them EVEX
   vfnmsub231ss.xmm.xmm.xmm.rd-sae :f32 (:f32 :f32 :f32) finite (ffma :f32 :rdn (fneg :f32 src2) src3 (fneg :f32 dest))
   vfnmsub231ss.xmm.xmm.xmm.ru-sae :f32 (:f32 :f32 :f32) finite (ffma :f32 :rup (fneg :f32 src2) src3 (fneg :f32 dest))
   vfnmsub231ss.xmm.xmm.xmm.rz-sae :f32 (:f32 :f32 :f32) finite (ffma :f32 :rtz (fneg :f32 src2) src3 (fneg :f32 dest))
-on general registers: 248 tiles, 248 in the scalar tiles
+on general registers: 252 tiles, 252 in the scalar tiles
   (:xmm vaddsd.xmm.xmm.xmm.rz-sae) (if (fnan-p :f64 src1) (fquiet :f64 src1) (if (fnan-p :f64 src2) (fquiet :f64 src2) (if (if (finf-p :f64 src1) (if (finf-p :f64 src2) (/= (fsign :f64 src1) (fsign :f64 src2)) nil) nil) 18444492273895866368 (fadd :f64 :rtz src1 src2)))) widths (64 64) result 64, 3514 units (505 the form alone)
   (:xmm vcvtsi2ss.xmm.xmm.r32.rn-sae) (int-to-f :f32 :rne (sext 32 src2)) widths (nil) result 32, 2009 units (1006 the form alone)
 vaddsd {rz-sae} on a guest register: :reject; on 1.0: 4607182418800017408; vaddss {rz-sae} on 1.0f: :reject
@@ -286,7 +290,7 @@ steps (:cc isa.x86::cmp.r/m64.r64 isa.x86::setb.r/m8):
 steps (:cc isa.x86::cmp.r/m64.r64 isa.x86::cmovb.r64.r/m64):
   (:form isa.x86::cmp.r/m64.r64 :bind ((isa.x86::dest :param pa) (isa.x86::src :param pb)))
   (:form isa.x86::cmovb.r64.r/m64 :to :out :bind ((isa.x86::dest :param dest) (isa.x86::src :param src)))
-without AVX-512F (Zen 3's features): 68 scalar float tiles, 0 of them EVEX
+without AVX-512F (Zen 3's features): 72 scalar float tiles, 0 of them EVEX
 the forms of the EVEX tiles the build CPU runs: 0
 the other tiles, the same: yes
 [exit 0]
