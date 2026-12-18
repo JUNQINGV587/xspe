@@ -232,6 +232,15 @@
         (setq *cpu-rip-set* 1 *thr-switch-pending* 1 *thr-timed-out* 0)
         1)))
 
+(defun thread-yield ()
+  "the current thread gives the processor to the next runnable one after its call returns -> 1 when another thread
+   runs, 0 when none can (or the call is nested)"
+  (let ((n (thread-next)))
+    (declare (type u32 n))
+    (if (and (= *cpu-nested* 0) (< n +max-threads+) (/= n *thr-cur*))
+        (progn (setq *thr-switch-pending* 1) 1)
+        0)))
+
 (defun thread-wake (kind obj)
   "every thread blocked on (KIND OBJ) makes its call again"
   (declare (type u32 kind) (type u64 obj))

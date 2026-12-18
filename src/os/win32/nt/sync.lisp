@@ -368,6 +368,14 @@
   (thread-wake +wait-objects+ 0)
   +status-success+)
 
+;; [WINE1123] dlls/ntdll/unix/sync.c, NtAlertThreadByThreadId: any thread of the process, the caller's or another's:
+;; its alert set and its wait for it ended; a TID that names no thread is STATUS_INVALID_CID
+(defun sy-alert-thread (tid)
+  (declare (type u64 tid))
+  (if (< (thread-index-of tid) +max-threads+)
+      (sy-alert (wrap 32 tid))
+      +sy-status-invalid-cid+))
+
 (defun sy-block-go (kind obj tid s now lim)
   "thread TID (slot S) blocks on (KIND OBJ) for what is left of its deadline, or LIM when that is sooner -> 1 when
    it blocked, else 0 (its state is reset; a wait without a time limit that cannot block is said once)"

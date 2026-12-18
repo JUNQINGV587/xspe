@@ -507,26 +507,26 @@
           ((= us 0) +status-timeout+)
           (t +status-success+))))
 
-;; one thread runs: no other thread can take the processor, so no yield performs a switch (STATUS_NO_YIELD_PERFORMED)
+;; [WINE1123] dlls/ntdll/unix/sync.c, NtYieldExecution: sched_yield; STATUS_SUCCESS when another thread ran, else
+;; STATUS_NO_YIELD_PERFORMED. Here the next runnable thread runs after the call returns (nt/thread.lisp, THREAD-YIELD).
 (defwin32-stdcall "NtYieldExecution" :ret :i32 :args ()
-  +sy-status-no-yield+)
+  (if (= (thread-yield) 1) +status-success+ +sy-status-no-yield+))
 
 (defwin32-stdcall "NtAlertThread" :ret :i32 :args ((handle :addr))
   (let ((tid (thread-current)))
     (cond ((or (= handle +h-thread+) (and (= (obj-kind handle) +obj-thread+) (= (obj-payload handle) tid)))
            (sy-alert tid))
           ((= (obj-kind handle) +obj-thread+)
-           (say 0 "win32: NtAlertThread of another thread: not implemented")
-           +status-not-implemented+)
+           (sy-alert (wrap 32 (obj-payload handle))))
           (t +status-invalid-handle+))))
 
 (defwin32-stdcall "NtTestAlert" :ret :i32 :args ()
   (if (= (sy-alert-take (thread-current)) 1) +status-alerted+ +status-success+))
 
+;; [WINE1123] dlls/ntdll/unix/sync.c, NtAlertThreadByThreadId: the thread TID's wait for its alert
+;; (NtWaitForAlertByThreadId: RtlWaitOnAddress, the critical sections' and SRW locks' waits) ends (nt/sync.lisp)
 (defwin32-stdcall "NtAlertThreadByThreadId" :ret :i32 :args ((tid :addr))
-  (if (= (wrap 32 tid) (thread-current))
-      (sy-alert (thread-current))
-      +sy-status-invalid-cid+))
+  (sy-alert-thread tid))
 
 ;; waits for the thread's own alert (ADDRESS is not used: the alert of the thread is the wait's object)
 (defwin32-stdcall "NtWaitForAlertByThreadId" :ret :i32 :args ((address :addr) (timeout :addr))

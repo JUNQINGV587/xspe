@@ -72,3 +72,12 @@ add_test(NAME win32_stdhand COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/file.lisp ${CMAKE_CURRENT_LIST_DIR}/stdhand.lisp)
 set_tests_properties(win32_stdhand PROPERTIES PASS_REGULAR_EXPRESSION "console line from the guest.*PASS: standard handles"
                      FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_alert: a thread's alert set by another (nt/sync.lisp, SY-ALERT-THREAD) and a yield (nt/thread.lisp, THREAD-YIELD)
+add_test(NAME win32_alert COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${XSPE_CORE} ${XSPE_X86} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp
+         ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/cpu.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/object.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/context.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vm.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sync.lisp
+         ${CMAKE_CURRENT_LIST_DIR}/alert.lisp)
+set_tests_properties(win32_alert PROPERTIES PASS_REGULAR_EXPRESSION "PASS: alerts and yields" FAIL_REGULAR_EXPRESSION "FAIL:")
