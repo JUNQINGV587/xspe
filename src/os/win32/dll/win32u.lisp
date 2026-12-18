@@ -34,37 +34,55 @@
   (wnd-unregister name instance client-menu-name))
 ;; [WINESRC] dlls/win32u/class.c, NtUserGetClassInfoEx
 (defwin32-stdcall "NtUserGetClassInfoEx" :ret :u16 :args ((instance :addr) (name :addr) (wc :addr) (menu-name :addr) (ansi :i32)) :win-ret win-atom :win-args (win-hinstance win-unicode_string* win-wndclassexw* win-struct-client_menu_name* win-bool)
-  (wnd-class-info instance name wc menu-name ansi))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((ansi (sext 32 (wrap 32 ansi))))
+    (wnd-class-info instance name wc menu-name ansi)))
 ;; [WINESRC] dlls/win32u/class.c, NtUserGetClassName
 (defwin32-stdcall "NtUserGetClassName" :ret :i32 :args ((hwnd :addr) (real :i32) (name :addr)) :win-ret win-int :win-args (win-hwnd win-bool win-unicode_string*)
-  (wnd-class-name-get hwnd name))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((real (sext 32 (wrap 32 real))))
+    (wnd-class-name-get hwnd name)))
 ;; [WINESRC] dlls/win32u/window.c, NtUserCreateWindowEx (the version, the params and the flags: not used yet, see nt/wnd.lisp)
 (defwin32-stdcall "NtUserCreateWindowEx" :ret :addr :args ((ex-style :u32) (class-name :addr) (version :addr) (window-name :addr) (style :u32) (x :i32) (y :i32) (cx :i32) (cy :i32) (parent :addr) (menu :addr) (instance :addr) (params :addr) (flags :u32) (client-instance :addr) (class :addr) (ansi :i32)) :win-ret win-hwnd :win-args (win-dword win-unicode_string* win-unicode_string* win-unicode_string* win-dword win-int win-int win-int win-int win-hwnd win-hmenu win-hinstance win-void* win-dword win-hinstance win-wchar* win-bool)
-  (wnd-create ex-style style class-name window-name x y cx cy parent menu instance client-instance ansi))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((x (sext 32 (wrap 32 x))) (y (sext 32 (wrap 32 y))) (cx (sext 32 (wrap 32 cx))) (cy (sext 32 (wrap 32 cy))) (ansi (sext 32 (wrap 32 ansi))))
+    (wnd-create ex-style style class-name window-name x y cx cy parent menu instance client-instance ansi)))
 ;; [WINESRC] dlls/win32u/window.c, NtUserDestroyWindow
 (defwin32-stdcall "NtUserDestroyWindow" :ret :i32 :args ((hwnd :addr)) :win-ret win-bool :win-args (win-hwnd)
   (wnd-destroy hwnd))
 ;; [WINESRC] dlls/win32u/window.c, NtUserShowWindow
 (defwin32-stdcall "NtUserShowWindow" :ret :i32 :args ((hwnd :addr) (cmd :i32)) :win-ret win-bool :win-args (win-hwnd win-int)
-  (wnd-show hwnd cmd))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((cmd (sext 32 (wrap 32 cmd))))
+    (wnd-show hwnd cmd)))
 ;; [WINESRC] dlls/win32u/window.c, NtUserSetWindowPos
 (defwin32-stdcall "NtUserSetWindowPos" :ret :i32 :args ((hwnd :addr) (after :addr) (x :i32) (y :i32) (cx :i32) (cy :i32) (flags :u32)) :win-ret win-bool :win-args (win-hwnd win-hwnd win-int win-int win-int win-int win-uint)
-  (wnd-set-pos hwnd after x y cx cy flags))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((x (sext 32 (wrap 32 x))) (y (sext 32 (wrap 32 y))) (cx (sext 32 (wrap 32 cx))) (cy (sext 32 (wrap 32 cy))))
+    (wnd-set-pos hwnd after x y cx cy flags)))
 ;; [WINESRC] dlls/win32u/window.c, NtUserMoveWindow
 (defwin32-stdcall "NtUserMoveWindow" :ret :i32 :args ((hwnd :addr) (x :i32) (y :i32) (cx :i32) (cy :i32) (repaint :i32)) :win-ret win-bool :win-args (win-hwnd win-int win-int win-int win-int win-bool)
-  (wnd-move hwnd x y cx cy repaint))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((x (sext 32 (wrap 32 x))) (y (sext 32 (wrap 32 y))) (cx (sext 32 (wrap 32 cx))) (cy (sext 32 (wrap 32 cy))) (repaint (sext 32 (wrap 32 repaint))))
+    (wnd-move hwnd x y cx cy repaint)))
 ;; [WINESRC] dlls/win32u/window.c, NtUserGetAncestor
 (defwin32-stdcall "NtUserGetAncestor" :ret :addr :args ((hwnd :addr) (type :u32)) :win-ret win-hwnd :win-args (win-hwnd win-uint)
   (wnd-ancestor hwnd type))
 ;; [WINESRC] dlls/win32u/window.c, NtUserInternalGetWindowText
 (defwin32-stdcall "NtUserInternalGetWindowText" :ret :i32 :args ((hwnd :addr) (text :addr) (count :i32)) :win-ret win-int :win-args (win-hwnd win-wchar* win-int)
-  (wnd-text-get hwnd text count))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((count (sext 32 (wrap 32 count))))
+    (wnd-text-get hwnd text count)))
 ;; [WINESRC] dlls/win32u/window.c, NtUserSetWindowLong (the style, the owner, the proc and the extra bytes; see nt/wnd.lisp)
 (defwin32-stdcall "NtUserSetWindowLong" :ret :i32 :args ((hwnd :addr) (offset :i32) (newval :i32) (ansi :i32)) :win-ret win-long :win-args (win-hwnd win-int win-long win-bool)
-  (wnd-set-long hwnd offset 4 (ldb (byte 32 0) newval)))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((offset (sext 32 (wrap 32 offset))) (newval (sext 32 (wrap 32 newval))) (ansi (sext 32 (wrap 32 ansi))))
+    (wnd-set-long hwnd offset 4 (ldb (byte 32 0) newval))))
 ;; [WINESRC] dlls/win32u/window.c, NtUserSetWindowLongPtr
 (defwin32-stdcall "NtUserSetWindowLongPtr" :ret :i64 :args ((hwnd :addr) (offset :i32) (newval :i64) (ansi :i32)) :win-ret win-long_ptr :win-args (win-hwnd win-int win-long_ptr win-bool)
-  (wnd-set-long hwnd offset 8 (ldb (byte 64 0) newval)))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((offset (sext 32 (wrap 32 offset))) (ansi (sext 32 (wrap 32 ansi))))
+    (wnd-set-long hwnd offset 8 (ldb (byte 64 0) newval))))
 ;; [WINESRC] dlls/win32u/input.c, NtUserGetForegroundWindow
 (defwin32-stdcall "NtUserGetForegroundWindow" :ret :addr :args () :win-ret win-hwnd :win-args ()
   *wnd-foreground*)
@@ -91,7 +109,9 @@
   (msg-post-message hwnd msg wparam (ldb (byte 64 0) lparam)))
 ;; [WINESRC] dlls/win32u/message.c, NtUserPostQuitMessage
 (defwin32-stdcall "NtUserPostQuitMessage" :ret :i32 :args ((exit-code :i32)) :win-ret win-bool :win-args (win-int)
-  (msg-post-quit (ldb (byte 32 0) exit-code)))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((exit-code (sext 32 (wrap 32 exit-code))))
+    (msg-post-quit (ldb (byte 32 0) exit-code))))
 ;; [WINESRC] dlls/win32u/message.c, NtUserPostThreadMessage
 (defwin32-stdcall "NtUserPostThreadMessage" :ret :i32 :args ((thread :u32) (msg :u32) (wparam :u64) (lparam :i64)) :win-ret win-bool :win-args (win-dword win-uint win-wparam win-lparam)
   (msg-post-thread thread msg wparam (ldb (byte 64 0) lparam)))
@@ -106,10 +126,14 @@
   (msg-queue-status flags))
 ;; [WINESRC] dlls/win32u/input.c, NtUserGetKeyState
 (defwin32-stdcall "NtUserGetKeyState" :ret :i16 :args ((vkey :i32)) :win-ret win-short :win-args (win-int)
-  (progn (msg-pump) (msg-key-state (logand vkey #xFF))))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((vkey (sext 32 (wrap 32 vkey))))
+    (progn (msg-pump) (msg-key-state (logand vkey #xFF)))))
 ;; [WINESRC] dlls/win32u/input.c, NtUserGetAsyncKeyState
 (defwin32-stdcall "NtUserGetAsyncKeyState" :ret :i16 :args ((key :i32)) :win-ret win-short :win-args (win-int)
-  (progn (msg-pump) (msg-async-state key)))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((key (sext 32 (wrap 32 key))))
+    (progn (msg-pump) (msg-async-state key))))
 ;; [WINESRC] dlls/win32u/input.c, NtUserGetKeyboardState
 (defwin32-stdcall "NtUserGetKeyboardState" :ret :i32 :args ((state :addr)) :win-ret win-bool :win-args (win-byte*)
   (progn (msg-pump) (msg-keyboard-state state)))
@@ -118,7 +142,9 @@
   (progn (msg-pump) (msg-get-cursor-pos pt)))
 ;; [WINESRC] dlls/win32u/input.c, NtUserSetCursorPos
 (defwin32-stdcall "NtUserSetCursorPos" :ret :i32 :args ((x :i32) (y :i32)) :win-ret win-bool :win-args (win-int win-int)
-  (progn x y (msg-set-cursor-pos)))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((x (sext 32 (wrap 32 x))) (y (sext 32 (wrap 32 y))))
+    (progn x y (msg-set-cursor-pos))))
 ;; [WINESRC] dlls/win32u/input.c, NtUserSetCapture
 (defwin32-stdcall "NtUserSetCapture" :ret :addr :args ((hwnd :addr)) :win-ret win-hwnd :win-args (win-hwnd)
   (msg-set-capture hwnd))
@@ -127,7 +153,9 @@
   (msg-release-capture))
 ;; [WINESRC] dlls/win32u/cursoricon.c, NtUserShowCursor
 (defwin32-stdcall "NtUserShowCursor" :ret :i32 :args ((show :i32)) :win-ret win-int :win-args (win-bool)
-  (msg-show-cursor show))
+  ;; the :i32 arguments as signed 32-bit values (the hook gives each as a u64, sign-extended)
+  (let ((show (sext 32 (wrap 32 show))))
+    (msg-show-cursor show)))
 ;; [WINESRC] dlls/win32u/cursoricon.c, NtUserSetCursor
 (defwin32-stdcall "NtUserSetCursor" :ret :addr :args ((cursor :addr)) :win-ret win-hcursor :win-args (win-hcursor)
   (msg-set-cursor cursor))

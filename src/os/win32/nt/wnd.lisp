@@ -383,9 +383,12 @@
   (declare (type u32 s) (type s32 left top width height))
   (let ((w (max 0 width)) (h (max 0 height)))
     (declare (type s32 w h))
-    (setf (aref *wn-left* s) left (aref *wn-top* s) top
-          (aref *wn-right* s) (min #x7FFFFFFF (+ left w))
-          (aref *wn-bottom* s) (min #x7FFFFFFF (+ top h)))
+    ;; the sums in 64 bits: a left near 7FFFFFFFh and a width overflow 32
+    (let ((r (+ (sext 64 (wrap 32 left)) w)) (b (+ (sext 64 (wrap 32 top)) h)))
+      (declare (type (signed-byte 64) r b))
+      (setf (aref *wn-left* s) left (aref *wn-top* s) top
+            (aref *wn-right* s) (sext 32 (wrap 32 (min #x7FFFFFFF r)))
+            (aref *wn-bottom* s) (sext 32 (wrap 32 (min #x7FFFFFFF b)))))
     nil))
 
 ;; [WINESRC] dlls/win32u/window.c, NtUserCreateWindowEx (the client size of the window)
