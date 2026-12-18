@@ -38,7 +38,7 @@
 (defconstant +d3-nref+ 864)
 (defconstant +d3-chunk+ 65536)
 (defconstant +d3-obj-size+ 32)
-(defconstant +d3-kinds+ 14)
+(defconstant +d3-kinds+ 20)
 ;; the object kinds: the index of each in d3dvt.lisp's D3-VT-MAKE, and in the vtable cache
 (defconstant +d3-k-device+ 0)
 (defconstant +d3-k-queue+ 1)
@@ -54,6 +54,12 @@
 (defconstant +d3-k-d11context+ 11)           ; its immediate ID3D11DeviceContext4, its payload the D3D11 device
 (defconstant +d3-k-on12+ 12)                 ; its ID3D11On12Device2, its payload the D3D11 device
 (defconstant +d3-k-dxgidev+ 13)              ; its IDXGIDevice3, its payload the D3D11 device
+(defconstant +d3-k-blob+ 14)                 ; ID3DBlob (d3droot.lisp), its payload the blob's record (the data, the size)
+(defconstant +d3-k-rootsig+ 15)              ; ID3D12RootSignature (d3droot.lisp), its payload the parsed description's record
+(defconstant +d3-k-pso+ 16)                  ; ID3D12PipelineState (d3dpso.lisp), its payload its record
+(defconstant +d3-k-queryheap+ 17)            ; ID3D12QueryHeap (d3droot.lisp), its payload its record (type, count, node mask)
+(defconstant +d3-k-cmdsig+ 18)               ; ID3D12CommandSignature (d3droot.lisp), its payload its record (the arguments)
+(defconstant +d3-k-memheap+ 19)              ; ID3D12Heap (d3droot.lisp), its payload its record (the desc and the memory)
 (defconstant +d3-k-none+ 99)
 (defconstant +d3-rtv-kind+ 4)                ; the view kinds of dx12-view-put (defdx12.lisp)
 (defconstant +d3-dxgi-rgba8+ 28)             ; DXGI_FORMAT_R8G8B8A8_UNORM ([WINESRC] include/dxgiformat.idl)
@@ -108,6 +114,12 @@
 (defconstant +d3-i-dxdev+ 523)               ; IDXGIDevice: CreateSurface, residency, priority, offers
 (defconstant +d3-i-d11two+ 521)              ; D3D11On12CreateDevice: a second D3D11 device
 (defconstant +d3-i-protect+ 520)             ; RegisterHardwareContentProtectionTeardownStatusEvent: no content protection
+;; the refusals of the root signatures, heaps, query heaps and command signatures (d3droot.lisp, d3dpso.lisp)
+(defconstant +d3-i-placed+ 580)              ; CreatePlacedResource at an offset not aligned to the placement alignment (vkd3d: FIXME)
+(defconstant +d3-i-alloc-fmt+ 581)           ; GetResourceAllocationInfo of a texture format with no element size here
+(defconstant +d3-i-qso+ 582)                 ; CreateQueryHeap of SO_STATISTICS (transform feedback; vkd3d: E_NOTIMPL)
+(defconstant +d3-i-sererr+ 583)              ; a serializer's failure with an error blob asked: the message text is not made
+(defconstant +d3-i-cached+ 584)              ; ID3D12PipelineState::GetCachedBlob: no cached blob is kept
 ;; the recorded commands (d3dcmd.lisp)
 (defconstant +d3-i-cmdfull+ 550)             ; a command list's stream is full (1000 records) or has no memory: not recorded
 (defconstant +d3-i-cmdclosed+ 551)           ; a command recorded into a list that is not recording: not recorded
@@ -151,7 +163,7 @@
 
 (declaim (type (simple-array u32 (864)) *d3-refused*)
          (type (simple-array u8 (864)) *d3-said*)
-         (type (simple-array u64 (14)) *d3-vts*)
+         (type (simple-array u64 (20)) *d3-vts*)
          (type u64 *d3-chunk-next* *d3-chunk-end* *d3-dev* *d3-adapter* *d3-sc* *d3-sc-d1* *d3-sc-hwnd*
                *d3-presents* *d3-shown*)
          (type u32 *d3-ndev* *d3-res-why* *d3-sc-idx* *d3-sc-windowed*))
@@ -161,7 +173,7 @@
 (defparameter *d3-gfx* (make-gfx))
 (defparameter *d3-refused* (make-array 864 :element-type 'u32 :initial-element 0))
 (defparameter *d3-said* (make-array 864 :element-type 'u8 :initial-element 0))
-(defparameter *d3-vts* (make-array 14 :element-type 'u64 :initial-element 0))
+(defparameter *d3-vts* (make-array 20 :element-type 'u64 :initial-element 0))
 (defparameter *d3-res-why* 0)               ; why d3-res-make made no record (d3dres.lisp): 1 the format, 2 memory
 (defparameter *d3-d11dev* 0)                ; D3D11On12's device, its immediate context and its ID3D11On12Device (d3d11.lisp)
 (defparameter *d3-d11ctx* 0)
@@ -322,6 +334,19 @@
   (declare (type u64 obj))
   (mem-read 64 (+ obj 8) :le))
 
+; [WINE1123] include/d3d12.idl: ID3D12Object (c4fec28f-...) and ID3D12DeviceChild (905db94b-...), the bases of the D3D12 objects
+(defun d3-object-iid-p (riid)
+  "T when RIID is ID3D12Object or ID3D12DeviceChild"
+  (declare (type u64 riid))
+  (or (d3-guid-is riid "c4fec28f-7966-4e95-9f94-f431cb56c3b8")
+      (d3-guid-is riid "905db94b-a00c-4140-9df5-2b64ca9ea357")))
+
+; [WINE1123] include/d3d12.idl: ID3D12Pageable (63ee58fb-...) is ID3D12DeviceChild's, and the base of the pageable objects
+(defun d3-pageable-iid-p (riid)
+  "T when RIID is ID3D12Pageable, or one of d3-object-iid-p's"
+  (declare (type u64 riid))
+  (or (d3-guid-is riid "63ee58fb-1268-4835-86da-f008ce62f0d6") (d3-object-iid-p riid)))
+
 ; [WINESRC] include/d3d12.idl and include/dxgi.idl, the IIDs of each interface; the lists of Wine's QueryInterface (dlls/dxgi/factory.c, dlls/dxgi/swapchain.c)
 (defun d3-accepts (kind riid payload)
   "T when an object of KIND and PAYLOAD gives the interface RIID: IUnknown, and its own IID (the lists of Wine's
@@ -374,6 +399,19 @@
              (d3-guid-is riid "a8be2ac4-199f-4946-b331-79599fb98de7")
              (d3-guid-is riid "94d99bdb-f1f8-4ab0-b236-7da0170edab1")
              (d3-guid-is riid "3d585d5a-bd4a-489e-b1f4-3dbcb6452ffb")))
+        ;; the D3D12 objects of d3droot.lisp and d3dpso.lisp: their own IID and their bases ([WINE1123] include/d3d12.idl:
+        ;; ID3D12Object c4fec28f, ID3D12DeviceChild 905db94b, ID3D12Pageable 63ee58fb); ID3DBlob ([WINE1123] include/d3dcommon.idl)
+        ((= kind +d3-k-blob+) (d3-guid-is riid "8ba5fb08-5195-40e2-ac58-0d989c3a0102"))
+        ((= kind +d3-k-rootsig+)
+         (or (d3-guid-is riid "c54a6b66-72df-4ee8-8be5-a946a1429214") (d3-object-iid-p riid)))
+        ((= kind +d3-k-pso+)
+         (or (d3-guid-is riid "765a30f3-f624-4c6f-a828-ace948622445") (d3-pageable-iid-p riid)))
+        ((= kind +d3-k-queryheap+)
+         (or (d3-guid-is riid "0d9658ae-ed45-469e-a61d-970ec583cab4") (d3-pageable-iid-p riid)))
+        ((= kind +d3-k-cmdsig+)
+         (or (d3-guid-is riid "c36a797c-ec80-4f0a-8985-a7b2475082d1") (d3-pageable-iid-p riid)))
+        ((= kind +d3-k-memheap+)
+         (or (d3-guid-is riid "6b3b2502-6e51-45b3-90ee-9884265e8df3") (d3-pageable-iid-p riid)))
         (t nil)))
 
 ; [WINESRC] include/unknwn.idl, IUnknown::QueryInterface; the out pointer is set to null on a refusal (E_NOINTERFACE)

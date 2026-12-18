@@ -641,6 +641,79 @@
       nil)
     v))
 
+;; the slots 0 to 7 of an ID3D12DeviceChild-level object: IUnknown (0 to 2), ID3D12Object (3 to 6), ID3D12DeviceChild (7);
+;; the bases in the order of Wine's IDL ([WINE1123] include/d3d12.idl: ID3D12Object, ID3D12DeviceChild)
+(defun d3-vt-base-object (v)
+  "the slots 0 to 7 of the vtable V: IUnknown, ID3D12Object and ID3D12DeviceChild"
+  (declare (type u64 v))
+  (d3-slot v 0 (d3-thunk "d3d12.dll" "$d3d$QueryInterface"))
+  (d3-slot v 1 (d3-thunk "d3d12.dll" "$d3d$AddRef"))
+  (d3-slot v 2 (d3-thunk "d3d12.dll" "$d3d$Release"))
+  (d3-slot v 3 (d3-thunk "d3d12.dll" "$d3d$Object$GetPrivateData"))
+  (d3-slot v 4 (d3-thunk "d3d12.dll" "$d3d$Object$SetPrivateData"))
+  (d3-slot v 5 (d3-thunk "d3d12.dll" "$d3d$Object$SetPrivateDataInterface"))
+  (d3-slot v 6 (d3-thunk "d3d12.dll" "$d3d$Object$SetName"))
+  (d3-slot v 7 (d3-thunk "d3d12.dll" "$d3d$DeviceChild$GetDevice"))
+  nil)
+
+;; the blob vtable: 5 slots, ID3DBlob's ([WINE1123] include/d3dcommon.idl: ID3D10Blob, IUnknown and two methods)
+(defun d3-vt-blob ()
+  "the ID3DBlob vtable made -> its address, 0 when the heap has none"
+  (let ((v (d3-alloc 40)))
+    (declare (type u64 v))
+    (when (/= v 0)
+      (d3-slot v 0 (d3-thunk "d3d12.dll" "$d3d$QueryInterface"))
+      (d3-slot v 1 (d3-thunk "d3d12.dll" "$d3d$AddRef"))
+      (d3-slot v 2 (d3-thunk "d3d12.dll" "$d3d$Release"))
+      (d3-slot v 3 (d3-thunk "d3d12.dll" "$d3d$Blob$GetBufferPointer"))
+      (d3-slot v 4 (d3-thunk "d3d12.dll" "$d3d$Blob$GetBufferSize"))
+      nil)
+    v))
+
+;; the root signature vtable: 8 slots, ID3D12RootSignature's ([WINE1123] include/d3d12.idl: no method of its own)
+(defun d3-vt-rootsig ()
+  "the ID3D12RootSignature vtable made -> its address, 0 when the heap has none"
+  (let ((v (d3-alloc 64)))
+    (declare (type u64 v))
+    (when (/= v 0) (d3-vt-base-object v))
+    v))
+
+;; the pipeline state vtable: 9 slots, ID3D12PipelineState's ([WINE1123] include/d3d12.idl: GetCachedBlob last)
+(defun d3-vt-pso ()
+  "the ID3D12PipelineState vtable made -> its address, 0 when the heap has none"
+  (let ((v (d3-alloc 72)))
+    (declare (type u64 v))
+    (when (/= v 0)
+      (d3-vt-base-object v)
+      (d3-slot v 8 (d3-thunk "d3d12.dll" "$d3d$PipelineState$GetCachedBlob")))
+    v))
+
+;; the query heap vtable: 8 slots, ID3D12QueryHeap's ([WINE1123] include/d3d12.idl: no method of its own)
+(defun d3-vt-queryheap ()
+  "the ID3D12QueryHeap vtable made -> its address, 0 when the heap has none"
+  (let ((v (d3-alloc 64)))
+    (declare (type u64 v))
+    (when (/= v 0) (d3-vt-base-object v))
+    v))
+
+;; the command signature vtable: 8 slots, ID3D12CommandSignature's ([WINE1123] include/d3d12.idl: no method of its own)
+(defun d3-vt-cmdsig ()
+  "the ID3D12CommandSignature vtable made -> its address, 0 when the heap has none"
+  (let ((v (d3-alloc 64)))
+    (declare (type u64 v))
+    (when (/= v 0) (d3-vt-base-object v))
+    v))
+
+;; the heap vtable: 9 slots, ID3D12Heap's ([WINE1123] include/d3d12.idl: GetDesc after the pageable's bases)
+(defun d3-vt-memheap ()
+  "the ID3D12Heap vtable made -> its address, 0 when the heap has none"
+  (let ((v (d3-alloc 72)))
+    (declare (type u64 v))
+    (when (/= v 0)
+      (d3-vt-base-object v)
+      (d3-slot v 8 (d3-thunk "d3d12.dll" "$d3d$Heap$GetDesc")))
+    v))
+
 (defun d3-vt-make (kind)
   "the vtable of KIND (d3dobj.lisp: +d3-k-...+) made -> its address, 0 when none"
   (declare (type u32 kind))
@@ -658,6 +731,12 @@
     (11 (d3-vt-d11context))
     (12 (d3-vt-on12))
     (13 (d3-vt-dxgidev))
+    (14 (d3-vt-blob))
+    (15 (d3-vt-rootsig))
+    (16 (d3-vt-pso))
+    (17 (d3-vt-queryheap))
+    (18 (d3-vt-cmdsig))
+    (19 (d3-vt-memheap))
     (9 (d3-vt-swapchain))
     (t 0)))
 
