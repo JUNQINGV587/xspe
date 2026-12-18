@@ -212,7 +212,7 @@
                ,@(when cache `((setf (pc-tex-uploads ,cache) (+ (pc-tex-uploads ,cache) 1))))
                1))))))
 
-(defun present-vk-view-type (kind)
+(defun present-tex-view-type (kind)
   "Vulkan VkImageViewType corresponding to abstract gfx texture-kind KIND."
   (declare (type u8 kind))
   (cond ((gfx-texture-cube-p kind) (vk-value VK_IMAGE_VIEW_TYPE_CUBE))
@@ -221,7 +221,7 @@
         ((gfx-texture-3d-p kind) (vk-value VK_IMAGE_VIEW_TYPE_3D))
         (t (vk-value VK_IMAGE_VIEW_TYPE_2D))))
 
-(defun present-vk-tex-aspect (depth reads-stencil)
+(defun present-tex-aspect (depth reads-stencil)
   "Vulkan VkImageAspectFlags for a sampled texture view (DEPTH and READS-STENCIL are 0/1)."
   (declare (type u8 depth reads-stencil))
   (cond ((/= reads-stencil 0) (vk-value VK_IMAGE_ASPECT_STENCIL_BIT))
@@ -236,7 +236,7 @@
                (= vkf (vk-value VK_FORMAT_D32_SFLOAT_S8_UINT))))
       1 0))
 
-(defun present-vk-resolve-tex-format (p code taddr image srgb-flag d24s8-alias-p)
+(defun present-resolve-tex-format (p code taddr image srgb-flag d24s8-alias-p)
   "Resolve Vulkan format for guest texture format CODE at TADDR / IMAGE with SRGB-FLAG and optional
    D24S8-ALIAS-P (1 allows aliasing a D24_UNORM_S8_UINT render target) -> (values vkf depth has-stencil)."
   (declare (type present p) (type u32 code image) (type u64 taddr) (type u8 srgb-flag d24s8-alias-p))
@@ -346,7 +346,7 @@
       (host-vkp-texture-copy-box image level layer 0 y-base z-base w h d-slice dst 0))
   image)
 
-(defun present-vk-tex-rt-lookup (p gfx taddr kind w h d layers eff-levels host-vkf bpp corner d24s8-alias-p)
+(defun present-tex-rt-lookup (p gfx taddr kind w h d layers eff-levels host-vkf bpp corner d24s8-alias-p)
   "Check if TADDR matches an active Vulkan render target (2D-array, 2D full/corner, or crop) -> (values hit image)."
   (declare (type present p) (type gfx gfx) (type u64 taddr)
            (type u8 kind d24s8-alias-p)
@@ -365,13 +365,13 @@
         (when (and (gfx-texture-d2-array-p kind) (= d 1) (= eff-levels 1) (/= tvkf 0) (= tvkf alias-vkf)
                    (= w rw) (= h rh) (<= layers rlayers)
                    (not (rtcache-attached-p gfx rt-image nil)))
-          (return-from present-vk-tex-rt-lookup (values 1 rt-image)))
+          (return-from present-tex-rt-lookup (values 1 rt-image)))
         (when (and (= kind (gfx-code texture-kind d2)) (= d 1) (= eff-levels 1)
                    (/= tvkf 0) (= tvkf alias-vkf) (<= w rw) (<= h rh))
           (when (and (or (and (= w rw) (= h rh)) (= corner 1))
                      (not (rtcache-attached-p gfx rt-image nil)))
-            (return-from present-vk-tex-rt-lookup (values 1 rt-image)))
-          (return-from present-vk-tex-rt-lookup
+            (return-from present-tex-rt-lookup (values 1 rt-image)))
+          (return-from present-tex-rt-lookup
             (values 1 (present-vkcache-target-crop p rt-image w h alias-vkf bpp)))))))
   (values 0 0))
 
@@ -398,7 +398,7 @@
 
 ;;; ---- parameterized region upload & mip/slice/band orchestration macros --------------------------------------
 
-(defmacro present-vk-upload-region-body
+(defmacro present-upload-region-body
     ((p image gva code host-vkf dec-kind out-bpp tx-mode host-bpp bpp w h
       base-w base-h base-d layers-total levels-total tex-flags level layer
       d-slice y-base z-base reg-size lin-bytes dec-bytes repack-bytes
@@ -507,7 +507,7 @@
                                             (vk-value VK_IMAGE_ASPECT_STENCIL_BIT)))))
            img)))))
 
-(defmacro present-vk-tex-cache-sync
+(defmacro present-tex-cache-sync
     ((p gva code vkf host-vkf dec-kind out-bpp tx-mode host-bpp bpp comps fmt-bh
       is-3d layers w h d wb rows bl bl-flag eff-levels bh bd pitch
       layout tile-key tex-flags srgb-astc st-off

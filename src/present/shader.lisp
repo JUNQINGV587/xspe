@@ -276,7 +276,7 @@
         (setq k (+ k 1))))
     writes))
 
-(defun present-vk-tex-swizzle (code g u rtt)
+(defun present-tex-swizzle (code g u rtt)
   "view component mapping word for texture unit U: its swizzle over format CODE's channels through
    VK-TEXTURE-CHANNEL (or raw channels when RTT = 1)"
   (declare (type u32 code) (type gfx g) (type u8 u) (type u1 rtt))

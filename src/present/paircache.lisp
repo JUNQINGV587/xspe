@@ -544,9 +544,9 @@
                       (aref (pc-views ,cv) ,uv)
                       (pair-view-of ,cv ,pv ,img ,vk (vk-value VK_IMAGE_VIEW_TYPE_2D)
                                     ,(if depth-rtt
-                                         `(if (/= ,dp 0) (present-vk-depth-swizzle (present-vk-tex-swizzle 0 ,gv ,uv 1))
-                                              (present-vk-tex-swizzle 0 ,gv ,uv 1))
-                                         `(present-vk-tex-swizzle 0 ,gv ,uv 1))
+                                         `(if (/= ,dp 0) (present-vk-depth-swizzle (present-tex-swizzle 0 ,gv ,uv 1))
+                                              (present-tex-swizzle 0 ,gv ,uv 1))
+                                         `(present-tex-swizzle 0 ,gv ,uv 1))
                                     ,(if depth-rtt
                                          `(if (/= ,dp 0) (vk-value VK_IMAGE_ASPECT_DEPTH_BIT) (vk-value VK_IMAGE_ASPECT_COLOR_BIT))
                                          `(vk-value VK_IMAGE_ASPECT_COLOR_BIT))
@@ -571,7 +571,7 @@
                                                  (allow-cube
                                                   `(if (/= ,cb 0) (vk-value VK_IMAGE_VIEW_TYPE_CUBE) (vk-value VK_IMAGE_VIEW_TYPE_2D)))
                                                  (t `(vk-value VK_IMAGE_VIEW_TYPE_2D)))
-                                          (present-vk-tex-swizzle ,code ,gv ,uv 0)
+                                          (present-tex-swizzle ,code ,gv ,uv 0)
                                           (vk-value VK_IMAGE_ASPECT_COLOR_BIT)
                                           ,(if allow-cube `(gfx-ref ,gv texture ,uv levels) 1)
                                           ,(if allow-cube `(if (/= ,cb 0) 6 1) 1))))))))

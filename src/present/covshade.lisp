@@ -578,7 +578,7 @@
         (present-end-pass p)
         (host-vkp-image-use cov-img 1)
         (when (< cov-img (present-max-images)) (setf (aref (pr-sampled p) cov-img) 1))
-        (let ((cov-view (present-vkcache-view p cov-img (vk-value VK_FORMAT_R32_UINT)
+        (let ((cov-view (present-tex-view p cov-img (vk-value VK_FORMAT_R32_UINT)
                                               (vk-value VK_IMAGE_VIEW_TYPE_2D) #x06050403
                                               (vk-value VK_IMAGE_ASPECT_COLOR_BIT) 1 1)))
           (declare (type (unsigned-byte 64) cov-view))
@@ -593,7 +593,7 @@
               (when (or (= ti 0) (= vkf 0)) (return-from present-cov-draw 0))
               (host-vkp-image-use ti 1)
               (when (< ti (present-max-images)) (setf (aref (pr-sampled p) ti) 1))
-              (let ((tv (present-vkcache-view p ti vkf (vk-value VK_IMAGE_VIEW_TYPE_2D) #x06050403
+              (let ((tv (present-tex-view p ti vkf (vk-value VK_IMAGE_VIEW_TYPE_2D) #x06050403
                                               (vk-value VK_IMAGE_ASPECT_COLOR_BIT) 1 1)))
                 (declare (type (unsigned-byte 64) tv))
                 (when (= tv 0) (return-from present-cov-draw 0))

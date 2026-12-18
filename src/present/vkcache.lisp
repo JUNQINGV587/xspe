@@ -49,7 +49,7 @@
                          (vkc-view-image c))))
   nil)
 
-(defun present-vkcache-view (p image format view-type swizzle aspect &optional (levels 1) (layers 1))
+(defun present-tex-view (p image format view-type swizzle aspect &optional (levels 1) (layers 1))
   "cached or newly created VkImageView of IMAGE -> handle, 0 on failure"
   (declare (type present p) (type (unsigned-byte 32) image format view-type swizzle aspect levels layers))
   (let* ((c *present-vkcache*)
@@ -59,7 +59,7 @@
     (dotimes (i (+vkcache-views+))
       (when (and (= (aref (vkc-view-image c) i) image) (/= (aref (vkc-view-handle c) i) 0)
                  (= (aref (vkc-view-key c) i) key))
-        (return-from present-vkcache-view (aref (vkc-view-handle c) i))))
+        (return-from present-tex-view (aref (vkc-view-handle c) i))))
     (let ((v (vk-emit-image-view *present-arena* (pr-device p)
                                  (host-vkp-image-handle image) format view-type swizzle aspect levels layers))
           (slot (vkc-view-next c)))
@@ -72,7 +72,7 @@
               (vkc-view-next c) (mod (+ slot 1) (+vkcache-views+))))
       v)))
 
-(defun present-vkcache-sampler-find (key)
+(defun present-tex-sampler-find (key)
   "find a cached VkSampler handle by KEY -> handle, or 0"
   (declare (type (unsigned-byte 64) key))
   (let ((c *present-vkcache*))
@@ -92,6 +92,15 @@
       (setf (aref (vkc-sampler-key c) slot) key (aref (vkc-sampler-handle c) slot) handle
             (vkc-sampler-next c) (mod (+ slot 1) (+vkcache-samplers+)))))
   handle)
+
+(defun present-tex-sampler-make (p key gfx u)
+  "the sampler of texture unit U of the abstract state GFX, made (vk-emit-sampler) and kept under KEY, the front
+   end's key of its guest words (PRESENT-TEX-SAMPLER-FIND finds it again) -> its handle, 0 when it is not made"
+  (declare (type present p) (type (unsigned-byte 64) key) (type gfx gfx) (type (unsigned-byte 32) u))
+  (let ((s (vk-emit-sampler *present-arena* (pr-device p) gfx u)))
+    (declare (type (unsigned-byte 64) s))
+    (vka-reset *present-arena*)
+    (present-vkcache-sampler-store p key s)))
 
 (defun present-vkcache-target-crop (p rt-image w h vkf tex-bytes)
   "cached W x H crop image of render target RT-IMAGE (refreshed if RT-IMAGE was written since) -> crop image, or 0"
@@ -349,7 +358,7 @@
   (progs-reset)
   nil)
 
-(defmacro present-vk-texpart-resolve
+(defmacro present-texpart-resolve
     ((p gfx e0 e1 k0 k1 sgen hits-var misses-var why-arr vtex-kept-var vtex-miss-var)
      &key unit-fn)
   "Two-stage texture-unit resolution with TexPart continuation caching and vertex-stage retention -> 0 or failure reason."

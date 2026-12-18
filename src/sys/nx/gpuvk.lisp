@@ -400,7 +400,7 @@
            (type (unsigned-byte 64) gva reg-size lin-bytes dec-bytes repack-bytes)
            (type (signed-byte 32) st-off)
            (type u8 bl has-ds-stencil can-flush gather-slice gather-band))
-  (present:present-vk-upload-region-body
+  (present:present-upload-region-body
     (p image gva code host-vkf dec-kind out-bpp tx-mode host-bpp bpp w h
      base-w base-h base-d layers-total levels-total tex-flags level layer
      d-slice y-base z-base reg-size lin-bytes dec-bytes repack-bytes
@@ -492,7 +492,7 @@
       (let ((taddr (gs texture u address)))
         (declare (type (unsigned-byte 64) taddr))
         (multiple-value-bind (rt-hit rt-img)
-            (present:present-vk-tex-rt-lookup p gfx taddr kind w h d layers eff-levels host-vkf bpp corner d24s8-alias)
+            (present:present-tex-rt-lookup p gfx taddr kind w h d layers eff-levels host-vkf bpp corner d24s8-alias)
           (declare (type (unsigned-byte 8) rt-hit) (type (unsigned-byte 32) rt-img))
           (when (= rt-hit 1)
             (return-from mx-vk-texture-at rt-img)))
@@ -504,7 +504,7 @@
           (flet ((refuse (why)
                    (declare (type (unsigned-byte 8) why))
                    (mx-vk-tex-refuse gfx u why)))
-            (present:present-vk-tex-cache-sync
+            (present:present-tex-cache-sync
               (p taddr code vkf host-vkf dec-kind out-bpp tx-mode host-bpp bpp comps fmt-bh
                is-3d layers w h d wb rows bl bl-flag eff-levels bh bd pitch
                layout tile-key tex-flags srgb-astc st-off
@@ -537,7 +537,7 @@
 (defun mx-vk-view (p image format view-type swizzle aspect &optional (levels 1) (layers 1))
   "a view of IMAGE (LEVELS mip levels, LAYERS layers), kept or made -> its handle, 0 on failure"
   (declare (type present:present p) (type (unsigned-byte 32) image format view-type swizzle aspect levels layers))
-  (present:present-vkcache-view p image format view-type swizzle aspect levels layers))
+  (present:present-tex-view p image format view-type swizzle aspect levels layers))
 
 (defun mx-vk-sampler (p u &optional (int-p 0))
   "the sampler of unit U of *MX-GFX* (derived from *MX-TSC*), kept by its TSC words or made -> its handle;
@@ -545,20 +545,19 @@
   (declare (type present:present p) (type (unsigned-byte 32) u) (type (unsigned-byte 8) int-p))
   (let* ((gfx *mx-gfx*)
          (key (isel:mxgfx-tsc-sampler-key (gs texture u unnormalized) int-p *mx-tsc*))
-         (found (present:present-vkcache-sampler-find key)))
+         (found (present:present-tex-sampler-find key)))
     (declare (type (unsigned-byte 64) key found))
     (unless (= found 0) (return-from mx-vk-sampler found))
     (let ((s 0))
       (declare (type (unsigned-byte 64) s))
       (isel:mxgfx-with-clamped-sampler gfx u 1 int-p
-        (setq s (isa.vk:vk-emit-sampler present::*present-arena* (present:pr-device p) gfx u)))
-      (isa.vk:vka-reset present::*present-arena*)
-      (present:present-vkcache-sampler-store p key s))))
+        (setq s (present:present-tex-sampler-make p key gfx u)))
+      s)))
 
 (defun mx-vk-swizzle (code u)
   "the view's component mapping of unit U of *MX-GFX*: the header's sources over format CODE's channels"
   (declare (type (unsigned-byte 32) code u))
-  (present:present-vk-tex-swizzle code *mx-gfx* u 0))
+  (present:present-tex-swizzle code *mx-gfx* u 0))
 
 (defun mx-vk-target-at (p address)
   "the render target image slot + 1 at guest ADDRESS, 0 for none"
@@ -731,7 +730,7 @@
   "Resolve Vulkan format for guest texture CODE / COMPS at TADDR / IMAGE with SRGB-FLAG -> (values vkf depth has-stencil)."
   (declare (type present:present p) (type (unsigned-byte 32) code comps image)
            (type (unsigned-byte 64) taddr) (type (unsigned-byte 8) srgb-flag))
-  (present:present-vk-resolve-tex-format p code taddr image srgb-flag (if (or (= comps #x0D) (= comps #x0E)) 1 0)))
+  (present:present-resolve-tex-format p code taddr image srgb-flag (if (or (= comps #x0D) (= comps #x0E)) 1 0)))
 
 (defun mx-vk-unit-bind (p u image)
   "create and store Vulkan view, sampler, and layout of unit U in present:*present-vkcache* -> T on success"
@@ -743,7 +742,7 @@
         (mx-vk-resolve-tex-format p code comps (gs texture u address) image (gs texture u srgb))
       (let* ((reads-stencil (and depth has-stencil (isel:mxgfx-reads-stencil-p gfx u comps)))
              (int-p (if (or reads-stencil (/= (isa.vk:vk-format-numeric-kind vkf) 0)) 1 0))
-             (aspect (present:present-vk-tex-aspect (if depth 1 0) (if reads-stencil 1 0)))
+             (aspect (present:present-tex-aspect (if depth 1 0) (if reads-stencil 1 0)))
              (swizzle (if depth
                           (isel:mxgfx-map-swizzle gfx u s gfx-pack4
                             (isel:mxgfx-depth-swizzle-component s (isel:mxgfx-stencil-component comps) reads-stencil
@@ -758,7 +757,7 @@
                                              (if d3 (gs texture u depth) 1) nil (gs texture u levels))
                              1))
              (layers (isel:mxgfx-tex-layers d3 is-cube (gs texture u layers)))
-             (view-type (present:present-vk-view-type kind))
+             (view-type (present:present-tex-view-type kind))
              (view (mx-vk-view p image vkf view-type swizzle aspect eff-levels layers))
              (sampler (mx-vk-sampler p u int-p)))
         (declare (type (unsigned-byte 8) int-p kind)
@@ -871,7 +870,7 @@
     (flet ((one-unit (stage entry u word)
              (declare (type (unsigned-byte 8) stage) (type (unsigned-byte 32) entry u word))
              (mx-vk-unit p ch stage entry u word)))
-      (present:present-vk-texpart-resolve
+      (present:present-texpart-resolve
         (p *mx-gfx* e0 e1 k0 k1 sgen *mx-vk-tex-part-hits* *mx-vk-tex-part-misses*
            *mx-vk-tex-part-why* *mx-vk-cont-vtex-kept* *mx-vk-cont-vtex-miss*)
         :unit-fn one-unit))))
