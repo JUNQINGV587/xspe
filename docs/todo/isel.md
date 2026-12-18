@@ -248,7 +248,7 @@ Not in this list: the fold, the call decision, dethunking and hooks (sce-hooks);
 - [#657](https://github.com/scarletnx/xspe/issues/657) — a32x86: on a bus build, LDM, STM, PUSH and POP variants whose guards never hold (`src/isel/symexec.lisp`)
 - [#672](https://github.com/scarletnx/xspe/issues/672) — rec: the PS1's R3000A, what still leaves its blocks for the interpreter (`docs/rec.md`)
 - [#699](https://github.com/scarletnx/xspe/issues/699) — isel: the gekko's ppcx86 search finds no plan for rlwinm, srawi, cntlzw, mulhwu, divwu
-- [#757](https://github.com/scarletnx/xspe/issues/757) — isel/rdna: why our RDNA code runs at 0.4-0.55x the driver's in #707's bench (read from the code) (`src/isel/rdnaxl.lisp`)
+- [#757](https://github.com/scarletnx/xspe/issues/757) — isel/rdna: why our RDNA code runs at 0.4-0.55x the driver's in #707's bench (read from the code) (`src/isel/grvxl.lisp`, `src/isel/grvrdna.lisp`)
 - [#797](https://github.com/scarletnx/xspe/issues/797) — isel: the sampled verifier passes utof32 onto VCVTUSI2SS's 32-bit form (`tools/sdmgen`)
 - [#844](https://github.com/scarletnx/xspe/issues/844) — rec: the SPU's blocks on IA-32 do not link (`src/rec/spui386.lisp`, `tools/ctil/resolute/dos/dos.c`, `tests/dos`)
 - [#869](https://github.com/scarletnx/xspe/issues/869) — isel: SM53's reason-9 refusals left after #762 (F2F, F2I, FSETP, FMUL; FADD neg-b+ftz under flush)

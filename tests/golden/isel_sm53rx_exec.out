@@ -1,0 +1,18 @@
+rdna-alu: 254 dwords, 32 vgprs, 53 sgprs, 0 words apart
+rdna-chain: 88 dwords, 18 vgprs, 53 sgprs, 0 words apart
+rdna-cbuf: 84 dwords, 19 vgprs, 53 sgprs, 0 words apart
+rdna-sel: 86 dwords, 18 vgprs, 53 sgprs, 0 words apart
+rdna-guard: 126 dwords, 21 vgprs, 53 sgprs, 0 words apart
+rdna-ifelse: 135 dwords, 28 vgprs, 53 sgprs, 0 words apart
+rdna-loop: 197 dwords, 47 vgprs, 55 sgprs, 0 words apart
+rdna-loopbrk: 190 dwords, 40 vgprs, 55 sgprs, 0 words apart
+rdna-exitcond: 109 dwords, 26 vgprs, 53 sgprs, 0 words apart
+rdna-brx: 111 dwords, 24 vgprs, 53 sgprs, 0 words apart
+dynamic: refused why 17 at 3
+kil: refused why 3 at 2
+open: refused why 7 at 2
+range: refused why 6 at 1
+unlisted: refused why 18 at 2
+plan-fields: 52 dwords, 17 vgprs, 53 sgprs, 0 words apart
+sm53rx_exec: 11 programs bit-for-bit exact against SM53 interpreter
+[exit 0]

@@ -36,18 +36,6 @@
 (defconstant +rg-bank-words+ 4096)
 
 (defvar *rg-rdna* (make-sm53rx-xl))
-;; the constant bus (two scalar values): a v_cndmask_b32 of two 32-bit SGPRs and a mask keeps the mask in
-;; its SGPR (src2) and moves one of the others to a VGPR
-(let ((x *rg-rdna*))
-  (setf (sm53rx-count x) 0 (sm53rx-why x) 0 (sm53rx-vnext x) +rdnaxl-vtemp0+ (sm53rx-snext x) +rdnaxl-stemp0+)
-  (destructuring-bind (lo hi) (rdnaxl-vop3-base "v_cndmask_b32" 3)
-    (sm53rx-valu x lo hi 0 3 4 31 32 33))
-  (let* ((n (sm53rx-count x)) (hi (aref (sm53rx-out x) (max 0 (- n 1))))
-         (srcs (list (ldb (byte 9 0) hi) (ldb (byte 9 9) hi) (ldb (byte 9 18) hi))))
-    (unless (and (= n 3) (= (third srcs) 32) (= (count-if (lambda (c) (>= c 256)) srcs) 1))
-      (error "the constant bus: v_cndmask_b32's sources are ~S in ~D dwords" srcs n))
-    (format t "constant bus: v_cndmask_b32 of s30, s31 and the mask s32 reads ~{~D~^, ~} after a v_mov_b32~%" srcs)))
-
 (defvar *rg-spv* (make-sm53xl-xl))
 (defvar *rg-warp* (isa.nvsass::make-sm53-warp))
 (defvar *rg-cases* nil)

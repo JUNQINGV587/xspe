@@ -29,7 +29,7 @@ front-end, named `<guest><host>`. The pairs (the PS3's, and RV64's identity pair
 | MIPS: the R5900 (`src/isa/mips`, the PS2's EE) and the R3000A (the PS1's CPU) | the R5900 | the same description, another model: R5900 -> R5900 (identity) and R3000A -> R5900 (the PS1's code on the PS2's EE) | `src/isel/mips.lisp` (the host layer, any model), `src/isel/pair.lisp` (generic solver) |
 | RSX vertex and fragment programs (`src/isa/rsx/vp.lisp`, `fp.lisp`) | SPIR-V (graphics) | `src/isa/spirv`, `src/isel/grvspv.lisp` | `src/isel/rsxgrv.lisp` -> `grv` -> `grvspv.lisp` ([shade.md](shade.md)) |
 | PS Vita USSE programs (`src/isa/usse`) | SPIR-V (graphics) | `src/isa/spirv`, `src/isel/grvspv.lisp` | `src/isel/ussegrv.lisp` -> `grv` -> `grvspv.lisp` ([shade.md](shade.md), "The PS Vita's programs") |
-| SM53 shaders (`src/isa/sm53`, the Switch's Maxwell) | RDNA through ROCm (compute) | `src/isa/rdna`: the opcode tables from AMD's RDNA 2 guide, the ALU semantics read from its chapter 12 (checked on the device, `rdna_sem_gpu`), the encoder (checked against llvm-mc, `rdna_encode_llvm`) | no pair code: `src/isel/rdna.lisp` (the host table `:rdna-scalar`), `src/isel/rdnaxl.lisp` (`define-rdna-translator`: the translator, generated on the core it shares with SPIR-V's and lowered; `isel_sm53rdna`, `lower_sm53rdna`, `isel_sm53rdna_gpu`) |
+| SM53 shaders (`src/isa/sm53`, the Switch's Maxwell) | RDNA through ROCm (compute) | `src/isa/rdna`: the opcode tables from AMD's RDNA 2 guide, the ALU semantics read from its chapter 12 (checked on the device, `rdna_sem_gpu`), the encoder (checked against llvm-mc, `rdna_encode_llvm`) | no pair code: `src/isel/grvxl.lisp` (`define-grv-translator` / `define-rdna-translator`: host-neutral `gpuxl` -> `core:grv` front end) lowered by `src/isel/grvrdna.lisp` (`isel_sm53rdna`, `isel_sm53rx_exec`, `lower_sm53rdna`, `isel_sm53rdna_gpu`) |
 
 The two CPU pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body
@@ -183,24 +183,18 @@ one front-end per pair:
   emitter binds, and the functions that store a write and write an
   operation (`*gpuxl-emitter*`; the header). SPIR-V's and RDNA's
   translators are made on it;
-* `rdnaxl.lisp`: `define-rdna-translator`, the run-time translator of a
-  guest's programs onto RDNA dwords for ROCm, from the guest's description
-  and `:rdna-scalar`: an id is an operand's source code (an SGPR, an
-  inline constant, a VGPR), an operation its tile's VOP3 form, whose
-  dwords the build computes with ISA.RDNA's encoder and the generated
-  code fills, the guest's registers VGPRs of the harness kernel. A guard
-  read at run time narrows EXEC to its lanes around the instruction
-  (`s_and_saveexec_b32`); control flow, from the walk and the blocks of
-  `gpuxlf.lisp`, runs as sweeps: a VGPR holds each lane's block, a sweep
-  writes every block under EXEC narrowed to the lanes at it and sets each
-  lane's next block (a goto, a condition's `v_cndmask_b32`, a BRX's value
-  for each target, the end), and runs again while a lane has not ended; a
-  program of one block that ends is written as it is. A stack the walk
-  cannot keep as a value and memory are refused with their reasons. SM53's
-  in the tests (`tests/isel/sm53rx.lisp`: `lower_sm53rdna`, and
-  `isel_sm53rdna_gpu`, bit for bit against the interpreter and the
-  SPIR-V path's result buffers; `rdna_kit_gpu`, the same lowered with the
-  hsa resolute);
+* `grvxl.lisp`: `define-grv-translator` (and backward-compatible
+  `define-rdna-translator`), the unified host-neutral run-time translator
+  front end from a guest ISA's description and `:grv-gpu-int` (over
+  `core:grv`'s own node kinds in `grvop.lisp`) into a pure SSA `core:grv`
+  RVSDG graph, lowered by any `grv` back end (`grvrdna.lisp` for RDNA 2,
+  and next `grvdxil.lisp` / `grvspv.lisp`). Straight-line programs emit
+  direct SSA in region 0; arbitrary multi-block CFGs, loops, conditional
+  exits, and BRX switches (from `gpuxlf.lisp`) emit a single `theta` loop
+  with a balanced binary `gamma` block dispatcher carrying only the
+  written guest state. SM53's in the tests (`tests/isel/sm53rx.lisp`:
+  `isel_sm53rx_exec` bit for bit against the SM53 interpreter on
+  `rdnaexec.lisp`, `lower_sm53rdna`, `isel_sm53rdna_gpu`, `rdna_kit_gpu`);
 * `spvxl.lisp`: `define-spv-translator`, the run-time translator of a
   guest's programs onto SPIR-V that the build makes from the guest's
   description and a SPIR-V host table, with no pair code (step 9's G3):

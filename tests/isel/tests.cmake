@@ -1224,10 +1224,15 @@ add_test(NAME isel_sm53dxil_xl
         -P ${CMAKE_CURRENT_LIST_DIR}/sm53dxilval.cmake)
 xspe_ctil_opts(TESTS isel_sm53dxil_xl OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm53dxil_xl PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
-# the ROCm host's generated translator (src/isel/rdnaxl.lisp, DEFINE-RDNA-TRANSLATOR on the core it shares with
-# SPIR-V's, gpuxl.lisp) lowered to C: its kernels' sizes and hashes and what it refuses (sm53rx.lisp, sm53rxlow.lisp)
-set(sm53rx_lisp ${sm53rdna_lisp} ${PROJECT_SOURCE_DIR}/src/isel/rdnaxl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53rx.lisp)
+# the ROCm host's generated translator (src/isel/grvxl.lisp -> core:grv -> src/isel/grvrdna.lisp)
+# lowered to C: its kernels' sizes and hashes and what it refuses (sm53rx.lisp, sm53rxlow.lisp)
+set(sm53rx_lisp ${sm53rdna_lisp} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans} ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvxl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53rx.lisp)
 xspe_lower_test(sm53rdna ${sm53rx_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rxlow.lisp)
+xspe_eval_test(isel_sm53rx_exec ${sm53rx_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rxexec.lisp)
+xspe_ctil_opts(TESTS isel_sm53rx_exec OPTS --workers ${XSPE_CTIL_WORKERS})
+set_tests_properties(isel_sm53rx_exec PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 # the same programs both ways (sm53rdnagpu.lisp): the SPIR-V translator's modules on Vulkan and the ROCm host's
 # translator's kernels (its dwords in a code object of src/isa/rdna/elf.lisp) through ROCm, each against the
 # interpreter and the two result buffers against each other (rocmgpu.cmake; SKIP without XSPE_ROCM_DIR, /dev/kfd

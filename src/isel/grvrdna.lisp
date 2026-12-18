@@ -202,7 +202,7 @@
          (type (simple-array (unsigned-byte 32) (17)) *rd-ps-out-node*)
          (type u32 *rd-mode* *rd-p* *rd-pc* *rd-nvact* *rd-nsact* *rd-why*
                *rd-depth* *rd-maxv* *rd-maxs* *rd-vm-pending* *rd-vs-pending* *rd-need-hi-binds*
-               *grvrdna-why* *grvrdna-why-kind* *grvrdna-vgprs* *grvrdna-sgprs*
+               *grvrdna-no-params* *grvrdna-why* *grvrdna-why-kind* *grvrdna-vgprs* *grvrdna-sgprs*
                *rd-ps-mode* *rd-ps-nvary* *rd-ps-flat-mask* *rd-ps-nopersp-mask*
                *rd-ps-nmrt* *rd-ps-exp32-mask* *rd-ps-uses-tmu* *rd-ps-tmu-unit*
                *rd-ps-uses-mem* *rd-ps-uses-wpos* *rd-ps-uses-face* *rd-ps-uses-interp*
@@ -231,6 +231,7 @@
 (defparameter *rd-vm-pending* 0)
 (defparameter *rd-vs-pending* 0)
 (defparameter *rd-need-hi-binds* 0)
+(defparameter *grvrdna-no-params* 0 "when 1, skip loading params 0..7 at kernarg+64 (64-byte HSA kernarg blocks)")
 (defparameter *grvrdna-why* 0)
 (defparameter *grvrdna-why-kind* 0)
 (defparameter *grvrdna-vgprs* 1)
@@ -1750,9 +1751,10 @@
   (setf (aref *rd-vslot* 0) 1) ; v0 reserved for local_id.x
   (setq *rd-mode* 1 *rd-p* 0 *rd-pc* 0 *rd-nvact* 0 *rd-nsact* 0 *rd-depth* 0
         *rd-maxv* 1 *rd-maxs* 24 *rd-vm-pending* 0 *rd-vs-pending* 0)
-  ;; Prologue: load bindings 0..3 into s[8:15], params 0..7 into s[16:23], bindings 4..7 (if used) into s[24:31]
+  ;; Prologue: load bindings 0..3 into s[8:15], params 0..7 into s[16:23] (unless *GRVRDNA-NO-PARAMS*), bindings 4..7 (if used) into s[24:31]
   (rd-emit-smem (rd-op-smem isa.rdna::s_load_dwordx8) 8  0 0)
-  (rd-emit-smem (rd-op-smem isa.rdna::s_load_dwordx8) 16 0 64)
+  (when (= *grvrdna-no-params* 0)
+    (rd-emit-smem (rd-op-smem isa.rdna::s_load_dwordx8) 16 0 64))
   (when (/= *rd-need-hi-binds* 0)
     (rd-emit-smem (rd-op-smem isa.rdna::s_load_dwordx8) 24 0 32)
     (rd-note-s 31))

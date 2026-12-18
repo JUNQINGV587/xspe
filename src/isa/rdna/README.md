@@ -227,7 +227,7 @@ the same sentence `rocm-rop-plan` gives for the build's GPU ISAs; the
 switches `gpu-rocm` and `gpu-rocm-rop` say it to the Lisp. As the ROCm
 host's ISA the model is `gfx1030` by default (the host GPU's, not the
 PS5's), and the kit loads the host layer and the generated translator
-(`src/isel/rdna.lisp`, `gpuxl.lisp`, `rdnaxl.lisp`). A machine whose guest
+(`src/isel/rdna.lisp`, `gpuxl.lisp`, `grvxl.lisp`, `grvrdna.lisp`). A machine whose guest
 is RDNA (the PS5) is refused with either mode: a build holds one RDNA
 model.
 
