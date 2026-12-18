@@ -55,3 +55,10 @@ add_test(NAME win32_lists COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32
          ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddev.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dlist.lisp
          ${CMAKE_CURRENT_LIST_DIR}/listpre.lisp ${CMAKE_CURRENT_LIST_DIR}/lists.lisp)
 set_tests_properties(win32_lists PROPERTIES PASS_REGULAR_EXPRESSION "PASS: queues, lists and maps" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_thrctx: another thread's CONTEXT read and written (nt/thread.lisp, THREAD-CONTEXT-OTHER) on the x86 CPU
+add_test(NAME win32_thrctx COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${XSPE_CORE} ${XSPE_X86} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp
+         ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/cpu.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/context.lisp ${CMAKE_CURRENT_LIST_DIR}/thrctx.lisp)
+set_tests_properties(win32_thrctx PROPERTIES PASS_REGULAR_EXPRESSION "PASS: thread contexts" FAIL_REGULAR_EXPRESSION "FAIL:")

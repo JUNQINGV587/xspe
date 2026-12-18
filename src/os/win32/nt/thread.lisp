@@ -126,6 +126,24 @@
           (isa.x86:x86-fsbase c) (aref *thr-fs* i) (isa.x86:x86-gsbase c) (aref *thr-gs* i))
     nil))
 
+;; [WINESRC] dlls/ntdll/unix/thread.c, NtGetContextThread and NtSetContextThread of another thread: the registers it has
+;; where it stopped (a thread not running here has them in its record: THREAD-SAVE). The current thread's are kept, the
+;; other's put on the CPU, the CONTEXT at CTX read or written there (context.lisp: CONTEXT-SAVE with FLAGS, or
+;; CONTEXT-LOAD when SET is 1, after which the other's record takes the CPU's registers), then the current thread's
+;; put back. A load's RIP is the other thread's, so the current call's RIP-set flag is kept as it was.
+(defun thread-context-other (i ctx flags set)
+  (declare (type u32 i flags set) (type u64 ctx))
+  (let ((cur *thr-cur*) (rip-set *cpu-rip-set*))
+    (declare (type u32 cur rip-set))
+    (thread-save cur)
+    (thread-load i)
+    (if (= set 1)
+        (progn (context-load ctx) (thread-save i))
+        (context-save ctx flags))
+    (thread-load cur)
+    (setq *cpu-rip-set* rip-set)
+    nil))
+
 ;;; ---- the scheduler ---------------------------------------------------------------------------------------
 
 (defun thread-runnable-p (i)

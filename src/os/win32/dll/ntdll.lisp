@@ -893,7 +893,7 @@
 
 ;; [WINESRC] dlls/ntdll/unix/signal_x86_64.c, NtGetContextThread: the registers ContextFlags names; of
 ;; the current thread, those it has when the system call returns (RIP its return address, RSP above it,
-;; RAX the status). Another thread: not yet (one thread, nt/thread.lisp)
+;; RAX the status). Another thread: the registers where it stopped (nt/thread.lisp, THREAD-CONTEXT-OTHER)
 (defwin32-stdcall "NtGetContextThread" :ret :i32 :args ((handle :addr) (context :addr))
   (if (or (= handle +h-thread+) (and (= (obj-kind handle) +obj-thread+) (= (obj-payload handle) (thread-current))))
       (let ((ret (mem-read 64 (gpr 4) :le)) (rsp (wrap 64 (+ (gpr 4) 8))))
@@ -904,16 +904,23 @@
         (when (/= (logand (mem-read 32 (+ context #x30) :le) +context-integer+) 0)
           (mem-write 64 (+ context #x78) 0 :le))
         +status-success+)
-      (progn (say 0 "win32: NtGetContextThread of another thread (" (hex handle 1) "): not implemented")
-             +status-not-implemented+)))
+      (let ((i (if (= (obj-kind handle) +obj-thread+) (thread-index-of (obj-payload handle)) +max-threads+)))
+        (cond ((= i +max-threads+) +status-invalid-handle+)
+              ((= context 0) +status-access-violation+)
+              (t (thread-context-other i context (logand (mem-read 32 (+ context #x30) :le) +context-all+) 0)
+                 +status-success+)))))
 
 ;; [WINESRC] dlls/ntdll/unix/signal_x86_64.c, NtSetContextThread: of the current thread, it goes on with
-;; the CONTEXT's registers, as NtContinue
+;; the CONTEXT's registers, as NtContinue; another thread goes on with them where it stopped (nt/thread.lisp,
+;; THREAD-CONTEXT-OTHER)
 (defwin32-stdcall "NtSetContextThread" :ret :i32 :args ((handle :addr) (context :addr))
   (if (or (= handle +h-thread+) (and (= (obj-kind handle) +obj-thread+) (= (obj-payload handle) (thread-current))))
       (progn (context-load context) +status-success+)
-      (progn (say 0 "win32: NtSetContextThread of another thread (" (hex handle 1) "): not implemented")
-             +status-not-implemented+)))
+      (let ((i (if (= (obj-kind handle) +obj-thread+) (thread-index-of (obj-payload handle)) +max-threads+)))
+        (cond ((= i +max-threads+) +status-invalid-handle+)
+              ((= context 0) +status-access-violation+)
+              (t (thread-context-other i context 0 1)
+                 +status-success+)))))
 ;; [WINESRC] dlls/ntdll/unix/thread.c, NtRaiseException; dlls/ntdll/unix/signal_x86_64.c,
 ;; call_user_exception_dispatcher: first chance, the thread goes on at KiUserExceptionDispatcher with the
 ;; record and the CONTEXT on its stack (nt/except.lisp); else the process ends with the exception's code
