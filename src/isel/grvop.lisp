@@ -63,8 +63,9 @@
         :none))
 
   (defun grv-op-alternatives (expr kind)
-    "when SIMP strips the redundant outer (wrap 32 ...) on a 64->32 high-word shift, expose (wrap 32 expr) for hi64"
-    (when (and (eq kind :u32) (consp expr) (eq (car expr) 'ash) (eql (third expr) -32))
+    "Restore the u32 wrap SIMP drops from a masked subtraction or a high-word shift."
+    (when (and (eq kind :u32) (consp expr)
+               (or (and (eq (car expr) '-) (cddr expr)) (and (eq (car expr) 'ash) (eql (third expr) -32))))
       (list `(wrap 32 ,expr))))
 
   (defun grv-op-host ()
@@ -72,8 +73,7 @@
           :unify-hook #'grv-op-unify-hook :alternatives #'grv-op-alternatives
           :operand (lambda (kind x) (case kind (:u32 `(wrap 32 ,x)) (:u64 `(wrap 64 ,x)) (t x)))))
 
-  ;; N low ones, spelled as the cover keeps it (a subtraction's wrap is dropped by the simplifier where it is
-  ;; positive, and no kind reads the bare subtraction)
+  ;; N low ones in the form the cover keeps.
   (defun grv-op-mask (n) `(wrap 32 (lognot (wrap 32 (ash #xFFFFFFFF ,n)))))
   ;; the N bits of A at O (O + N <= 32), and a field's top bit; a sign extension is the top bit's exclusive or less
   ;; it (the simplifier drops a wrap inside SEXT, and no kind reads the bare shift)
