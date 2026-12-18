@@ -27,4 +27,13 @@
 (sr-check "the length it needs" (mem-read 32 +sr-ret+ :le) 24)
 (sr-check "no buffer" (si-query 23 0 24 0) +status-access-violation+)
 
+;; ThreadBasicInformation of another thread (a handle of thread index 1): its TEB and its id, as Wine's loader reads
+;; them in its walk of the threads ([WINE1123] dlls/ntdll/loader.c, alloc_tls_slot); before, another thread was refused
+(setq *thr-count* 2)
+(setf (aref *thr-state* 1) +thr-blocked+)
+(let ((h (obj-new +obj-thread+ (thread-id-of 1) #x800)))
+  (sr-check "another thread's basic information" (si-thr-query h 0 #x9000 #x30 0) +status-success+)
+  (sr-check "its TEB" (mem-read 64 (+ #x9000 8) :le) (thread-teb 1))
+  (sr-check "its thread id" (mem-read 64 (+ #x9000 #x18) :le) (thread-id-of 1)))
+
 (if (= *sr-fail* 0) (format t "PASS: system random bytes~%") (format t "~D failed~%" *sr-fail*))

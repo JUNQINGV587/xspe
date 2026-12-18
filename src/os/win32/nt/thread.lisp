@@ -244,6 +244,26 @@
 ;; [WINE1123] dlls/ntdll/unix/thread.c, NtQueryInformationThread, ThreadAmILastThread (the server's get_thread_info
 ;; "last"): the current thread is the process's last one when no other has its state other than exited. Wine's
 ;; RtlExitUserThread (dlls/ntdll/thread.c) ends the whole process with the thread's code when it is.
+;; [WINE1123] server/thread.c, get_next_thread: the process's threads in the order they were made (the server's
+;; thread_list, each added at its tail), backwards with FLAGS 1; the walk ends with STATUS_NO_MORE_ENTRIES. The table's
+;; index is that order; a thread that exited is not given *(xspe's choice: the server keeps its object while a handle
+;; names it, and Wine's loader skips a thread whose TLS pointer is gone)*
+(defun thread-after (i flags)
+  "the index of the live thread after index I (+MAX-THREADS+: the first) in the order made, before it with FLAGS 1;
+   +MAX-THREADS+ when none"
+  (declare (type u32 i flags))
+  (let ((r +max-threads+) (n *thr-count*))
+    (declare (type u32 r n))
+    (dotimes (k n)
+      (let ((j (if (= flags 1)
+                   (if (= i +max-threads+) (- n 1 k) (- i 1 k))
+                   (if (= i +max-threads+) k (+ i 1 k)))))
+        (declare (type (signed-byte 32) j))
+        (when (and (= r +max-threads+) (>= j 0) (< j n)
+                   (/= (aref *thr-state* j) +thr-free+) (/= (aref *thr-state* j) +thr-exited+))
+          (setq r (wrap 32 j)))))
+    r))
+
 (defun thread-last-p ()
   "1 when every thread but the current one has exited, else 0"
   (let ((r 1))

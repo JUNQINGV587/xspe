@@ -122,6 +122,7 @@ add_test(NAME win32_sysrand COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vm.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sync.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/file.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/pipe.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/reg.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sysinfo.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/dlls.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/process.lisp
          ${CMAKE_CURRENT_LIST_DIR}/sysrand.lisp)
 set_tests_properties(win32_sysrand PROPERTIES PASS_REGULAR_EXPRESSION "PASS: system random bytes" FAIL_REGULAR_EXPRESSION "FAIL:")
 # - win32_thrstart: a thread's start RSP, StackBase - 28h (nt/thread.lisp, THREAD-START-RSP)

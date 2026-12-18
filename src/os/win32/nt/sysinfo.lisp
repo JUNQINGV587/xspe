@@ -780,16 +780,16 @@
 
 ;; [WINESRC] dlls/ntdll/unix/thread.c, NtQueryInformationThread, ThreadBasicInformation (0): the TEB from
 ;; the CPU's GS base, the client id, the affinity mask 1
-(defun si-thr-basic (info size retp)
-  "THREAD_BASIC_INFORMATION (30h bytes)"
-  (declare (type u64 info size retp))
+(defun si-thr-basic (info size retp teb tid)
+  "THREAD_BASIC_INFORMATION (30h bytes) of the thread TID whose TEB is at TEB"
+  (declare (type u64 info size retp teb tid))
   (let ((bad (si-data-len retp info size #x30)))
     (cond ((/= bad 0) bad)
           (t (guest-zero info #x30)
              (put-u32 info +status-pending+)
-             (put-u64 (+ info 8) (isa.x86:x86-gsbase *cpu*))
+             (put-u64 (+ info 8) teb)
              (put-u64 (+ info #x10) +pid+)
-             (put-u64 (+ info #x18) (thread-current))
+             (put-u64 (+ info #x18) tid)
              (put-u64 (+ info #x20) *si-thr-aff*)
              (put-u32 (+ info #x28) *si-thr-prio*)
              (put-u32 (+ info #x2C) *si-thr-base*)
@@ -824,8 +824,16 @@
 (defun si-thr-query (handle class info size retp)
   "NtQueryInformationThread for the current thread"
   (declare (type u64 handle class info size retp))
-  (cond ((not (si-self-thread-p handle)) (si-refuse "NtQueryInformationThread of another thread"))
-        ((= class 0) (si-thr-basic info size retp))
+  (cond ((and (= class 0) (not (si-self-thread-p handle)))
+         ;; [WINE1123] dlls/ntdll/loader.c, alloc_tls_slot: the loader reads each thread's TEB (NtGetNextThread's walk);
+         ;; the priority, affinity and exit status are the current thread's values *(a gap: kept for one thread)*
+         (let ((i (if (= (obj-kind handle) +obj-thread+) (thread-index-of (obj-payload handle)) +max-threads+)))
+           (declare (type u32 i))
+           (if (= i +max-threads+)
+               +status-invalid-handle+
+               (si-thr-basic info size retp (thread-teb i) (thread-id-of i)))))
+        ((not (si-self-thread-p handle)) (si-refuse "NtQueryInformationThread of another thread"))
+        ((= class 0) (si-thr-basic info size retp (isa.x86:x86-gsbase *cpu*) (thread-current)))
         ((= class 1) (si-thr-times info size retp))
         ((= class 2)
          (let ((bad (si-data-len retp info size 4)))

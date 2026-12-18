@@ -269,6 +269,19 @@
   (mem-write 64 (+ teb #x58) (+ teb +tls-slots+) :le)
   (mem-write 64 (+ teb #x60) +peb-base+ :le)
   (mem-write 64 (+ teb #x1478) (- stack-top stack-size) :le)
+  ;; the rest of Wine's init_teb ([WINE1123] dlls/ntdll/unix/virtual.c; the TEB64 offsets of include/winternl.h):
+  ;; Tib.FiberData 1E00h (+20h), ActivationContextStackPointer (+2C8h) at the TEB's own ActivationContextStack (+290h)
+  ;; whose FrameListCache (+298h) is an empty list, RealClientId (+7D8h) the ClientId, StaticUnicodeString (+1258h)
+  ;; on StaticUnicodeBuffer (+1268h, 261 WCHARs). ntdll reads the stack pointer's target at its first activation
+  ;; context call (RtlGetActiveActivationContext): 0 there read address 0
+  (mem-write 64 (+ teb #x20) #x1E00 :le)
+  (mem-write 64 (+ teb #x2C8) (+ teb #x290) :le)
+  (mem-write 64 (+ teb #x298) (+ teb #x298) :le)
+  (mem-write 64 (+ teb #x2A0) (+ teb #x298) :le)
+  (mem-write 64 (+ teb #x7D8) +pid+ :le)
+  (mem-write 64 (+ teb #x7E0) tid :le)
+  (mem-write 16 (+ teb #x125A) 522 :le)
+  (mem-write 64 (+ teb #x1260) (+ teb #x1268) :le)
   ;; the TLS blocks after the slot array; when they need more than the block has (Unity: DC70h of D000h), a region of
   ;; their own (nt/vm.lisp), so that no block runs into the next thread's TEB *(xspe's choice; the region is not freed
   ;; at the thread's end: a gap)*

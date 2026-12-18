@@ -24,4 +24,17 @@
 (setf (aref *thr-state* 0) +thr-run+)
 (lt-check "one thread" (thread-last-p) 1)
 
+;; NtGetNextThread's order (THREAD-AFTER, [WINE1123] server/thread.c, get_next_thread): the live threads in the order
+;; made, backwards with flags 1; one that exited is not given
+(setq *thr-count* 4 *thr-cur* 0)
+(setf (aref *thr-state* 0) +thr-run+ (aref *thr-state* 1) +thr-exited+ (aref *thr-state* 2) +thr-blocked+
+      (aref *thr-state* 3) +thr-run+)
+(lt-check "the first thread" (thread-after +max-threads+ 0) 0)
+(lt-check "after 0, the exited 1 is passed" (thread-after 0 0) 2)
+(lt-check "after 2" (thread-after 2 0) 3)
+(lt-check "after the last, none" (thread-after 3 0) +max-threads+)
+(lt-check "backwards, the last first" (thread-after +max-threads+ 1) 3)
+(lt-check "backwards after 2" (thread-after 2 1) 0)
+(lt-check "backwards after 0, none" (thread-after 0 1) +max-threads+)
+
 (if (= *lt-fail* 0) (format t "PASS: last thread~%") (format t "~D failed~%" *lt-fail*))

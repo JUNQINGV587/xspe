@@ -985,6 +985,23 @@
         +status-invalid-parameter+
         (progn (put-u64 handle (obj-new +obj-thread+ (thread-id-of i) access)) +status-success+))))
 
+;; [WINE1123] dlls/ntdll/unix/thread.c, NtGetNextThread; server/thread.c, get_next_thread: a handle of the thread after
+;; THREAD (none: the first) in the order made (nt/thread.lisp, THREAD-AFTER), backwards with FLAGS 1; FLAGS above 1 is
+;; STATUS_INVALID_PARAMETER, a THREAD that names no thread STATUS_INVALID_HANDLE, the end STATUS_NO_MORE_ENTRIES; the
+;; handle 0 then. Wine's loader walks it to give a DLL loaded later its TLS block in every thread (alloc_tls_slot)
+(defwin32-stdcall "NtGetNextThread" :ret :i32 :args ((process :addr) (thread :addr) (access :u32) (attributes :u32) (flags :u32) (handle :addr))
+  (let ((last (if (= thread 0) +max-threads+ (thread-of-handle thread))))
+    (declare (type u32 last))
+    (put-u64 handle 0)
+    (cond ((> flags 1) +status-invalid-parameter+)
+          ((= (vm-process-ok process) 0) +status-invalid-handle+)
+          ((and (/= thread 0) (= last +max-threads+)) +status-invalid-handle+)
+          (t (let ((i (thread-after last flags)))
+               (declare (type u32 i))
+               (if (= i +max-threads+)
+                   #x8000001A
+                   (progn (put-u64 handle (obj-new +obj-thread+ (thread-id-of i) access)) +status-success+)))))))
+
 ;; [WINESRC] dlls/ntdll/unix/thread.c, NtTerminateThread: the thread ends with the code; the last thread
 ;; ends the process
 (defwin32-stdcall "NtTerminateThread" :ret :i32 :args ((handle :addr) (exit-code :i32))
@@ -1143,7 +1160,6 @@
 (defwin32-stdcall "NtFindAtom" :ret :i32 :args ((name :addr) (length :u32) (atom :addr)) :win-ret win-ntstatus :win-args (win-wchar* win-ulong win-rtl_atom*))
 (defwin32-stdcall "NtFlushBuffersFileEx" :ret :i32 :args ((handle :addr) (flags :u32) (params :addr) (size :u32) (io :addr)) :win-ret win-ntstatus :win-args (win-handle win-ulong win-void* win-ulong win-io_status_block*))
 (defwin32-stdcall "NtGetNextProcess" :ret :i32 :args ((process :addr) (access :u32) (attributes :u32) (flags :u32) (handle :addr)) :win-ret win-ntstatus :win-args (win-handle win-access_mask win-ulong win-ulong win-handle*))
-(defwin32-stdcall "NtGetNextThread" :ret :i32 :args ((process :addr) (thread :addr) (access :u32) (attributes :u32) (flags :u32) (handle :addr)) :win-ret win-ntstatus :win-args (win-handle win-handle win-access_mask win-ulong win-ulong win-handle*))
 (defwin32-stdcall "NtImpersonateAnonymousToken" :ret :i32 :args ((thread :addr)) :win-ret win-ntstatus :win-args (win-handle))
 (defwin32-stdcall "NtImpersonateClientOfPort" :ret :i32 :args ((handle :addr) (request :addr)) :win-ret win-ntstatus :win-args (win-handle win-lpc_message*))
 (defwin32-stdcall "NtInitiatePowerAction" :ret :i32 :args ((action :i32) (state :i32) (flags :u32) (async :u8)) :win-ret win-ntstatus :win-args (win-power_action win-system_power_state win-ulong win-boolean))

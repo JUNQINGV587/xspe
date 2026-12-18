@@ -42,6 +42,13 @@
 (setf (aref *mod-tls-zero* 0) #x100)
 (let ((teb (thread-teb 3)))
   (thread-env teb #x12000000 #x100000 #x1C)
-  (tb-check "a small block after the TEB" (mem-read 64 (+ teb +tls-slots+) :le) (+ teb +tls-blocks+)))
+  (tb-check "a small block after the TEB" (mem-read 64 (+ teb +tls-slots+) :le) (+ teb +tls-blocks+))
+  ;; Wine's init_teb ([WINE1123] dlls/ntdll/unix/virtual.c): the activation context stack is the TEB's own, its frame
+  ;; list empty (ntdll read address 0 through a null pointer before); RealClientId; the static string's buffer
+  (tb-check "ActivationContextStackPointer" (mem-read 64 (+ teb #x2C8) :le) (+ teb #x290))
+  (tb-check "the frame list cache's Flink" (mem-read 64 (+ teb #x298) :le) (+ teb #x298))
+  (tb-check "the frame list cache's Blink" (mem-read 64 (+ teb #x2A0) :le) (+ teb #x298))
+  (tb-check "RealClientId's thread" (mem-read 64 (+ teb #x7E0) :le) #x1C)
+  (tb-check "StaticUnicodeString's buffer" (mem-read 64 (+ teb #x1260) :le) (+ teb #x1268)))
 
 (if (= *tb-fail* 0) (format t "PASS: TLS blocks~%") (format t "~D failed~%" *tb-fail*))
