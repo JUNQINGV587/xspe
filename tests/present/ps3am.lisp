@@ -1,5 +1,5 @@
 ;;;; ps3am.lisp - GPU-free test (present_ps3am): PS3 RSX 3D draws on XSPE_GPU=amdgpu
-;;;; (raster.lisp + rsxgrv.lisp + presentam.lisp + grvrdna.lisp + am3d.lisp), executing every
+;;;; (raster.lisp + rsxgrv.lisp + rastergrv.lisp + grvrdna.lisp + am3d.lisp), executing every
 ;;;; submitted PM4 compute IB on rdnaexec.lisp with strict binding/VA checks, then re-running the
 ;;;; exact same RSX command buffer on the CPU software rasterizer and verifying 0 pixels apart across
 ;;;; clears, smooth/depth-intersecting triangles, perspective W, depth-off with bound depth buffer,

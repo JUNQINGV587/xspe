@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A display that takes a flip at once: the flip is done at the flip. A display that takes it later (the window that
-;;;; still holds the buffer shown before, src/sys/ps3/presentam.lisp): the flip status stays waiting, label 1 stays
+;;;; still holds the buffer shown before): the flip status stays waiting, label 1 stays
 ;;;; set and no flip handler is owed until RSX-FLIP-DONE. A flip before the last one was taken completes the last one.
 (in-package :isa.rsx)
 

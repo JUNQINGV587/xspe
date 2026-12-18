@@ -9,70 +9,17 @@
 ;;;; PRESENT-GRV-FP-CONSTANTS); a sample is swshade.lisp's PRESENT-SW-SAMPLE on each lane, its implicit level of
 ;;;; detail the quad's gradients ([VKSPEC] "Scale Factor Operation", as SW-GRADIENT-LOD). A program the pair or
 ;;;; the back end refuses runs on the pair's interpreter as before: the interpreter stays the reference
-;;;; (*SWGRV-ON* 0: always).
+;;;; (*SWL-ON* 0: always).
 ;;;;
 ;;;; The vertex program the same way (PRESENT-GRV-VP-GRAPH, cached by PRESENT-GRV-VP-HASH): eight vertices a call
 ;;;; (the rasterizer's PRESENT-SW-VERTEX-LANES), the frame's eight lanes run as the build's class takes them
 ;;;; (four-lane classes in two groups: GRVX64-RUN), its constants bank 0 (PRESENT-GRV-VP-CONSTANTS), parameter
 ;;;; word 0 the pair's (PRESENT-GRV-VP-PARAM); refused, the pair's interpreter a vertex as before.
 ;;;;
-;;;; The pair calls SWGRV-PROGRAM-READY once a draw's programs are known (from its PRESENT-SW-PROGRAM-BEGIN).
+;;;; The hooks and their defaults are swshade.lisp's (the AMD GPU's and the Adreno's draws take the same ones); the
+;;;; pair calls PRESENT-SW-PROGRAMS-READY once a draw's programs are known (from its PRESENT-SW-PROGRAM-BEGIN).
 
 (in-package :present)
-
-;;; ---- the pair's programs as grv graphs: a machine's pair defines these again ------------------------------
-
-(defconstant +grv-in-position+ 254 "a fragment input that is the window position (x y z 1/w), not a varying")
-(defconstant +grv-in-facing+ 253 "a fragment input that is the facing: 1.0 on a front face, -1.0 on a back one")
-
-(declaim (notinline present-grv-vp-hash present-grv-vp-graph present-grv-vp-constants present-grv-vp-inputs
-                    present-grv-vp-param present-grv-fp-hash present-grv-fp-graph present-grv-fp-constants
-                    present-grv-fp-input present-grv-fp-writes-depth))
-
-(defun present-grv-vp-hash ()
-  "the draw's vertex program's identity, or 0 when there is none to compile. Here: none"
-  0)
-
-(defun present-grv-vp-graph ()
-  "the draw's vertex program as a grv graph (GRV-RESET first) -> 1, or 0 refused. Here: refused"
-  0)
-
-(defun present-grv-vp-constants (banks)
-  "the draw's vertex program's constants into BANKS' bank 0. Here: nothing"
-  (declare (type (simple-array u32 (4096)) banks) (ignorable banks))
-  nil)
-
-(defun present-grv-vp-inputs (gfx sh v)
-  "vertex V's inputs into SH, as the pair's interpreter takes them. Here: nothing"
-  (declare (type gfx gfx) (type shade sh) (type u32 v) (ignorable gfx sh v))
-  nil)
-
-(defun present-grv-vp-param ()
-  "the vertex program's parameter word 0. Here: 0"
-  0)
-
-(defun present-grv-fp-hash ()
-  "the draw's fragment program's identity, or 0 when there is none to compile. Here: none"
-  0)
-
-(defun present-grv-fp-graph ()
-  "the draw's fragment program as a grv graph (GRV-RESET first) -> 1, or 0 refused. Here: refused"
-  0)
-
-(defun present-grv-fp-constants (banks)
-  "the draw's fragment program's constants into BANKS' bank 1. Here: nothing"
-  (declare (type (simple-array u32 (4096)) banks) (ignorable banks))
-  nil)
-
-(defun present-grv-fp-input (input back)
-  "what the fragment program's input INPUT (0..15) reads on a front face (BACK 0) or a back one (BACK 1): the
-   rasterizer's varying (0..15), +GRV-IN-POSITION+, +GRV-IN-FACING+, or 255 (none: 0). Here: none"
-  (declare (type u32 input back) (ignorable input back))
-  255)
-
-(defun present-grv-fp-writes-depth ()
-  "1 when the draw's fragment program writes depth (its output 16). Here: 0"
-  0)
 
 ;;; ---- the programs met, by their hashes ---------------------------------------------------------------------
 
@@ -130,7 +77,7 @@
       (present-grv-vp-constants *swl-banks*)))
   nil)
 
-(defun swl-program-ready ()
+(defun present-sw-programs-ready ()
   "the draw's programs as code: found by their hashes or made; the draw's constants in bank 0 (vertex) and
    bank 1 (fragment), its fragment inputs and depth output"
   ;; the recompiler's reset of the code region took every program's code with it: the tables start again
@@ -139,10 +86,10 @@
     (unless (= e *swl-epoch*) (setq *swl-fp-n* 0 *swl-vp-n* 0 *swl-epoch* e)))
   (swl-vp-ready)
   (setq *swl-fp-entry* isel::+grv-none+)
-  (when (= *swl-on* 0) (return-from swl-program-ready nil))
+  (when (= *swl-on* 0) (return-from present-sw-programs-ready nil))
   (let ((h (present-grv-fp-hash)) (i 0) (found isel::+grv-none+))
     (declare (type u64 h) (type u32 i found))
-    (when (= h 0) (return-from swl-program-ready nil))
+    (when (= h 0) (return-from present-sw-programs-ready nil))
     (loop
       (when (>= i *swl-fp-n*) (return))
       (when (= (aref *swl-fp-hash* i) h) (setq found (aref *swl-fp-entry-of* i)) (return))

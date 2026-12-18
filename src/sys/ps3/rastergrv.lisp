@@ -1,13 +1,15 @@
-;;;; rastergrv.lisp - the RSX's vertex and fragment programs as grv graphs (rsxgrv.lisp), for the host's code on the software rasterizer's lanes (src/present/swlanes.lisp).
+;;;; rastergrv.lisp - the RSX's vertex and fragment programs as grv graphs (rsxgrv.lisp), for the host's code: the CPU's lanes (src/present/swlanes.lisp) and the AMD GPU's kernels (src/present/am3d.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; raster.lisp runs each vertex on VP-RUN and each fragment on FP-RUN. Where the build has the CPU back end
 ;;;; (src/isel/files.cmake: XSPE_GRVX64), swlanes.lisp compiles a draw's programs and runs them on the
-;;;; rasterizer's lanes; these are its hooks, the RSX's programs:
+;;;; rasterizer's lanes; on an AMD GPU (XSPE_GPU=amdgpu), am3d.lisp compiles the fragment program into its
+;;;; draw kernels. These are their hooks (src/present/swshade.lisp's), the RSX's programs:
 ;;;;   fragment   RSXGRV-FP-GRAPH, its identity RSXGRV-FP-HASH of its slots and SET_SHADER_CONTROL, its
 ;;;;              constants bank 1 (RSXGRV-FP-CONSTANTS); its inputs as FP-RUN's in raster.lisp: WPOS (0)
 ;;;;              the window position, attributes 1 to 13 by PS3SW-ATTR-VARYING (the back colours on a back
-;;;;              face of a two-sided draw), the facing (14); depth written with SET_SHADER_CONTROL #x0E
+;;;;              face of a two-sided draw), the facing (14); depth written with SET_SHADER_CONTROL #x0E; a
+;;;;              refusal said with the translator's reason (*RSXGRV-WHY*) and the shader control
 ;;;;   vertex     RSXGRV-VP-GRAPH, its identity RSXGRV-VP-HASH of its slots, start and VP-RUN's limit, its
 ;;;;              constants bank 0 (RSXGRV-VP-CONSTANTS), its inputs as VP-RUN's (PS3SW-VERTEX-INPUTS), the
 ;;;;              transform branch bits its parameter word 0
@@ -15,10 +17,6 @@
 ;;;; reference (swlanes.lisp's *SWL-ON* 0: always).
 
 (in-package :sys.ps3.present)
-
-(defun ps3sw-program-ready ()
-  "the draw's programs are known: as the CPU's vector code where swlanes.lisp can make it"
-  (present::swl-program-ready))
 
 (defun present::present-grv-vp-hash ()
   (let ((h (isel::rsxgrv-vp-hash *ps3sw-program* *ps3sw-vp-start* +ps3sw-vp-limit+)))
@@ -64,3 +62,8 @@
 
 (defun present::present-grv-fp-writes-depth ()
   (if (logtest *ps3sw-control* #x0E) 1 0))
+
+(defun present::present-grv-fp-refusal ()
+  (host-write-string "rsxgrv why ") (host-write-udec isel::*rsxgrv-why*)
+  (host-write-string "; control ") (host-write-hex *ps3sw-control* 8)
+  nil)

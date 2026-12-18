@@ -1,4 +1,4 @@
-;;;; am3d.lisp - RDNA 2/4 wave32 compute 3D triangle rasterizer for XSPE_GPU=amdgpu: clears, triangles, RSX fragment programs via grv + grvrdna, depth/alpha/blending, textures.
+;;;; am3d.lisp - RDNA 2/4 wave32 compute 3D triangle rasterizer for XSPE_GPU=amdgpu: clears, triangles, a machine's fragment programs via grv + grvrdna, depth/alpha/blending, textures.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Sibling of a8raster.lisp (Adreno) for XSPE_GPU=amdgpu: swraster.lisp takes the abstract state, shades the
@@ -6,7 +6,8 @@
 ;;;; clears run as RDNA 2 / RDNA 4 wave32 compute shaders on Linux's amdgpu compute ring (amframe.lisp's *AM*,
 ;;;; pm4.lisp's 2D dispatches, grvrdna.lisp's SAT-proved back end).
 ;;;;
-;;;; Each fragment program (given as a grv graph by the machine's pair via PRESENT-AM-FRAGMENT-GRAPH) is
+;;;; Each fragment program (given as a grv graph by the machine's pair through swshade.lisp's PRESENT-GRV-FP-*
+;;;; hooks: its identity, graph, constants and inputs, the window position and the facing among them) is
 ;;;; spliced once per program identity into a fused wave32 compute rasterizer grv graph (exact 1/256-pixel
 ;;;; top-left subpixel edge functions, perspective/flat/noperspective interpolation, 2D nearest/bilinear
 ;;;; texture sampling, fragment kill, alpha test, depth test/write, blending, colour write mask) and compiled
@@ -33,7 +34,7 @@
 (defconstant +am3d-ka-stride+ 128 "kernarg block stride (64-byte bindings + 32-byte params + pad)")
 (defconstant +am3d-float-mode+ #xF0 "COMPUTE_PGM_RSRC1 FLOAT_MODE: RNE, f32 & f64 denormals preserved")
 (defconstant +am3d-ib-reserve+ 256 "IB dwords reserved for flush, acquire, and padding")
-(defconstant +am3d-max-progs+ 256 "maximum cached compiled RSX FP + rasterizer kernels")
+(defconstant +am3d-max-progs+ 256 "maximum cached compiled fragment program + rasterizer kernels")
 (defconstant +am3d-max-vary+ 15 "maximum active varying vec4s per program")
 (defconstant +am3d-tile+ 64 "coarse screen-space binning tile side in pixels")
 (defconstant +am3d-max-tiles+ 2048 "maximum tiles in one binned draw (covers up to 4096 x 2048)")
@@ -102,34 +103,21 @@
 (defparameter *am3d-rb-bytes*    #x1000000 "16 MiB GTT readback/upload staging BO")
 (defparameter *am3d-wait-ms*     10000     "WAIT_CS timeout in ms")
 
-;;; ---- machine pair hooks (src/sys/ps3/presentam.lisp overrides these) -----------------------------
+;;; ---- the pair's fragment programs (swshade.lisp's PRESENT-GRV-FP-* hooks) -------------------------------
 
-(declaim (notinline present-am-fragment-hash present-am-fragment-graph present-am-attr-varying
-                    present-am-constants present-am-two-side))
+(declaim (type u32 *am3d-fp-refused*))
+(defparameter *am3d-fp-refused* 0 "fragment programs the pair gave no graph for: the CPU draws them")
 
-(defun present-am-fragment-hash (gfx)
-  "the draw's fragment program identity (u64), or 0 when the CPU draws it"
-  (declare (type gfx gfx) (ignorable gfx))
-  0)
-
-(defun present-am-fragment-graph (gfx)
-  "build the draw's fragment program as a grv graph (GRV-RESET first) -> 1 ok, or 0 refused"
-  (declare (type gfx gfx) (ignorable gfx))
-  0)
-
-(defun present-am-attr-varying (attr back)
-  "software varying index (0..14) for fragment attribute ATTR (1..13) with BACK (0 front, 1 back), or 255"
-  (declare (type u32 attr back) (ignorable attr back))
-  255)
-
-(defun present-am-constants (gfx banks)
-  "populate BANKS (4096 u32 words: bank 1 at offset 2048) with the draw's fragment constants"
-  (declare (type gfx gfx) (type (simple-array u32 (4096)) banks) (ignorable gfx banks))
-  nil)
-
-(defun present-am-two-side ()
-  "1 when two-sided colour selection is enabled for the current draw, else 0"
-  0)
+(defun am3d-fp-graph ()
+  "the draw's fragment program as a grv graph (PRESENT-GRV-FP-GRAPH) -> 1, or 0 refused: counted and said"
+  (let ((g (present-grv-fp-graph)))
+    (declare (type u32 g))
+    (when (= g 0)
+      (setq *am3d-fp-refused* (+ *am3d-fp-refused* 1))
+      (host-write-string "present: a fragment program refused for amdgpu: ")
+      (present-grv-fp-refusal)
+      (host-newline))
+    g))
 
 ;;; ---- colour format check (8-bit unorm channels and X/PAD only) -----------------------------------
 
@@ -1837,7 +1825,7 @@
             ((= k k-in)
              (let ((attr (ash (wrap 32 (aref *am3d-fp-imm* i)) -2)))
                (declare (type u32 attr))
-               (when (and (>= attr 1) (<= attr 13) (= (aref *am3d-fp-attr-slot* attr) 255))
+               (when (and (< attr 16) (< (present-grv-fp-input attr 0) 16) (= (aref *am3d-fp-attr-slot* attr) 255))
                  (when (>= *am3d-fp-nv* +am3d-max-vary+) (return-from am3d-snapshot-fp 0))
                  (setf (aref *am3d-fp-attr-slot* attr) *am3d-fp-nv*
                        (aref *am3d-fp-attr-list* *am3d-fp-nv*) attr)
@@ -2175,8 +2163,22 @@
     (setq v (isel::grv "select" (isel::grv "eq" op (am3d-c 4)) (isel::grv "fmax2" src dst) v))
     v))
 
+(defun am3d-place-fixed-inputs (x y z w face)
+  "the fragment inputs that are no varying, into *AM3D-SP-IN* where the pair's inputs read them
+   (PRESENT-GRV-FP-INPUT): the window position X Y Z W and the facing FACE"
+  (declare (type u32 x y z w face))
+  (dotimes (a 16)
+    (let ((src (present-grv-fp-input a 0)) (b (* 4 a)))
+      (declare (type u32 src b))
+      (cond ((= src +grv-in-position+)
+             (setf (aref *am3d-sp-in* b) x (aref *am3d-sp-in* (+ b 1)) y
+                   (aref *am3d-sp-in* (+ b 2)) z (aref *am3d-sp-in* (+ b 3)) w))
+            ((= src +grv-in-facing+)
+             (dotimes (c 4) (setf (aref *am3d-sp-in* (+ b c)) face))))))
+  nil)
+
 (defun am3d-build-draw-kernel ()
-  "build the fused wave32 compute triangle rasterizer + snapshotted RSX FP + ROP grv graph
+  "build the fused wave32 compute triangle rasterizer + snapshotted fragment program + ROP grv graph
    and compile it with GRVRDNA-COMPILE -> dword count in *RD-CODE*, or 0 on refusal"
   (isel::grv-reset)
   (setq isel::*grv-group-log2* 5)
@@ -2337,15 +2339,13 @@
         (declare (type u32 tbase bx0 by0 bx1 by1 in-box r-bt xa ya xb yb xc yc k0 k1 k2
                        dx0 dy0 dx1 dy1 dx2 dy2 e0 e1 e2 z64 in-tri r-it
                        tfront za zb zc wa wb wc ra la lb lc z-raw z-frag qa qb qc iw pa pb pc))
-        ;; Populate fragment input array *AM3D-SP-IN* (64 slots: WPOS, active varyings, facing)
+        ;; Populate fragment input array *AM3D-SP-IN* (64 slots: the window position, active varyings, the facing)
         (dotimes (i 64) (setf (aref *am3d-sp-in* i) (am3d-c 0)))
-        (setf (aref *am3d-sp-in* 0) (isel::grv "fadd" (isel::grv "u2f" px) (am3d-fc 0.5))
-              (aref *am3d-sp-in* 1) (isel::grv "fadd" (isel::grv "u2f" py) (am3d-fc 0.5))
-              (aref *am3d-sp-in* 2) z-frag
-              (aref *am3d-sp-in* 3) iw)
-        (let ((face-f (isel::grv "select" (isel::grv "ne" tfront (am3d-c 0)) (am3d-fc 1.0) (am3d-fc -1.0))))
-          (declare (type u32 face-f))
-          (dotimes (c 4) (setf (aref *am3d-sp-in* (+ 56 c)) face-f)))
+        (let* ((pos-x (isel::grv "fadd" (isel::grv "u2f" px) (am3d-fc 0.5)))
+               (pos-y (isel::grv "fadd" (isel::grv "u2f" py) (am3d-fc 0.5)))
+               (face-f (isel::grv "select" (isel::grv "ne" tfront (am3d-c 0)) (am3d-fc 1.0) (am3d-fc -1.0))))
+          (declare (type u32 pos-x pos-y face-f))
+          (am3d-place-fixed-inputs pos-x pos-y z-frag iw face-f))
         ;; Interpolate each active input attribute s = 0 .. *am3d-fp-nv* - 1
         (dotimes (s *am3d-fp-nv*)
           (let* ((attr (aref *am3d-fp-attr-list* s))
@@ -2364,7 +2364,7 @@
                      (val (isel::grv "select" is-flat va (isel::grv "select" is-nop vl vp))))
                 (declare (type u32 va vb vc vp vl val))
                 (setf (aref *am3d-sp-in* (+ (* 4 attr) c)) val)))))
-        ;; Splice the snapshotted RSX fragment program!
+        ;; Splice the snapshotted fragment program
         (setq *am3d-sp-killed* (am3d-b 0) *am3d-sp-nsmp* 0)
         (dotimes (i 20) (setf (aref *am3d-sp-out* i) (am3d-c 0)))
         (am3d-splice-region 0 0 *am3d-fp-n*)
@@ -2531,8 +2531,8 @@
 
 (defun am3d-program (gfx)
   "find or compile the draw's fused wave32 FP+rasterizer kernel -> program index, or #xFFFFFFFF"
-  (declare (type gfx gfx))
-  (let ((h (present-am-fragment-hash gfx)))
+  (declare (type gfx gfx) (ignorable gfx))
+  (let ((h (present-grv-fp-hash)))
     (declare (type u64 h))
     (when (= h 0) (return-from am3d-program #xFFFFFFFF))
     (dotimes (i *am3d-nprogs*)
@@ -2540,7 +2540,7 @@
         (return-from am3d-program (if (= (aref *am3d-p-ndw* i) 0) #xFFFFFFFF i))))
     (let ((ndw 0) (va 0))
       (declare (type u32 ndw) (type u64 va))
-      (when (and (= (present-am-fragment-graph gfx) 1) (= (am3d-snapshot-fp) 1))
+      (when (and (= (am3d-fp-graph) 1) (= (am3d-snapshot-fp) 1))
         (setq ndw (am3d-build-draw-kernel))
         (when (> ndw 0)
           (setq va (am3d-upload-shader ndw))
@@ -2742,10 +2742,9 @@
            (tex-at 0)
            (cb-at 0)
            (tri-at 0)
-           (two-side (present-am-two-side))
            ;; Build flat_mask & nopersp_mask for compact active varying slots 0..nv-1
            (flat-m 0) (nop-m 0))
-      (declare (type u32 up-m hdr-at cur tex-at cb-at tri-at two-side flat-m nop-m))
+      (declare (type u32 up-m hdr-at cur tex-at cb-at tri-at flat-m nop-m))
       ;; Deduplicate 256-byte texture descriptor block via gpustate shadow within the current IB
       (if (= tmask 0)
           (setq tex-at 0
@@ -2832,7 +2831,7 @@
             tri-at cur)
       (dotimes (s nv)
         (let* ((attr (aref *am3d-p-attr* (+ (* 16 prog) s)))
-               (v (present-am-attr-varying attr 0)))
+               (v (present-grv-fp-input attr 0)))
           (declare (type u32 attr v))
           (when (< v 16)
             (let ((m (aref *sw-varying-interp* v)))
@@ -2925,7 +2924,7 @@
                (ta (aref *sw-ta* i)) (tb (aref *sw-tb* i))
                (tc (aref *sw-tc* i)) (tp (aref *sw-tp* i))
                (tf (aref *sw-tfront* i))
-               (back (if (and (= two-side 1) (= tf 0)) 1 0)))
+               (back (if (= tf 0) 1 0)))
           (declare (type u32 at k0 k1 k2 ta tb tc tp tf back) (type s32 xa ya xb yb xc yc))
           (host-amdgpu-map-write32 up-m (+ at 0)  (wrap 32 (aref *sw-bx0* i)))
           (host-amdgpu-map-write32 up-m (+ at 4)  (wrap 32 (aref *sw-by0* i)))
@@ -2950,7 +2949,7 @@
           (host-amdgpu-map-write32 up-m (+ at 80) (f32-bits (aref *sw-rarea* i)))
           (dotimes (s nv)
             (let* ((attr (aref *am3d-p-attr* (+ (* 16 prog) s)))
-                   (v (present-am-attr-varying attr back))
+                   (v (present-grv-fp-input attr back))
                    (va-at (+ at 84 (* 48 s)))
                    (is-flat (logbitp s flat-m))
                    (ra (if is-flat tp ta)))
@@ -3653,13 +3652,13 @@
             (aref *am3d-sp-out* (+ (* 4 m) 2)) (am3d-fc 0.0)
             (aref *am3d-sp-out* (+ (* 4 m) 3)) (am3d-fc 1.0)))
     (setf (aref *am3d-sp-out* 16) isel::+grv-none+)
-    ;; WPOS (slots 0..3 -> grv input 64..67)
-    (dotimes (c 4) (setf (aref *am3d-sp-in* c) (isel::grv "input" :imm (+ 64 c))))
-    ;; FRONT_FACE (slots 56..59 -> grv input 68 -> 1.0 / -1.0)
-    (let ((face-f (isel::grv "select" (isel::grv "ne" (isel::grv "input" :imm 68) (am3d-c 0))
-                             (am3d-fc 1.0) (am3d-fc -1.0))))
-      (declare (type u32 face-f))
-      (dotimes (c 4) (setf (aref *am3d-sp-in* (+ 56 c)) face-f)))
+    ;; the window position (grv inputs 64..67) and the facing (input 68 -> 1.0 / -1.0), where the pair reads them
+    (let* ((pos-x (isel::grv "input" :imm 64)) (pos-y (isel::grv "input" :imm 65))
+           (pos-z (isel::grv "input" :imm 66)) (pos-w (isel::grv "input" :imm 67))
+           (face-f (isel::grv "select" (isel::grv "ne" (isel::grv "input" :imm 68) (am3d-c 0))
+                              (am3d-fc 1.0) (am3d-fc -1.0))))
+      (declare (type u32 pos-x pos-y pos-z pos-w face-f))
+      (am3d-place-fixed-inputs pos-x pos-y pos-z pos-w face-f))
     ;; Active interpolated varyings s = 0 .. *am3d-fp-nv* - 1 -> PARAM0..PARAM(nv-1)
     (dotimes (s *am3d-fp-nv*)
       (let ((attr (aref *am3d-fp-attr-list* s)))
@@ -3715,8 +3714,8 @@
 
 (defun am3d-gfx-program (gfx nmrt exp32-mask amode-packed atest acmp)
   "find or compile cached GFX10.3 hardware PS for current draw -> index in *AM3D-GP-*, or #xFFFFFFFF"
-  (declare (type gfx gfx) (type u32 nmrt exp32-mask amode-packed atest acmp))
-  (let ((h (present-am-fragment-hash gfx))
+  (declare (type gfx gfx) (type u32 nmrt exp32-mask amode-packed atest acmp) (ignorable gfx))
+  (let ((h (present-grv-fp-hash))
         (n-rt (max 1 (min 4 nmrt))))
     (declare (type u64 h) (type u32 n-rt))
     (when (= h 0) (return-from am3d-gfx-program #xFFFFFFFF))
@@ -3732,7 +3731,7 @@
             (declare (type u32 nv))
             (dotimes (s nv)
               (let* ((attr (aref *am3d-gp-attr* (+ (* 16 base-idx) s)))
-                     (v (present-am-attr-varying attr 0)))
+                     (v (present-grv-fp-input attr 0)))
                 (declare (type u32 attr v))
                 (when (< v 16)
                   (let ((m (aref *sw-varying-interp* v)))
@@ -3753,12 +3752,12 @@
           nil)
       ;; Cache miss: build & snapshot FP graph, compute exact key2, compile PS
       (when (>= *am3d-gp-n* +am3d-max-progs+) (return-from am3d-gfx-program #xFFFFFFFF))
-      (when (= (present-am-fragment-graph gfx) 0) (return-from am3d-gfx-program #xFFFFFFFF))
+      (when (= (am3d-fp-graph) 0) (return-from am3d-gfx-program #xFFFFFFFF))
       (when (= (am3d-snapshot-fp) 0) (return-from am3d-gfx-program #xFFFFFFFF))
       (setq flat-m 0 nop-m 0)
       (dotimes (s *am3d-fp-nv*)
         (let* ((attr (aref *am3d-fp-attr-list* s))
-               (v (present-am-attr-varying attr 0)))
+               (v (present-grv-fp-input attr 0)))
           (declare (type u32 attr v))
           (when (< v 16)
             (let ((m (aref *sw-varying-interp* v)))
@@ -3877,7 +3876,7 @@
               (when (= (aref *am3d-sf-cclear* sl) 1)
                 (when (= (am3d-flush-pending-clears 1 sl 0 16 0) 0)
                   (return-from am3d-gfx-draw 0)))))
-          (when (> cbmax 0) (present-am-constants gfx *am3d-banks*))
+          (when (> cbmax 0) (present-grv-fp-constants *am3d-banks*))
           (when (= (am3d-gfx-ensure-room 320 (if (/= usgpr 0) +am3d-ka-stride+ 0) max-up) 0)
             (return-from am3d-gfx-draw 0))
           (am3d-gfx-emit-preamble)
@@ -3890,9 +3889,8 @@
                  (slot-up-base (* *am3d-ring-cur* *am3d-ring-up-slot*))
                  (cur (am3d-align *am3d-up-pos* 64))
                  (tex-at 0) (cb-at 0) (vtx-at 0)
-                 (flat-m (wrap 32 (logand (aref *am3d-gp-key2* prog) #x7FFF)))
-                 (two-side (present-am-two-side)))
-            (declare (type u32 up-m slot-up-base cur tex-at cb-at vtx-at flat-m two-side)
+                 (flat-m (wrap 32 (logand (aref *am3d-gp-key2* prog) #x7FFF))))
+            (declare (type u32 up-m slot-up-base cur tex-at cb-at vtx-at flat-m)
                      (type u64 up-va-base tex-va-base))
             ;; Texture descriptors (deduplicated within current IB)
             (when (/= tmask 0)
@@ -4018,8 +4016,8 @@
             (dotimes (s nv)
               (let ((attr (aref *am3d-gp-attr* (+ (* 16 prog) s))))
                 (declare (type u32 attr))
-                (setf (aref *am3d-vtx-attr-var* s) (present-am-attr-varying attr 0)
-                      (aref *am3d-vtx-attr-var* (+ 16 s)) (present-am-attr-varying attr 1))))
+                (setf (aref *am3d-vtx-attr-var* s) (present-grv-fp-input attr 0)
+                      (aref *am3d-vtx-attr-var* (+ 16 s)) (present-grv-fp-input attr 1))))
             ;; Pack interleaved vertices (pos0 + nv varyings per vertex) in bulk via *AM3D-VTX-BUF*
             (setq cur (am3d-align cur 16)
                   vtx-at (+ slot-up-base cur))
@@ -4035,7 +4033,7 @@
                        (tb (if (and (= tk 0) (= tf 0)) (aref *sw-tc* i) (aref *sw-tb* i)))
                        (tc (if (and (= tk 0) (= tf 0)) (aref *sw-tb* i) (aref *sw-tc* i)))
                        (tp (aref *sw-tp* i))
-                       (vbase (if (and (= two-side 1) (= tf 0)) 16 0))
+                       (vbase (if (= tf 0) 16 0))
                        (pv (cond ((= tk 0) 3) ((= tk 1) 1) (t 2))))
                   (declare (type u8 tk) (type u32 ta tb tc tp tf vbase pv))
                   (dotimes (vi pv)
@@ -4499,7 +4497,7 @@
         (present-sw-gpu-sync) (return-from present-sw-gpu-draw (am3d-why +am3d-r-room+)))
       ;; Fetch FP constants & upload draw header + triangles (deduplicating tex-desc/constants via gpustate)
       (when (> (aref *am3d-p-cbmax* prog) 0)
-        (present-am-constants gfx *am3d-banks*))
+        (present-grv-fp-constants *am3d-banks*))
       (let* ((cva (if (= has-c 1) (+ (aref (amdgpu-bo-va *am*) *am3d-bo-color*) (aref *am3d-sf-at* cslot)) 0))
              (zva (if (= zon 1) (+ (aref (amdgpu-bo-va *am*) *am3d-bo-depth*) (aref *am3d-zf-at* zslot)) 0))
              (hdr-at (am3d-upload-draw-data prog has-c zon cva zva)))
@@ -4568,6 +4566,15 @@
         (host-write-string " ") (host-write-udec (aref *am3d-why* r))))
     (when (= any 0) (host-write-string " none")))
   (host-newline)
+  nil)
+
+(defun present-sw-gpu-summary ()
+  "the AMD GPU 3D compute rasterizer's counts, and the fragment programs the pair gave no graph for, when the
+   presenter closes"
+  (present-am-3d-summary)
+  (when (> *am3d-fp-refused* 0)
+    (host-write-string "present: fragment programs refused for amdgpu: ")
+    (host-write-udec *am3d-fp-refused*) (host-newline))
   nil)
 
 (defun present-am-3d-close ()

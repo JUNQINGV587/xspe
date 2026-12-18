@@ -11,7 +11,7 @@
 
 (in-package :present)
 
-;; the machine's glue defines it (src/sys/ps3/presentam.lisp): here, a line
+;; the machine's glue defines it (src/sys/ps3/raster.lisp): here, a line
 (defun present-pair-summary () (format t "the pair's summary~%"))
 
 (setq isa.rdna::*amdgpu-ref-mode* :amdgpu isa.rdna::*amdgpu-ref-nodes* '((152 #x7590) (149 #x13C0)))

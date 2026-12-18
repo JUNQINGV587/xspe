@@ -958,7 +958,7 @@ if(EXISTS ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
         ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
         ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
         ${present_t}/amring.lisp)
-    # PS3 RSX 3D draws on XSPE_GPU=amdgpu: raster + rsxgrv + presentam + grvrdna + am3d + rdnaexec (no GPU needed)
+    # PS3 RSX 3D draws on XSPE_GPU=amdgpu: raster + rsxgrv + rastergrv + grvrdna + am3d + rdnaexec (no GPU needed)
     if(present_rsx)
         xspe_eval_test(present_ps3am ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_RDNA_GFX1036}
             ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
@@ -969,7 +969,7 @@ if(EXISTS ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
             ${PROJECT_SOURCE_DIR}/src/core/codec/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
             ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
-            ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentam.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp
             ${present_t}/ps3am.lisp)
         # RDNA 3D presenter (am3d.lisp) wired to core:gpustate (:rdna state-shadow, PM4/GTT dedup,
         # disjoint-bbox parallelism, fast-clear gpumeta, single fused IB, 0-pixel-diff parity)
@@ -982,7 +982,7 @@ if(EXISTS ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
             ${PROJECT_SOURCE_DIR}/src/core/codec/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
             ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
-            ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentam.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp
             ${present_t}/am3d_gpustate.lisp)
         # Native RDNA GFX10.3 hardware 3D pipeline (grvrdna VS/PS FP16_ABGR RB+ lowering, GFX PM4 packets,
         # core:gpustate context-roll elimination, gpumeta fast-clear elision, deferred stencil, 3-slot async ring)
@@ -995,7 +995,7 @@ if(EXISTS ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
             ${PROJECT_SOURCE_DIR}/src/core/codec/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
             ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
-            ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentam.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp
             ${present_t}/am3d_gfx.lisp)
     endif()
 endif()

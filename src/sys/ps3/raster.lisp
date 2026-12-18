@@ -68,11 +68,6 @@
         *ps3sw-srgb-output* (rsx-srgb-output-p rsx))
   nil)
 
-(declaim (notinline ps3sw-program-ready))
-(defun ps3sw-program-ready ()
-  "the draw's programs are known: rastergrv.lisp has them compiled here (src/present/swlanes.lisp). Here: nothing"
-  nil)
-
 (defun present:present-sw-program-begin (gfx)
   "the draw's programs: the VP's start, the FP's address and control; which varyings and how"
   (declare (type gfx gfx))
@@ -89,7 +84,8 @@
       (dotimes (k 16)
         (setf (aref present:*sw-varying-interp* k)
               (if (and flat (< k 4)) (gfx-code shade-interp flat) (gfx-code shade-interp smooth)))))
-    (ps3sw-program-ready))
+    ;; the host's code for the programs, where it makes some (src/present/swlanes.lisp, the hooks rastergrv.lisp)
+    (present::present-sw-programs-ready))
   1)
 
 (defconstant +ps3sw-vp-limit+ 4096 "VP-RUN's limit of instructions a vertex (the compiled path's too)")

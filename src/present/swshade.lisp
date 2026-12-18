@@ -204,6 +204,73 @@
   (declare (type u32 w run covered) (ignorable w run covered))
   0)
 
+;;; ---- the pair's programs as grv graphs: a machine's pair defines these again ------------------------------
+;; the host's code for them: the CPU's lanes (swlanes.lisp), the AMD GPU's kernels (am3d.lisp), the Adreno's
+;; (a8raster.lisp); none by default, every draw on the pair's interpreter
+
+(defconstant +grv-in-position+ 254 "a fragment input that is the window position (x y z 1/w), not a varying")
+(defconstant +grv-in-facing+ 253 "a fragment input that is the facing: 1.0 on a front face, -1.0 on a back one")
+
+(declaim (notinline present-grv-vp-hash present-grv-vp-graph present-grv-vp-constants present-grv-vp-inputs
+                    present-grv-vp-param present-grv-fp-hash present-grv-fp-graph present-grv-fp-constants
+                    present-grv-fp-input present-grv-fp-writes-depth present-grv-fp-refusal
+                    present-sw-programs-ready))
+
+(defun present-grv-vp-hash ()
+  "the draw's vertex program's identity, or 0 when there is none to compile. Here: none"
+  0)
+
+(defun present-grv-vp-graph ()
+  "the draw's vertex program as a grv graph (GRV-RESET first) -> 1, or 0 refused. Here: refused"
+  0)
+
+(defun present-grv-vp-constants (banks)
+  "the draw's vertex program's constants into BANKS' bank 0. Here: nothing"
+  (declare (type (simple-array u32 (4096)) banks) (ignorable banks))
+  nil)
+
+(defun present-grv-vp-inputs (gfx sh v)
+  "vertex V's inputs into SH, as the pair's interpreter takes them. Here: nothing"
+  (declare (type gfx gfx) (type shade sh) (type u32 v) (ignorable gfx sh v))
+  nil)
+
+(defun present-grv-vp-param ()
+  "the vertex program's parameter word 0. Here: 0"
+  0)
+
+(defun present-grv-fp-hash ()
+  "the draw's fragment program's identity, or 0 when there is none to compile. Here: none"
+  0)
+
+(defun present-grv-fp-graph ()
+  "the draw's fragment program as a grv graph (GRV-RESET first) -> 1, or 0 refused. Here: refused"
+  0)
+
+(defun present-grv-fp-constants (banks)
+  "the draw's fragment program's constants into BANKS' bank 1. Here: nothing"
+  (declare (type (simple-array u32 (4096)) banks) (ignorable banks))
+  nil)
+
+(defun present-grv-fp-input (input back)
+  "what the fragment program's input INPUT (0..15) reads on a front face (BACK 0) or a back one (BACK 1): the
+   rasterizer's varying (0..15), +GRV-IN-POSITION+, +GRV-IN-FACING+, or 255 (none: 0). Here: none"
+  (declare (type u32 input back) (ignorable input back))
+  255)
+
+(defun present-grv-fp-writes-depth ()
+  "1 when the draw's fragment program writes depth (its output 16). Here: 0"
+  0)
+
+(defun present-grv-fp-refusal ()
+  "the pair's words on why its fragment program had no graph (PRESENT-GRV-FP-GRAPH's 0), after the host's line
+   and before its end. Here: none"
+  nil)
+
+(defun present-sw-programs-ready ()
+  "the draw's programs are known (the pair calls it from PRESENT-SW-PROGRAM-BEGIN): the host's code for them where
+   it has some (swlanes.lisp). Here: nothing"
+  nil)
+
 (defun sw-fetch-attrs (gfx sh v)
   "the enabled vertex attributes of vertex V into SH's inputs: attribute i (its location) to input i, its
    format's canonical value (core's TEXFMT-TEXEL; components the format lacks 0 0 0 1); FREQUENCY and MODULO
