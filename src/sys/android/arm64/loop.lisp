@@ -58,6 +58,14 @@
           (wmem-write 32 pc #xD61F0200)))) ; br x16
   +init-trampoline+)
 
+;; Redefined by src/sys/android/arm64/lle/soc.lisp when XSPE_MODE=lle (XSPE_DEVICES=ON)
+(declaim (notinline android-reset android-boot android-run android-board-load-file))
+
+(defun android-board-load-file (path-arg)
+  "Load a guest image for the active board mode (ELF64/APK in HLE; ARM64 Image/raw blob in LLE)."
+  (declare (type u32 path-arg))
+  (android-load-file path-arg))
+
 (defun android-boot ()
   "Initialize AArch64 EL0 CPU state at *android-entry* (or init/JNI_OnLoad trampoline) with stack, bionic TPIDR_EL0 and exit LR."
   (let ((cpu *cpu*)

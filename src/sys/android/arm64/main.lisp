@@ -41,7 +41,7 @@
     (declare (type s32 ar))
     (if (/= ar 0)
         ar
-        (let ((r (android-load-file *opt-image*)))
+        (let ((r (android-board-load-file *opt-image*)))
           (when (= r 0) (android-boot))
           r))))
 

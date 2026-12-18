@@ -1,0 +1,2 @@
+PASS: android_lle el=1 mmu=CAFEBABE iar=30 irqs=1 magic=4136344C exit=42 linux_exit=7 fdt=EDFE0DD0 uart=LLE OK
+[exit 0]

@@ -8,7 +8,7 @@
     #:*cpu* #:cur-cpu #:*now* #:*insns* #:*frames* #:*cpi* #:*frame-limit* #:*insn-limit*
     #:*android-stop* #:*exit-code* #:*last-exc* #:*last-exc-pc*
     #:+cpu-hz+ #:+cpu-hz-x4+ #:+cpu-hz-a720+ #:+cpu-hz-a520+ #:+cntfrq+ #:+frame-cycles+
-    #:android-clock-usec #:android-reset #:android-run #:android-boot
+    #:android-clock-usec #:android-reset #:android-run #:android-boot #:android-board-load-file
     ;; re-exported OS.ANDROID memory, display, SVC/bionic HLE and ELF64 loader symbols
     #:+aspace-bits+ #:+image-base+ #:+hle-thunk-base+ #:+hle-thunk-size+
     #:+tls-base+ #:+stack-top+ #:+brk-base+ #:+brk-end+ #:+malloc-base+ #:+malloc-end+
