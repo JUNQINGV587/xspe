@@ -139,6 +139,14 @@
 ;; operand of 256 bits). isel's guest-memory model reads this order.
 ;; Under the build's wide guest memory (:mem-wide, src/core/mem.lisp) the space is 39 bits, its first 4 GiB the flat
 ;; memory's bytes, as A64's user model's (src/isa/a64/state.lisp, define-a64-mem): a Windows program's heaps past 4 GiB
+;; a canonical address of 64-bit mode with 4-level paging: bits 63:47 all equal ([SDM] Vol. 1, 3.3.7.1, the 48-bit
+;; linear address; 5-level paging's 57 bits are not described here *(unverified: Vol. 1 is not pinned)*). A branch to
+;; a non-canonical target raises #GP(0) at the branch (defx86.lisp, X86-SEMANTICS; [SDM] Vol. 2A, JMP, CALL, Jcc;
+;; Vol. 2B, RET: "IF tempRIP is not canonical THEN #GP(0)"); IA-32e mode's system forms read it too (ia32/)
+(defmacro canonical-p (v)
+  "V is a canonical address of 48 bits: bits 63:47 all equal"
+  `(let ((top (ash (wrap 64 ,v) -47))) (or (= top 0) (= top #x1FFFF))))
+
 (defmacro define-x86-mem ()
   (if (mem-wide-p)
       `(defmem x86 :order :le :addr-width 64 :space ,+mem-wide-bits+)

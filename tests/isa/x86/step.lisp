@@ -237,5 +237,25 @@
 (check "xsave/xrstor step round-trip" (list (x86-mxcsr *cpu*) (aref (x86-xmm *cpu*) 3))
        (list #x3F80 #xDEADBEEFCAFEBABE0102030405060708))
 
+;;; A branch of 64-bit mode to a non-canonical target (bits 63:47 not all equal, [SDM] Vol. 1, 3.3.7.1) raises #GP(0)
+;;; at the branch ([SDM] Vol. 2A, JMP, CALL; Vol. 2B, RET): RIP stays the branch's, RSP is not changed. The step
+;;; went on at the target, so a jump through a bad pointer ran on in garbage with no fault.
+(fresh #x0000800000000000 0 0 0 #x8000)
+(check "jmp rax, non-canonical: faults" (step-bytes #x1A00 #xFF #xE0) +x86-fault+)
+(check "jmp rax, non-canonical: #GP, RIP the jump's" (list (x86-fault *cpu*) (x86-rip *cpu*)) (list 14 #x1A00))
+(fresh #x7D8184847D808285 0 0 0 #x8000)
+(check "call rax, non-canonical: faults" (step-bytes #x1A10 #xFF #xD0) +x86-fault+)
+(check "call rax, non-canonical: RSP kept" (list (x86-fault *cpu*) (gpr 4) (x86-rip *cpu*)) (list 14 #x8000 #x1A10))
+(fresh 0 0 0 0 #x8000)
+(mem-write 64 #x8000 #x81817F81BFFF022F :le)
+(check "ret to a non-canonical address: faults" (step-bytes #x1A20 #xC3) +x86-fault+)
+(check "ret to a non-canonical address: RSP kept" (list (x86-fault *cpu*) (gpr 4) (x86-rip *cpu*)) (list 14 #x8000 #x1A20))
+(fresh #xFFFF800000001000 0 0 0 #x8000)
+(check "jmp rax, canonical high half: steps" (step-bytes #x1A30 #xFF #xE0) +x86-ok+)
+(check "jmp rax, canonical high half: RIP" (x86-rip *cpu*) #xFFFF800000001000)
+(fresh 0 0 0 0 #x8000)
+(mem-write 64 #x8000 #x1500 :le)
+(check "ret to a canonical address: steps" (list (step-bytes #x1A40 #xC3) (x86-rip *cpu*) (gpr 4)) (list +x86-ok+ #x1500 #x8008))
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 step checks failed" *failed*))

@@ -49,6 +49,6 @@
     #:x86i-disp #:x86i-imm #:x86i-len
     ;; the guest role (state.lisp, guest.lisp)
     #:x86-rip #:x86-nrip #:x86-fsbase #:x86-gsbase #:x86-tsc #:x86-tsc-aux #:x86-rdrand #:x86-rdseed #:x86-rtm-active
-    #:x86-cpuid #:x86-xcr #:x86-sreg #:x86-set-sreg #:x86-load #:x86-store
+    #:x86-cpuid #:x86-xcr #:x86-sreg #:x86-set-sreg #:x86-load #:x86-store #:canonical-p
     #:x86-step #:x86-say-form #:x86-fetch #:x86-cache-flush #:x86-decode-at #:*x86-last-form* #:*xc-len*
     #:+x86-ok+ #:+x86-fault+ #:+x86-undecoded+ #:+x86-unread+ #:+x86-hireg+))

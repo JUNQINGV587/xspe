@@ -1122,10 +1122,6 @@
 (declaim (type u32 *i386-msr-unknown*))
 (defparameter *i386-msr-unknown* 0)   ; the last index refused (+ 1), for the machine's log
 
-(defmacro canonical-p (v)
-  "V is a canonical address of 48 bits: bits 63:47 all equal (Vol. 1, 3.3.7.1)"
-  `(let ((top (ash ,v -47))) (or (= top 0) (= top #x1FFFF))))
-
 ;;; The P6 family's MSRs, for a model that has them (model/pentium2.lisp): kept in *I386-P6MSR* by
 ;;; P6MSR-SLOT, written and read back unless said:
 ;;;   :mtrr   MTRRcap (FEh, read only: 8 variable ranges, the fixed ranges, write combining), MTRRphysBase0-7

@@ -478,6 +478,9 @@
              (declare (ignorable ,@(mapcar #'first vars)))
              (block x86-sem
                ,@body
+               ;; a branch of 64-bit mode to a non-canonical target is #GP(0) before any write (state.lisp,
+               ;; CANONICAL-P): the registers keep their values, RIP the branch's
+               ,@(when (and rip (member pc written) (= width 64)) `((unless (canonical-p ,pc) (raise :protection))))
                ,@(when fp '((x86-fp-end)))
                ;; the operands written in the order of their last setting: of two that name one
                ;; register, the one set last is kept (MULX's high half, [SDM] Vol. 2B, MULX: "If the
