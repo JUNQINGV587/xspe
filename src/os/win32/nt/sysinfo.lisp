@@ -37,7 +37,10 @@
 (defconstant +si-uuid-epoch+ #x01B21DD213814000
   "the FILETIME of 15 October 1582, the UUID epoch's offset *(unverified: from RFC 4122's table)*")
 (defconstant +si-cookie+ #x2A5F1C3D "KUSER_SHARED_DATA's Cookie, a fixed value *(gap: Windows chooses it at random)*")
-(defconstant +si-phys-pages+ #x100000 "the pages of guest memory: 4 GiB of 4 KiB *(gap: a fixed size)*")
+(defconstant +si-phys-pages+ (ash (- +vm-hi+ +vm-lo+) -12)
+  "the machine's physical pages: those of the regions a program allocates (nt/vm.lisp), as the PS5's kernel
+   reports the size of its own range as the direct memory (src/sys/ps5/params.lisp): what fits the flat 4 GiB,
+   so a program that sizes itself by the memory it is told of fits")
 (defconstant +si-qpc-freq+ 10000000 "the performance counter's frequency: 10 MHz ([WINESRC] sync.c, NtQueryPerformanceCounter)")
 (defconstant +si-tmp+ (+ +buf-base+ #x80000) "the scratch memory of this area (64 KiB)")
 
@@ -252,7 +255,8 @@
            (put-u32 (+ info #x14) (+ +si-phys-pages+ 1))
            (put-u64 (+ info #x18) #x10000)
            (put-u64 (+ info #x20) #x10000)
-           (put-u64 (+ info #x28) #x7FFEFFFF)
+           ;; HighestUserAddress: the regions' last byte (nt/layout.lisp)
+           (put-u64 (+ info #x28) (- +vm-hi+ 1))
            (put-u64 (+ info #x30) 1)
            (mem-write 8 (+ info #x38) 1)
            (put-u32 retp #x40)
@@ -404,9 +408,17 @@
         ((= class 2)
          (cond ((< size #x138) (si-mismatch retp #x138))
                ((= info 0) +status-access-violation+)
-               (t (guest-zero info #x138)
-                  (put-u32 retp #x138)
-                  +status-success+)))
+               ;; [WINESRC] include/winternl.h, SYSTEM_PERFORMANCE_INFORMATION: AvailablePages (2Ch),
+               ;; TotalCommittedPages (30h), TotalCommitLimit (34h), PeakCommitment (38h), as
+               ;; dlls/kernelbase/memory.c's GlobalMemoryStatusEx reads them: the regions' pages, those committed
+               (t (let ((used (vm-committed-pages)))
+                    (guest-zero info #x138)
+                    (put-u32 (+ info #x2C) (- +si-phys-pages+ (min used +si-phys-pages+)))
+                    (put-u32 (+ info #x30) used)
+                    (put-u32 (+ info #x34) +si-phys-pages+)
+                    (put-u32 (+ info #x38) used)
+                    (put-u32 retp #x138)
+                    +status-success+))))
         ((= class 3) (si-time-of-day info size retp))
         ((= class 5) (si-process-info info size retp))
         ((= class 8) (si-proc-perf info size retp))

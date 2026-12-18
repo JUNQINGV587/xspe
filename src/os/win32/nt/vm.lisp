@@ -4,7 +4,7 @@
 ;;;; The region table: every reserved or committed range of the process, sorted by base. An entry is a
 ;;;; run of pages with one state, protection, type and allocation; a range no entry names is free.
 ;;;; vm-alloc, NtAllocateVirtualMemory and the views of NtMapViewOfSection give out addresses in
-;;;; [+VM-LO+ (48400000h), F0000000h), 64 KiB aligned ([WINESRC] dlls/ntdll/unix/virtual.c, the allocator's
+;;;; [+VM-LO+ (14B00000h), FFFF0000h), 64 KiB aligned ([WINESRC] dlls/ntdll/unix/virtual.c, the allocator's
 ;;;; granularity: facts only). The images stay where the loader put them (nt/process.lisp), and the
 ;;;; fixed areas of layout.lisp are entries too (vm-layout-init), so that a query, a protect and a
 ;;;; read see them.
@@ -25,12 +25,13 @@
 ;;; ---- constants -------------------------------------------------------------------------------------
 ;;; [WINESRC] include/winnt.h, include/winternl.h, include/ntstatus.h (facts)
 
-(defconstant +vm-lo+ #x48400000
-  "the lowest address the allocator gives out: above the fixed areas of layout.lisp (the stacks, the TEBs and
-   PEB, the kernel data, the API-set map); the images are below +STACK-BASE+. KUSER_SHARED_DATA is a fixed
-   entry of the table, so the gap search steps over it. A 64-bit program reserves much: Unity's allocator
-   reserves 512 MiB arenas, three of which filled [80000000h, F0000000h) alone")
-(defconstant +vm-hi+ #xF0000000 "the end of that range (not given out)")
+(defconstant +vm-lo+ (+ +apiset-base+ +apiset-max+)
+  "the lowest address the allocator gives out: above the fixed areas of layout.lisp, packed low as the PS4's
+   are (the images, the stacks, the TEBs and PEB, the kernel data, the API-set map). The staging area and
+   KUSER_SHARED_DATA are fixed entries of the table, so the gap search steps over them")
+(defconstant +vm-hi+ #xFFFF0000
+  "the end of that range (not given out): the flat 4 GiB but its last 64 KiB, as a Windows process's last
+   64 KiB below its top are not given ([WINESRC] dlls/ntdll/unix/virtual.c, user_space_limit, facts)")
 (defconstant +vm-top+ #x100000000 "the end of the guest's flat 4 GiB")
 (defconstant +vm-gran+ #x10000 "the allocation granularity")
 (defconstant +vm-page+ #x1000)
@@ -150,7 +151,8 @@
   (vm-add-fixed #x10000 #x200000 #x40)
   (vm-add-fixed +stack-base+ (- +stack-end+ +stack-base+) 4)
   (vm-add-fixed +teb-base+ (- +pstr-end+ +teb-base+) 4)
-  (vm-add-fixed #x48000000 #x200000 4)
+  (vm-add-fixed +kdata-base+ #x200000 4)
+  (vm-add-fixed stage-base stage-size 4)
   (vm-add-fixed +apiset-base+ +apiset-max+ 2)
   (vm-add-fixed +kuser-base+ #x2000 2)
   nil)
@@ -390,6 +392,15 @@
   "a new private region (BASE N) of STATE, Protect PROT, AllocationProtect APROT -> BASE, 0 when the table is full"
   (declare (type u64 base n) (type u32 state prot aprot))
   (if (< (vm-insert base n base state prot aprot +vm-private+ 0 +vm-none+) 0) 0 base))
+
+(defun vm-committed-pages ()
+  "the committed pages of the regions (+VM-LO+ to +VM-HI+): what the system information counts as used"
+  (let ((n 0))
+    (declare (type u64 n))
+    (dotimes (i *vm-n*)
+      (when (and (= (aref *vm-state* i) +vm-committed+) (>= (aref *vm-base* i) +vm-lo+) (< (aref *vm-base* i) +vm-hi+))
+        (setq n (+ n (ash (aref *vm-size* i) -12)))))
+    n))
 
 (defun vm-alloc (size)
   "commit SIZE bytes read-write, 64 KiB aligned. Return the base address, 0 when no space is free."
