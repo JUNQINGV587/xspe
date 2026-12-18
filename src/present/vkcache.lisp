@@ -102,10 +102,10 @@
     (vka-reset *present-arena*)
     (present-vkcache-sampler-store p key s)))
 
-(defun present-vkcache-target-crop (p rt-image w h vkf tex-bytes)
+(defun present-target-crop (p rt-image w h vkf tex-bytes)
   "cached W x H crop image of render target RT-IMAGE (refreshed if RT-IMAGE was written since) -> crop image, or 0"
   (declare (type present p) (type (unsigned-byte 32) rt-image w h vkf tex-bytes))
-  (when (= tex-bytes 0) (return-from present-vkcache-target-crop 0))
+  (when (= tex-bytes 0) (return-from present-target-crop 0))
   (let ((c *present-vkcache*)
         (gen (rtcache-write-gen rt-image)))
     (declare (type (unsigned-byte 64) gen))
@@ -124,7 +124,7 @@
             (unless (= (aref (vkc-crop-rt-gen c) i) gen)
               (present-refresh-crop p rt-image crop w h tex-bytes)
               (setf (aref (vkc-crop-rt-gen c) i) gen))
-            (return-from present-vkcache-target-crop crop))))
+            (return-from present-target-crop crop))))
       (gfx-ring-store slot (+vkcache-crops+) (vkc-crop-next c) (vkc-crop-image c) drop-crop
                       (let ((img (host-vkp-texture w h 1 1 1 vkf (if (/= (vk-srgb-format vkf) 0) 4 0))))
                         (declare (type (unsigned-byte 32) img))

@@ -50,8 +50,11 @@
     ;; generic Vulkan view/sampler/crop, constant-bank & texture-unit continuation caches (vkcache.lisp)
     #:*present-vkcache* #:vkc-views #:vkc-samplers #:vkc-layouts
     #:present-vkcache-views-drop #:present-tex-view
-    #:present-tex-sampler-find #:present-tex-sampler-make #:present-vkcache-sampler-store
-    #:present-vkcache-target-crop #:present-vkcache-set-unit
+    #:present-tex-sampler-find #:present-tex-sampler-make
+    #:present-tex-format #:present-target-surface-format #:present-format-float-p #:present-format-d24s8-p
+    #:present-format-d32fs8-p #:present-tex-host-bytes #:present-tex-host-transform #:present-readback-get
+    #:present-unpack-color #:present-vkcache-sampler-store
+    #:present-target-crop #:present-vkcache-set-unit
     #:present-vkcache-stage-alive-p #:present-vkcache-bind #:present-vkcache-close
     #:present-vk-stage-cbufs #:present-vk-reset-caches #:present-vk-close-progs
     #:present-vk-paged-put #:present-vk-paged-get #:present-texpart-resolve

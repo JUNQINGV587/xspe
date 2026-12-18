@@ -372,7 +372,7 @@
                      (not (rtcache-attached-p gfx rt-image nil)))
             (return-from present-tex-rt-lookup (values 1 rt-image)))
           (return-from present-tex-rt-lookup
-            (values 1 (present-vkcache-target-crop p rt-image w h alias-vkf bpp)))))))
+            (values 1 (present-target-crop p rt-image w h alias-vkf bpp)))))))
   (values 0 0))
 
 (defun present-vk-tex-find (p gva code w h depth-or-layers levels layout tile-key pitch total-bytes)
@@ -728,3 +728,50 @@
                    (present-vk-tex-finish i image tex-hash ,gen)
                    ,on-made)))))
        (texcache-image i))))
+
+;;; ---- a front end's render targets and their write-back, as neutral entries (src/sys/nx/gpuvk.lisp) ---------
+;;; The formats they give are the presenter's own (a VkFormat here): a front end compares them and passes them
+;;; back, never reads into them. The read-back buffer is PRESENT-READ-RECT's.
+
+(defun present-tex-format (code)
+  "the presenter's format of the abstract state's texture format CODE, 0 for none"
+  (declare (type u32 code))
+  (vk-format-of code :texture))
+
+(defun present-target-surface-format (p target)
+  "the presenter's format of render target TARGET (its slot + 1), 0 for none"
+  (declare (type present p) (type u32 target))
+  (present-surface-vk-format (aref (pr-target-format p) (- target 1))))
+
+(defun present-format-float-p (f)
+  "true when the presenter's format F is sampled as floats"
+  (declare (type u32 f))
+  (= (vk-format-numeric-kind f) 0))
+
+(defun present-format-d24s8-p (f)
+  "true when the presenter's format F is 24-bit depth with 8-bit stencil"
+  (declare (type u32 f))
+  (= f (vk-value VK_FORMAT_D24_UNORM_S8_UINT)))
+
+(defun present-format-d32fs8-p (f)
+  "true when the presenter's format F is 32-bit float depth with 8-bit stencil"
+  (declare (type u32 f))
+  (= f (vk-value VK_FORMAT_D32_SFLOAT_S8_UINT)))
+
+(defun present-tex-host-bytes (code)
+  "the bytes of a texel of colour format CODE as the presenter's image holds it, 0 for none"
+  (declare (type u32 code))
+  (vk-format-host-bytes code :color))
+
+(defun present-tex-host-transform (code)
+  "how colour format CODE's texels become the presenter's (VK-FORMAT-TRANSFORM's code; 1: a copy)"
+  (declare (type u32 code))
+  (vk-format-transform code :color))
+
+(defmacro present-readback-get (off bytes)
+  "BYTES (1, 2 or 4) little-endian at offset OFF of the presenter's read-back buffer"
+  `(host-vkp-get ,off ,bytes))
+
+(defmacro present-unpack-color (code reader writer put get)
+  "one texel of the presenter's image converted back to colour format CODE (VK-UNPACK's, for :color)"
+  `(vk-unpack ,code :color ,reader ,writer ,put ,get))
