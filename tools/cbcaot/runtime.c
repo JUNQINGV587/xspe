@@ -11,8 +11,9 @@
  * thread gets a slot (a state of runtime.lisp's), and a thunk's call runs its function there.
  *
  * A host may be given the address of a function of the image (a kit hands its recompiler the steps its blocks
- * call) and call it: load writes `call [rip+slot]` (x86-64) or `b stub` (AArch64) over the first word of each
- * function the object lists (cbc_aot_fns: one whose address the code or the data holds), in pages it maps after
+ * call) and call it: load writes `call [rip+slot]` (x86-64), `b stub` (AArch64), or `auipc/jr stub` (RV64)
+ * over the first word of each function the object lists (cbc_aot_fns: one whose address the code or the data
+ * holds), in pages it maps after
  * the image, the slot or stub holding cbc_aot_enter and the function's descriptor; the code's pages are then
  * executable and no longer writable. The address stays the bitcode's own, so the host and the bitcode compare, store and call the same
  * value; an instruction is read from the object's copy of the words, never from there. */
@@ -160,8 +161,47 @@ __asm__(".text\n"
 	"	ret\n"
 	".size cbc_aot_enter, .-cbc_aot_enter\n");
 #define WAY_BYTES 32u /* a stub: adr x17, .; ldr x16, [x17, #16]; br x16; nop; cbc_aot_enter; the descriptor */
+#elif defined(__riscv) && __riscv_xlen == 64
+/* RISC-V 64 (LP64D): `auipc t1, hi20; jr lo12(t1)` over the function's 8-byte first word jumps to its 32-byte
+ * stub (`auipc t1, 0; ld t0, 16(t1); jr t0; nop; cbc_aot_enter; desc`), leaving the stub's address in t1 and
+ * ra untouched; save a0..a5 and fa0..fa7 (14 words = 112B) + ra/s0 (16B) = 128B, call cbc_aot_call, return
+ * in both a0 and fa0 */
+__asm__(".text\n"
+	".p2align 4\n"
+	".globl cbc_aot_enter\n"
+	".hidden cbc_aot_enter\n"
+	".type cbc_aot_enter, @function\n"
+	"cbc_aot_enter:\n"
+	"	addi sp, sp, -128\n"
+	"	sd ra, 0(sp)\n"
+	"	sd s0, 8(sp)\n"
+	"	addi s0, sp, 128\n"
+	"	sd a0, 16(sp)\n"
+	"	sd a1, 24(sp)\n"
+	"	sd a2, 32(sp)\n"
+	"	sd a3, 40(sp)\n"
+	"	sd a4, 48(sp)\n"
+	"	sd a5, 56(sp)\n"
+	"	fsd fa0, 64(sp)\n"
+	"	fsd fa1, 72(sp)\n"
+	"	fsd fa2, 80(sp)\n"
+	"	fsd fa3, 88(sp)\n"
+	"	fsd fa4, 96(sp)\n"
+	"	fsd fa5, 104(sp)\n"
+	"	fsd fa6, 112(sp)\n"
+	"	fsd fa7, 120(sp)\n"
+	"	ld a0, 24(t1)\n"
+	"	addi a1, sp, 16\n"
+	"	call cbc_aot_call@plt\n"
+	"	fmv.d.x fa0, a0\n"
+	"	ld ra, 0(sp)\n"
+	"	ld s0, 8(sp)\n"
+	"	addi sp, sp, 128\n"
+	"	ret\n"
+	".size cbc_aot_enter, .-cbc_aot_enter\n");
+#define WAY_BYTES 32u /* a stub: auipc t1, 0; ld t0, 16(t1); jr t0; nop; cbc_aot_enter; the descriptor */
 #else
-#error "cbcaot's runtime has a way in for x86-64 and AArch64 only (tools/xcc/README.md, N2)"
+#error "cbcaot's runtime has a way in for x86-64, AArch64, and RISC-V 64 only (tools/xcc/README.md, N2)"
 #endif
 
 /* the descriptor after D (cbc_aot_fns) */
@@ -204,6 +244,10 @@ static int ways_in(uint64_t base, uint64_t after, int noreplace)
 #if defined(__x86_64__)
 		disp = (int64_t)((uint64_t)(uintptr_t)&slot[2 * i] - (pc + 6));
 		if (pc < base || pc - base >= code || (pc & 7) != 0 || disp != (int32_t)disp) {
+#elif defined(__riscv) && __riscv_xlen == 64
+		disp = (int64_t)((uint64_t)(uintptr_t)&slot[4 * i] - pc);
+		if (pc < base || pc - base >= code || (pc & 7) != 0 || disp < -((int64_t)1 << 31) ||
+		    disp >= ((int64_t)1 << 31) - 0x800) {
 #else
 		disp = (int64_t)((uint64_t)(uintptr_t)&slot[4 * i] - pc);
 		if (pc < base || pc - base >= code || (pc & 7) != 0 || disp >= (1 << 27) || disp < -(1 << 27)) {
@@ -211,7 +255,12 @@ static int ways_in(uint64_t base, uint64_t after, int noreplace)
 			fprintf(stderr, "cbcaot: the function %s at 0x%" PRIx64 " is no word of the code from 0x%" PRIx64
 				" to 0x%" PRIx64 " within %s of its way in at %p\n", (const char *)d + 8 +
 				strlen((const char *)d + 8) + 1, pc, base, base + code,
-				WAY_BYTES == 16 ? "2 GiB" : "128 MiB", (void *)&slot[WAY_BYTES / 8 * i]);
+#if defined(__aarch64__)
+				"128 MiB",
+#else
+				"2 GiB",
+#endif
+				(void *)&slot[WAY_BYTES / 8 * i]);
 			return -1;
 		}
 		at = (uint8_t *)(uintptr_t)pc;
@@ -227,6 +276,20 @@ static int ways_in(uint64_t base, uint64_t after, int noreplace)
 			at[1] = 0x15;
 			memcpy(at + 2, &d32, 4);
 		}
+#elif defined(__riscv) && __riscv_xlen == 64
+		{
+			/* stub: auipc t1, 0; ld t0, 16(t1); jr t0; nop; then cbc_aot_enter and desc.
+			 * Over the function's 8-byte first word: auipc t1, hi20; jr lo12(t1) (reaches +-2 GiB) */
+			uint32_t stub[4] = {0x00000317u, 0x01033283u, 0x00028067u, 0x00000013u};
+			uint32_t hi20 = ((uint32_t)(disp + 0x800) >> 12) & 0xFFFFFu;
+			uint32_t lo12 = (uint32_t)disp & 0xFFFu;
+			uint32_t patch[2] = {0x00000317u | (hi20 << 12), 0x00030067u | (lo12 << 20)};
+
+			memcpy(&slot[4 * i], stub, 16);
+			slot[4 * i + 2] = (uint64_t)(uintptr_t)cbc_aot_enter;
+			slot[4 * i + 3] = (uint64_t)(uintptr_t)d;
+			memcpy(at, patch, 8);
+		}
 #else
 		{
 			/* the stub: adr x17, .; ldr x16, [x17, #16]; br x16; nop; then its two words. Over the function's
@@ -241,7 +304,7 @@ static int ways_in(uint64_t base, uint64_t after, int noreplace)
 		}
 #endif
 	}
-#if defined(__aarch64__)
+#if defined(__aarch64__) || (defined(__riscv) && __riscv_xlen == 64)
 	/* the stubs and the words written over are code: the instruction cache must see them */
 	__builtin___clear_cache((char *)m, (char *)m + WAY_BYTES * n);
 	__builtin___clear_cache((char *)(uintptr_t)base, (char *)(uintptr_t)(base + code));

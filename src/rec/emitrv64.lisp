@@ -208,6 +208,23 @@
   (rec-rv64-base-mem (case width (8 1) (16 2) (32 4) (t 8)) load r +rv64-ip0+ 0)
   nil)
 
+(defmacro define-rec-wide-space (state)
+  "STATE's memory, the wide space, for RV64 recompiled code (DEFMEM :space with no :slot)"
+  (let ((m (core::find-mem state)))
+    (unless (and (getf m :space) (null (getf m :slot)))
+      (error "define-rec-wide-space: ~S's memory is not the wide space (DEFMEM :space with no :slot): ~S"
+             state m))
+    `(progn
+       (defun rec-rv64-space (load width r addr)
+         "load (LOAD 1) or store WIDTH bits of register R at [membase + ADDR]"
+         (declare (type u8 load width r addr))
+         (rec-rv64-mem load width r addr))
+       (defun rec-space-stored (addr nbytes)
+         (declare (type u8 addr nbytes) (ignore addr nbytes))
+         nil)
+       (defun rec-space-store-check ()
+         nil))))
+
 ;;; ---- branches inside the block ----------------------------------------------------------------------
 
 (defun rec-emit-jmp (target)
@@ -277,6 +294,11 @@
     (when (= *rec-aot-frame* 1)
       (setq *rec-aot-inner* *rec-pos* *rec-dirty* (1- (ash 1 *rec-nalias*))))
     entry))
+
+(defun rec-cell-repatch (cell)
+  "RV64 currently exits to the run loop rather than embedding a link cell address"
+  (declare (type u32 cell) (ignore cell))
+  nil)
 
 (defun rec-emit-link (n cost)
   (declare (type u32 n cost) (ignore cost))
@@ -379,25 +401,44 @@
   nil)
 
 (defun rec-aot-patch-branch (w at target)
-  "patch RV64 JAL (imm20, +/-1 MiB) or B-type branch (imm12, +/-4 KiB) word W at AT to TARGET -> u64 (bit 32 = overflow)"
+  "patch RV64 AUIPC/JALR (+/-2 GiB), JAL (+/-1 MiB), or B-type (+/-4 KiB) word W at AT to TARGET -> u64 (bit 32 = overflow)"
   (declare (type u64 w) (type u32 at target))
-  (let* ((jal (= (logand w #x7F) #x6F))
-         (far (if (>= target at) (- target at) (- at target)))
-         (room (if jal #x100000 #x1000))
-         (d (wrap 64 (- target at))))
-    (declare (type u64 far room d))
-    (if (or (> far room) (and (= far room) (>= target at)))
-        (ash 1 32)
-        (if jal
-            (logior (logand w #x00000FFF) (ash (rv64-jimm d) 12))
-            (logior (logand w #x01FFF07F)
-                    (ash (rv64-bimm-hi d) 25)
-                    (ash (rv64-bimm-lo d) 7))))))
+  (let ((op (logand w #x7F)))
+    (declare (type u8 op))
+    (cond ((= op #x17)
+           ;; AUIPC (first half of AUIPC + JALR +-2 GiB jump pair)
+           (let ((d (wrap 64 (- target at))))
+             (declare (type u64 d))
+             (if (and (>= d #x7FFFF800) (< d #xFFFFFFFF80000000))
+                 (ash 1 32)
+                 (logior (logand w #x00000FFF) (ash (ldb (byte 20 12) (+ d #x800)) 12)))))
+          ((= op #x67)
+           ;; JALR (second half of AUIPC + JALR +-2 GiB jump pair; AUIPC sits at AT - 4)
+           (let ((d (wrap 64 (- target (- at 4)))))
+             (declare (type u64 d))
+             (if (and (>= d #x7FFFF800) (< d #xFFFFFFFF80000000))
+                 (ash 1 32)
+                 (logior (logand w #x000FFFFF) (ash (ldb (byte 12 0) d) 20)))))
+          (t
+           (let* ((jal (= op #x6F))
+                  (far (if (>= target at) (- target at) (- at target)))
+                  (room (if jal #x100000 #x1000))
+                  (d (wrap 64 (- target at))))
+             (declare (type u64 far room d))
+             (if (or (> far room) (and (= far room) (>= target at)))
+                 (ash 1 32)
+                 (if jal
+                     (logior (logand w #x00000FFF) (ash (rv64-jimm d) 12))
+                     (logior (logand w #x01FFF07F)
+                             (ash (rv64-bimm-hi d) 25)
+                             (ash (rv64-bimm-lo d) 7)))))))))
 
 (defun rec-aot-emit-jump (pc kind)
-  "emit an unconditional JAL x0 to PC noted as KIND"
+  "emit an unconditional AUIPC t0 + JALR x0, t0 (+/-2 GiB) jump to PC noted as KIND"
   (declare (type u64 pc) (type u8 kind))
-  (rec-rv64-jal +rv64-zr+ 0)
+  (rec-rv64 (rv64w auipc :rd +rv64-ip0+ :imm20 0))
+  (rec-aot-note pc kind)
+  (rec-rv64 (rv64w jalr :rd +rv64-zr+ :rs1 +rv64-ip0+ :imm12 0))
   (rec-aot-note pc kind)
   nil)
 
@@ -409,11 +450,13 @@
   *rec-pos*)
 
 (defun rec-aot-emit-branch-z (reg nz target kind)
-  "branch directly to TARGET (noted as KIND) when REG /= 0 (NZ = 1) or REG = 0 (NZ = 0)"
+  "branch directly to TARGET (noted as KIND) when REG /= 0 (NZ = 1) or REG = 0 (NZ = 0), using
+   branch-around-JAL (+/-1 MiB reach)"
   (declare (type u8 reg nz kind) (type u64 target))
   (rec-rv64 (if (= nz 1)
-                (rv64-branch bne reg +rv64-zr+ 0)
-                (rv64-branch beq reg +rv64-zr+ 0)))
+                (rv64-branch beq reg +rv64-zr+ 8)
+                (rv64-branch bne reg +rv64-zr+ 8)))
+  (rec-rv64-jal +rv64-zr+ 0)
   (rec-aot-note target kind)
   nil)
 

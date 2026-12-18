@@ -295,6 +295,12 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             set_tests_properties(xcc_a64_exec PROPERTIES RUN_SERIAL ON)
         endif()
     endif()
+    if(TARGET cbcaot_rv64)
+        add_test(NAME xcc_rv64_obj
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT_RV64=$<TARGET_FILE:cbcaot_rv64>
+                -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_rv64_obj
+                -P ${cc_t}/rv64obj.cmake)
+    endif()
     # xcc with no system C compiler (nocc.cmake): a dist's xcc (no xcc-libc-dir, no xcc-cbcaot) links with the
     # library and cbcaot beside it, and answers cmake/hostcpu.cmake as hostcpu.c does
     if(TARGET cbcaot AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

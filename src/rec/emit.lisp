@@ -946,10 +946,13 @@
       (defconstant +rec-pool-max+ 512 "the pool's room: a block never fills an empty pool")
       (defconstant +rec-pool-loads+ 0 "their reads in a block (none)"))
 
-    (declaim (type u32 *rec-npool* *rec-nfix* *rec-insn-index*))
+    (declaim (type u32 *rec-npool* *rec-nfix* *rec-insn-index* *rec-vdirty*)
+             (type u8 *rec-valias-n*))
     (defparameter *rec-npool* 0 "the block's 128-bit constants (none)")
     (defparameter *rec-nfix* 0 "their reads (none)")
     (defparameter *rec-insn-index* 0 "which instruction of its block is being translated (the translator sets it)")
+    (defparameter *rec-vdirty* 0 "the vector aliases written and not stored (none)")
+    (defparameter *rec-valias-n* 0 "the block's active vector aliases (none)")
 
     (defun rec-vbegin-block () nil)
     (defun rec-need-vtemps (n) (declare (type u8 n) (ignore n)) nil)
