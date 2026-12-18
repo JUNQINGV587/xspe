@@ -13,6 +13,9 @@
   :max-color-attachments 8
   :max-viewports 16
   :max-texture-2d 16384
+  ;; the GPU virtual address bits a resource and a process have: no minimum is documented
+  ;; ([MSD3D12OPT]); 40 is xspe's choice, the value vkd3d reports ([WINE1123] libs/vkd3d/libs/vkd3d/device.c)
+  :gpu-va-bits 40
   :features (:dx12 :resource-binding-tier2 :tiled-resources-tier2
              :typed-uav-load-additional-formats :shader-model-5-1
              :bc-pixel-formats :d24s8-depth-stencil

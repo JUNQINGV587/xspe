@@ -4672,6 +4672,17 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   (https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/, read 2026-12-10; a web
   page: no revision is pinned). The pseudo handles (HANDLE)-1 and (HANDLE)-2
   (src/os/win32/dll/kernel32.lisp). *(unverified: from memory, not read again for this entry.)*
+- **[MSD3D12FL]** Microsoft. *Hardware feature levels (Direct3D 12)*, Microsoft Learn
+  (https://learn.microsoft.com/en-us/windows/win32/direct3d12/hardware-feature-levels, page updated
+  2025-04-15, read 2026-12-18). Per feature level 11_0 to 12_1: logic operations, typed UAV loads,
+  ROVs, conservative rasterization, the binding and tiled tiers (higher tiers optional); 12_2 is not
+  on the page (src/os/win32/d3d/d3ddev.lisp, d3-feature-options).
+- **[MSD3D12OPT]** Microsoft. *D3D12_FEATURE_DATA_D3D12_OPTIONS*,
+  *D3D12_FEATURE_DATA_GPU_VIRTUAL_ADDRESS_SUPPORT* and *D3D12_RESOURCE_HEAP_TIER*, Microsoft Learn
+  (https://learn.microsoft.com/en-us/windows/win32/api/d3d12/, pages updated 2024-02-22, read
+  2026-12-18). OutputMergerLogicOp TRUE for feature level 11.1 and 12; MinPrecisionSupport zero for
+  full 32-bit precision only; no minimum for the GPU address bits; the heap tiers 1 and 2
+  (src/os/win32/d3d/d3ddev.lisp, src/isa/dx12/model).
 - **[MSD3D11ON12]** Microsoft. *D3D11On12CreateDevice function (d3d11on12.h)*, Microsoft Learn
   (https://learn.microsoft.com/en-us/windows/win32/api/d3d11on12/nf-d3d11on12-d3d11on12createdevice,
   page updated 2024-02-22, read 2026-12-18). The parameters' rules (the D3D12 device not null, the 3D

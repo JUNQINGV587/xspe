@@ -179,6 +179,14 @@
   "the feature level of the active dx12 model (src/isa/dx12/model: :feature-level), read at build time"
   (model-prop (isa-model 'isa.dx12::dx12) :feature-level))
 
+; xspe's own: a property and a feature of the active dx12 model, read at build time
+(defmacro d3-model-prop (key)
+  "the property KEY of the active dx12 model (src/isa/dx12/model), read at build time"
+  (model-prop (isa-model 'isa.dx12::dx12) key))
+(defmacro d3-model-has (feature)
+  "1 when the active dx12 model has FEATURE (its :features), else 0, read at build time"
+  (if (member feature (model-features (isa-model 'isa.dx12::dx12))) 1 0))
+
 ; xspe's own refusal: the Xbox bridge's xd3-refuse (xd3d12.lisp), the same behaviour; no Wine form
 (defmacro d3-refuse (idx text value)
   "count a refusal of IDX, name it once with TEXT (a literal), -> VALUE (xd3d12.lisp's xd3-refuse)"

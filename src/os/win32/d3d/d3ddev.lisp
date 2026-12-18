@@ -161,10 +161,49 @@
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CheckFeatureSupport: the feature levels (D3D12_FEATURE_FEATURE_LEVELS
 ;; = 2, include/d3d12.idl) give the model's maximum; the requested list is not read *(unverified)*. Any other feature is
 ;; refused (named once); a size below the structure is E_INVALIDARG.
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CheckFeatureSupport, D3D12_FEATURE_D3D12_OPTIONS: a size other
+;; than the structure's (60 bytes, include/d3d12.idl) is E_INVALIDARG; the answers are the active model's
+;; (src/isa/dx12/model): logic ops TRUE from feature level 11_1 ([MSD3D12OPT]), the binding and tiled tiers, typed UAV
+;; loads, ROVs and the conservative rasterization tier from its features ([MSD3D12FL]); the GPU address bits its
+;; :gpu-va-bits; the heap tier 2 with :resource-heap-tier2, else 1 (the lowest, [MSD3D12OPT]); every other optional
+;; capability none (no feature of the model declares it): double precision, minimum precision, the shader's stencil
+;; reference, the standard swizzle, cross-node sharing, cross-adapter row-major textures, the viewport and render-target
+;; index from any shader
+(defun d3-feature-options (data size)
+  (declare (type u64 data) (type u32 size))
+  (cond ((or (= data 0) (/= size 60)) +hr-e-invalidarg+)
+        (t (dotimes (i 15) (mem-write 32 (+ data (* 4 i)) 0 :le))
+           (mem-write 32 (+ data 4) (if (>= (d3-model-level) #xB100) 1 0) :le)
+           (mem-write 32 (+ data 12) (d3-model-prop :tiled-resources-tier) :le)
+           (mem-write 32 (+ data 16) (d3-model-prop :resource-binding-tier) :le)
+           (mem-write 32 (+ data 24) (d3-model-has :typed-uav-load-additional-formats) :le)
+           (mem-write 32 (+ data 28) (d3-model-has :rasterizer-ordered-views) :le)
+           (mem-write 32 (+ data 32) (cond ((= (d3-model-has :conservative-rasterization-tier3) 1) 3)
+                                           ((= (d3-model-has :conservative-rasterization-tier1) 1) 1)
+                                           (t 0)) :le)
+           (mem-write 32 (+ data 36) (d3-model-prop :gpu-va-bits) :le)
+           (mem-write 32 (+ data 56) (if (= (d3-model-has :resource-heap-tier2) 1) 2 1) :le)
+           0)))
+
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, D3D12_FEATURE_D3D12_OPTIONS5 (12 bytes): no tier-3 tiled SRVs, the render
+;; pass tier 0 (no model declares one), the raytracing tier 1.1 (11) for a model with :raytracing-tier1-1, else
+;; NOT_SUPPORTED (0)
+(defun d3-feature-options5 (data size)
+  (declare (type u64 data) (type u32 size))
+  (cond ((or (= data 0) (/= size 12)) +hr-e-invalidarg+)
+        (t (mem-write 32 data 0 :le)
+           (mem-write 32 (+ data 4) 0 :le)
+           (mem-write 32 (+ data 8) (if (= (d3-model-has :raytracing-tier1-1) 1) 11 0) :le)
+           0)))
+
 (defun d3-dev-check-feature (this feature data size)
   (declare (type u64 this data) (type u32 feature size))
   (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CheckFeatureSupport on an object that is no device (refused)" +hr-e-invalidarg+))
-        ((/= feature 2) (d3-refuse +d3-i-feature+ "d3d12: ID3D12Device::CheckFeatureSupport refused (E_NOTIMPL): this feature is not described (only the feature levels)" +hr-e-notimpl+))
+        ((= feature 0) (d3-feature-options data size))
+        ((= feature 27) (d3-feature-options5 data size))
+        ((/= feature 2)
+         (say 2 "d3d12: CheckFeatureSupport of feature " (udec feature) ", " (udec size) " bytes: refused")
+         (d3-refuse +d3-i-feature+ "d3d12: ID3D12Device::CheckFeatureSupport refused (E_NOTIMPL): this feature is not described (only the feature levels)" +hr-e-notimpl+))
         ((or (= data 0) (< size 24)) +hr-e-invalidarg+)
         (t (mem-write 32 (+ data 16) (d3-model-level) :le)
            0)))

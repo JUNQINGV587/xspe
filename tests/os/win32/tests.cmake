@@ -36,3 +36,12 @@ add_test(NAME win32_vtable COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win3
          ${win32_decls_in} ${CMAKE_CURRENT_LIST_DIR}/vtpre.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dvt.lisp
          ${CMAKE_CURRENT_LIST_DIR}/vtable.lisp)
 set_tests_properties(win32_vtable PROPERTIES PASS_REGULAR_EXPRESSION "PASS: DXGI vtables" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_feature: ID3D12Device::CheckFeatureSupport's OPTIONS and OPTIONS5 (d3d/d3ddev.lisp) answered from the fl12_0
+#   model, memory and the log replaced by records (featpre.lisp)
+add_test(NAME win32_feature COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/types.lisp
+         ${PROJECT_SOURCE_DIR}/src/core/regs.lisp ${PROJECT_SOURCE_DIR}/src/core/model.lisp ${win32_decls_in}
+         ${PROJECT_SOURCE_DIR}/src/isa/dx12/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/dx12/model/fl12_0.lisp
+         ${CMAKE_CURRENT_LIST_DIR}/featpre.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dobj.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3ddev.lisp ${CMAKE_CURRENT_LIST_DIR}/feature.lisp)
+set_tests_properties(win32_feature PROPERTIES PASS_REGULAR_EXPRESSION "PASS: feature support" FAIL_REGULAR_EXPRESSION "FAIL:")
