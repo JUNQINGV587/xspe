@@ -351,7 +351,7 @@
   nil)
 
 (defun mx-query-zpass-p ()
-  "1 when the Vulkan presenter is open and supports ZPASS_PIXEL_CNT occlusion queries"
+  "1 when the presenter is open and supports ZPASS_PIXEL_CNT occlusion queries"
   (if (= (present:pr-open present:*present*) 1) 1 0))
 
 (defun mx-query-zpass ()
@@ -360,13 +360,13 @@
     (when (= (present:pr-open p) 0)
       (return-from mx-query-zpass 0))
     (present:present-flush p)
-    (present:host-vkp-wait)
-    (present:host-vkp-query-read)))
+    (present:present-gpu-wait)
+    (present:present-query-count)))
 
 (defun mx-query-zpass-clear ()
   "reset the accumulated ZPASS_PIXEL_CNT sample count"
   (when (= (present:pr-open present:*present*) 1)
-    (present:host-vkp-query-clear))
+    (present:present-query-clear))
   nil)
 
 (declaim (type (unsigned-byte 64) *mx-vk-tex-refused* *mx-vk-tex-made*))
@@ -956,9 +956,9 @@
   (present:present-frame p)
   (let ((zpass (mxf :3d set-zpass-pixel-count enable (reg-3d ch set-zpass-pixel-count))))
     (declare (type (unsigned-byte 32) zpass))
-    (when (and (= zpass 1) (= (present:host-vkp-query-room) 0))
+    (when (and (= zpass 1) (= (present:present-query-room) 0))
       (present:present-flush p)
-      (present:host-vkp-wait)
+      (present:present-gpu-wait)
       (present:present-frame p))
     (setf (aref *mx-vk-mask* 0) 0 (aref *mx-vk-mask* 1) 0)
     (let* ((vs-base (mx-vk-vs-base-key ch))
@@ -1017,7 +1017,7 @@
   "the program cache starts empty"
   (declare (type present:present p) (ignorable p))
   (present::progs-reset)
-  (present:host-vkp-query-clear)
+  (present:present-query-clear)
   (setq *mx-vk-corner-in-place* 0 *mx-vk-corner-copy* 0 *mx-vk-fs-corner* 0 *mx-vk-fixed-data* 0 *mx-vk-data-at* 0)
   (dotimes (i 8) (setf (aref *mx-vk-corner-why* i) 0))
   (present:present-vk-reset-caches)

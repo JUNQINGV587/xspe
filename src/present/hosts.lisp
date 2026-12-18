@@ -409,6 +409,20 @@
 (defhost host-vkp-query-read () u64
   0)
 
+;; a front end's waits and occlusion queries, as neutral entries (src/sys/nx/gpuvk.lisp): over the calls above
+(defmacro present-gpu-wait ()
+  "the GPU's work submitted so far, finished"
+  `(host-vkp-wait))
+(defmacro present-query-count ()
+  "the samples the occlusion queries counted since their clear"
+  `(host-vkp-query-read))
+(defmacro present-query-clear ()
+  "the occlusion queries' count back to 0"
+  `(host-vkp-query-clear))
+(defmacro present-query-room ()
+  "the occlusion queries the frame can still begin, 0 for none"
+  `(host-vkp-query-room))
+
 ;;; ---- the rasterizers' memory (raster.lisp) ------------------------------------------------------
 ;;; An R16_UINT or R32_UINT image a GPU's own memory is kept in, written by
 ;;; compute shaders whose parameters are blocks of the upload buffer (bulk

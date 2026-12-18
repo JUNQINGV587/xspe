@@ -53,7 +53,7 @@
     #:present-tex-sampler-find #:present-tex-sampler-make
     #:present-tex-format #:present-target-surface-format #:present-format-float-p #:present-format-d24s8-p
     #:present-format-d32fs8-p #:present-tex-host-bytes #:present-tex-host-transform #:present-readback-get
-    #:present-unpack-color #:present-vkcache-sampler-store
+    #:present-unpack-color #:present-gpu-wait #:present-query-count #:present-query-clear #:present-query-room #:present-vkcache-sampler-store
     #:present-target-crop #:present-vkcache-set-unit
     #:present-vkcache-stage-alive-p #:present-vkcache-bind #:present-vkcache-close
     #:present-vk-stage-cbufs #:present-vk-reset-caches #:present-vk-close-progs
