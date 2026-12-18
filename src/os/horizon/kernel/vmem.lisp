@@ -565,11 +565,21 @@
   (declare (type (unsigned-byte 64) a size base rsize))
   (and (>= a base) (<= size rsize) (<= (- a base) (- rsize size))))
 
+(defun vm-overlaps (a size base rsize)
+  (declare (type (unsigned-byte 64) a size base rsize))
+  (and (/= rsize 0) (< a (+ base rsize)) (< base (+ a size))))
+
 (defun vm-map-state (dst size)
-  "the state of a view at [DST, DST + SIZE): Stack in the stack region, Normal in the alias region, else Free"
+  "the state of a view at [DST, DST + SIZE): Stack in the stack region, Normal in the alias region,
+   or Stack in the 32-bit ASLR region outside heap and alias when no dedicated stack region exists, else Free"
   (declare (type (unsigned-byte 64) dst size))
   (cond ((and (/= (aspace-stack-size) 0) (vm-in-region dst size (aspace-stack-base) (aspace-stack-size))) ms-stack)
-        ((vm-in-region dst size (aspace-alias-base) (aspace-alias-size)) ms-normal)
+        ((and (/= (aspace-alias-size) 0) (vm-in-region dst size (aspace-alias-base) (aspace-alias-size))) ms-normal)
+        ((and (= *npdm-is64* 0)
+              (vm-in-region dst size (aspace-aslr-base) (aspace-aslr-size))
+              (not (vm-overlaps dst size (aspace-heap-base) (aspace-heap-size)))
+              (not (vm-overlaps dst size (aspace-alias-base) (aspace-alias-size))))
+         ms-stack)
         (t ms-free)))
 
 (defun vm-map-check (dst src size)
@@ -898,10 +908,6 @@
 ;; regions move it (mem.c)
 (defconstant +kern-region-base+ (+ +stack-region-base+ +stack-region-size+))
 (defconstant +kern-region-size+ (ash 1 30))
-
-(defun vm-overlaps (a size base rsize)
-  (declare (type (unsigned-byte 64) a size base rsize))
-  (and (/= rsize 0) (< a (+ base rsize)) (< base (+ a size))))
 
 (defun vm-find-free (size guard)
   "the lowest free address from the ASLR region's start of SIZE bytes with GUARD free bytes on either side,

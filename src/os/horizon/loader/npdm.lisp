@@ -134,10 +134,14 @@
   (if (= *npdm-is64* 0) #xFFE00000 (- +aslr-region-end+ +aslr-region-base+)))
 
 (defun aspace-alias-base ()
-  (if (= *npdm-is64* 0) #x40000000 +alias-region-base+))
+  (if (= *npdm-is64* 0)
+      (if (= *npdm-aspace* 2) 0 #x40000000)
+      +alias-region-base+))
 
 (defun aspace-alias-size ()
-  (if (= *npdm-is64* 0) #x40000000 +alias-region-size+))
+  (if (= *npdm-is64* 0)
+      (if (= *npdm-aspace* 2) 0 #x40000000)
+      +alias-region-size+))
 
 (defun aspace-heap-base ()
   (if (= *npdm-is64* 0) #x80000000 +heap-region-base+))
