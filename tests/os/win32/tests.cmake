@@ -18,3 +18,8 @@ block(SCOPE_FOR VARIABLES PROPAGATE win32_decls_in)
 endblock()
 add_test(NAME win32_decls COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args} ${win32_decls_in})
 set_tests_properties(win32_decls PROPERTIES PASS_REGULAR_EXPRESSION "PASS: 649 DLLs")
+# - win32_except: ctil evaluates nt/except.lisp: the exception layout's place and the floating-point codes
+add_test(NAME win32_except COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/types.lisp
+         ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/os/win32/nt/except.lisp ${CMAKE_CURRENT_LIST_DIR}/except.lisp)
+set_tests_properties(win32_except PROPERTIES PASS_REGULAR_EXPRESSION "PASS: exceptions" FAIL_REGULAR_EXPRESSION "FAIL:")

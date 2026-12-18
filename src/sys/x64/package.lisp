@@ -18,7 +18,7 @@
     #:+max-modules+ #:+hle-max+
     ;; the CPU (cpu.lisp)
     #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*exit-code* #:*cpu-nested* #:*cpu-rip-set* #:gpr #:xmm
-    #:cpu-push #:cpu-pop #:cpu-run #:cpu-clear #:guest-call #:say-trail #:say-stop #:thunk-call
+    #:cpu-push #:cpu-pop #:cpu-run #:cpu-clear #:guest-call #:say-trail #:say-stop #:thunk-call #:cpu-fault
     #:+cpu-go+ #:+cpu-returned+ #:+cpu-stop+ #:+return-thunk+ #:x64-arg-reg #:x64-reg-of-place #:+x64-home+
     #:+exit-thunk+
     ;; the PE32+ loader (pe.lisp)

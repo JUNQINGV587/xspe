@@ -914,6 +914,11 @@
       (progn (context-load context) +status-success+)
       (progn (say 0 "win32: NtSetContextThread of another thread (" (hex handle 1) "): not implemented")
              +status-not-implemented+)))
+;; [WINESRC] dlls/ntdll/unix/thread.c, NtRaiseException; dlls/ntdll/unix/signal_x86_64.c,
+;; call_user_exception_dispatcher: first chance, the thread goes on at KiUserExceptionDispatcher with the
+;; record and the CONTEXT on its stack (nt/except.lisp); else the process ends with the exception's code
+(defwin32-stdcall "NtRaiseException" :ret :i32 :args ((rec :addr) (context :addr) (first-chance :i32)) :win-ret win-ntstatus :win-args (win-exception_record* win-context* win-bool)
+  (exc-raise-nt rec context first-chance))
 ;; [WINESRC] dlls/ntdll/unix/thread.c, NtCreateThreadEx and update_attr_list: a thread of the current
 ;; process that runs START (PARAM) through LdrInitializeThunk; THREAD_CREATE_FLAGS_CREATE_SUSPENDED (1) leaves
 ;; it suspended; the attribute list (TotalLength, then 32-byte PS_ATTRIBUTEs: Attribute, Size, ValuePtr,
@@ -1156,7 +1161,6 @@
 (defwin32-stdcall "NtQueueApcThread" :ret :i32 :args ((handle :addr) (func :addr) (arg1 :u64) (arg2 :u64) (arg3 :u64)) :win-ret win-ntstatus :win-args (win-handle win-pntapcfunc win-ulong_ptr win-ulong_ptr win-ulong_ptr))
 (defwin32-stdcall "NtQueueApcThreadEx" :ret :i32 :args ((handle :addr) (reserve-handle :addr) (func :addr) (arg1 :u64) (arg2 :u64) (arg3 :u64)) :win-ret win-ntstatus :win-args (win-handle win-handle win-pntapcfunc win-ulong_ptr win-ulong_ptr win-ulong_ptr))
 (defwin32-stdcall "NtQueueApcThreadEx2" :ret :i32 :args ((handle :addr) (reserve-handle :addr) (flags :u32) (func :addr) (arg1 :u64) (arg2 :u64) (arg3 :u64)) :win-ret win-ntstatus :win-args (win-handle win-handle win-ulong win-pntapcfunc win-ulong_ptr win-ulong_ptr win-ulong_ptr))
-(defwin32-stdcall "NtRaiseException" :ret :i32 :args ((rec :addr) (context :addr) (first-chance :i32)) :win-ret win-ntstatus :win-args (win-exception_record* win-context* win-bool))
 (defwin32-stdcall "NtReadFileScatter" :ret :i32 :args ((file :addr) (event :addr) (apc :addr) (apc-user :addr) (io :addr) (segments :addr) (length :u32) (offset :addr) (key :addr)) :win-ret win-ntstatus :win-args (win-handle win-handle win-pio_apc_routine win-void* win-io_status_block* win-file_segment_element* win-ulong win-large_integer* win-ulong*))
 (defwin32-stdcall "NtReadRequestData" :ret :i32 :args ((handle :addr) (request :addr) (id :u32) (buffer :addr) (len :u32) (retlen :addr)) :win-ret win-ntstatus :win-args (win-handle win-lpc_message* win-ulong win-void* win-ulong win-ulong*))
 (defwin32-stdcall "NtRegisterThreadTerminatePort" :ret :i32 :args ((handle :addr)) :win-ret win-ntstatus :win-args (win-handle))

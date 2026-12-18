@@ -17,4 +17,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/process.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/syscall.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/start.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/start.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/except.lisp)

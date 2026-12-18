@@ -4,7 +4,7 @@
 ;;;; One x86 state (*CPU*) runs the guest, interpreted (src/isa/x86/guest.lisp).
 ;;;; (cpu-run n) runs at most N instructions -> a stop code: +CPU-GO+ (N
 ;;;; done), +CPU-RETURNED+ (a guest call returned: GUEST-CALL), +CPU-STOP+
-;;;; (the program exited, or a fault, said once).
+;;;; (the program exited, or a fault the operating system does not take, said once: CPU-FAULT).
 ;;;;
 ;;;; The thunks: +THUNK-SIZE+ bytes from +THUNK-BASE+ (params.lisp), 16
 ;;;; bytes each, where no code is fetched. A call that lands on one runs
@@ -95,6 +95,12 @@
     (say 0 "cpu: rsp " (hex (gpr 4) 16) " rbp " (hex (gpr 5) 16) " rsi " (hex (gpr 6) 16) " rdi " (hex (gpr 7) 16))
     (say-trail)))
 
+;; the machine's operating system defines it again: a fault of the instruction at RIP (X86-FAULT, its kind)
+;; given to the program (a Windows exception, a signal) -> 1, RIP and RSP set by it; without one, 0 and the
+;; run stops at the fault
+(declaim (notinline cpu-fault))
+(defun cpu-fault () 0)
+
 ;; the machine's HLE defines it again; without one, a thunk is an import nothing provides: said, RAX 0
 (declaim (notinline thunk-call))
 (defun thunk-call (pc)
@@ -126,7 +132,7 @@
                    (let ((s (isa.x86:x86-step c)))
                      (setf (aref *cpu-trail* (wrap 4 (+ *cpu-insns* k))) pc)
                      (setq k (+ k 1))
-                     (unless (= s isa.x86:+x86-ok+)
+                     (unless (or (= s isa.x86:+x86-ok+) (and (= s isa.x86:+x86-fault+) (= (cpu-fault) 1)))
                        (say-stop s)
                        (setq *cpu-stopped* 1 r +cpu-stop+))))))
     (setq *cpu-insns* (+ *cpu-insns* k))
