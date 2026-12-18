@@ -608,7 +608,7 @@
            (strip-mod (third x) w))
           ((member (car x) '(+ - * logand logior logxor lognot))
            (cons (car x) (mapcar (lambda (y) (strip-mod y w)) (cdr x))))
-          ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
+          ((and (eq (car x) 'ash) (or (and (integerp (third x)) (>= (third x) 0)) (uwidth (third x))))
            (list 'ash (strip-mod (second x) w) (third x)))
           (t x)))
 
@@ -1284,11 +1284,13 @@
                      (push (cons k value) lifted)
                      k))
                  (immediate-p (x)
-                   (and (not (mentions-p x params)) (mentions-p x fields)))
+                   (and (not (mentions-p x params)) (mentions-p x fields)
+                        (not (mentions-p x '(:reg :rf :slot :fpr :flag :call-result)))))
                  (narrow-sext-p (x)
                    (and (consp x) (eq (car x) 'sext) (integerp (second x)) (<= (second x) w)))
                  (lift (x modular)
                    (cond
+                     ((and (consp x) (member (car x) '(:reg :rf :slot :fpr :flag :call-result))) x)
                      ((and (immediate-p x) (consp x) (eq (car x) 'sext) (eql (second x) w)
                            (narrow-sext-p (third x)))
                       `(sext ,w ,(fresh `(wrap ,w ,(third x)))))

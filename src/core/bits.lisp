@@ -314,11 +314,14 @@
 
   (defun let-inline (x)
     "X with each LET and LET* of it replaced by its body, the bound values
-     substituted in (side-effect-free expressions)"
+     substituted in (side-effect-free expressions; leading DECLAREs skipped)"
     (cond ((atom x) x)
           ((eq (car x) 'quote) x)
-          ((and (member (car x) '(let let*)) (listp (second x)) (= (length x) 3))
-           (let ((body (third x)) (env nil))
+          ((and (member (car x) '(let let*)) (listp (second x))
+                (let ((forms (remove-if (lambda (f) (and (consp f) (eq (car f) 'declare))) (cddr x))))
+                  (= (length forms) 1)))
+           (let ((body (first (remove-if (lambda (f) (and (consp f) (eq (car f) 'declare))) (cddr x))))
+                 (env nil))
              (dolist (b (second x))
                (let ((name (if (consp b) (first b) b)) (val (if (consp b) (let-inline (second b)) nil)))
                  (push (cons name (if (eq (car x) 'let*) (sublis env val) val)) env)))

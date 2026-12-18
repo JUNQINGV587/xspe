@@ -106,7 +106,19 @@
                  (cons :packed off))
                 ((and h (<= 0 h) (<= (* (1+ h) n v) 128)
                       (loop for j in js for k from 0 always (= j (+ k (* h n)))))
-                 (cons :half h))))))))
+                 (cons :half h)))))))
+
+  (defun iota-p (a w)
+    "-> :be or :le when A is the 128-bit vector of lane indices of width W in that numbering"
+    (let ((n (floor 128 w)) (be 0) (le 0))
+      (dotimes (k n) (setq be (logior be (ash k (* w (- n 1 k)))) le (logior le (ash k (* w k)))))
+      (cond ((eql a be) :be) ((eql a le) :le) (t nil))))
+
+  (defun lane-as-field (x)
+    "X, a lane at a constant index ((lane-le 32 R 3)), as the bit field it is; X itself otherwise"
+    (if (and (consp x) (eq (car x) 'lane-le) (integerp (second x)) (integerp (fourth x)))
+        `(bit-field ,(third x) ,(* (second x) (fourth x)) ,(second x))
+        x)))
 
 ;; (vext kind v w x h): widen the 128/W lanes of width V from slice H of X to width W (:z or :s)
 (defmacro vext (kind v w x h) (vext-form kind v w x h))

@@ -4556,7 +4556,7 @@
                      (dolist (f *field-widths*)
                        (when (and (integerp (cdr f)) (<= (cdr f) 4) (static-mentions-p (fourth y) (car f)))
                          (pushnew f out :test #'equal))))
-                   (when (listp (cdr y)) (mapc #'walk (cdr y))))))
+                   (when (listp (cdr y)) (mapc #'walk (if (symbolp (car y)) (cdr y) y))))))
         ;; a lane's index bound by a LET (ZIP2's k) read through it
         (walk (let-inline x)))
       (nreverse out)))
@@ -4930,12 +4930,6 @@
                          (t (values nil nil))))
                  x))
 
-  (defun iota-p (a w)
-    "-> :be or :le when A is the 128-bit vector of lane indices of width W in that numbering"
-    (let ((n (floor 128 w)) (be 0) (le 0))
-      (dotimes (k n) (setq be (logior be (ash k (* w (- n 1 k)))) le (logior le (ash k (* w k)))))
-      (cond ((eql a be) :be) ((eql a le) :le) (t nil))))
-
   (defun lane-values (expr w params args)
     "the value of EXPR in each w-bit lane, lane 0 first, when it reads only the lane variables
      whose operand is a constant vector (an index vector); nil otherwise"
@@ -4945,12 +4939,6 @@
               for v = (sublis (mapcar (lambda (c) (cons (car c) (ldb (byte w (* w k)) (cdr c)))) consts) expr)
               unless (and (not (free-symbols-p v)) (static-p v)) return nil
               collect (eval v)))))
-
-  (defun lane-as-field (x)
-    "X, a lane at a constant index ((lane-le 32 R 3)), as the bit field it is; X itself otherwise"
-    (if (and (consp x) (eq (car x) 'lane-le) (integerp (second x)) (integerp (fourth x)))
-        `(bit-field ,(third x) ,(* (second x) (fourth x)) ,(second x))
-        x))
 
   (defun narrow-bit-tests (w params body args)
     "BODY with each (logbitp K X) of a scalar X wider than the lane, K a function of the index
@@ -5001,7 +4989,8 @@
                        (let ((r (third lr)))
                          (if (eq (car hit) :packed)
                              (let ((bf `(bit-field ,(own-lane r) ,(cdr hit) ,v))) (if sextp `(sext ,v ,bf) bf))
-                             (own-lane (core:vext-form (if sextp :s :z) v w r (cdr hit))))))))
+                             (let ((o (own-lane (core:vext-form (if sextp :s :z) v w r (cdr hit)))))
+                               (if sextp `(sext ,w ,o) o)))))))
                  (rewrite (x walk)
                    (let ((sub (sub-lane x)))
                      (cond (sub (values sub t))
@@ -5015,9 +5004,13 @@
                                                    (funcall walk (fourth x)))))
                                     t))
                            (t (values nil nil))))))
-          (let ((b (dag-rewrite #'rewrite body)))
-            (setq own (reverse own) whole (reverse whole))
-            (values (list w (append params (mapcar #'cdr own)) b (append args (mapcar #'car own)))
+          (let* ((b (dag-rewrite #'rewrite body))
+                 (all (append params (mapcar #'cdr (setq own (reverse own))))))
+            (setq whole (reverse whole))
+            (when (some (lambda (c) (and (consp (car c)) (mentions-p (car c) '(sext)))) own)
+              (let* ((outer *uwidth-leaf*) (*uwidth-leaf* (simp-lane-leaf w all outer)))
+                (setq b (simp b))))
+            (values (list w all b (append args (mapcar #'car own)))
                     (mapcar (lambda (c) (cons (cdr c) (car c))) whole)))))))
 
   (defun lift-scalars (parts &optional (share t))
@@ -5028,16 +5021,18 @@
       (let ((lifted nil) (body (narrow-bit-tests w params body args)))
         (labels ((holds-p (x y)
                    (or (equal x y) (and (consp x) (not (eq (car x) 'quote)) (some (lambda (e) (holds-p e y)) (cdr x)))))
+                 (lift-one (val)
+                   (or (cdr (assoc val lifted :test #'equal))
+                       (let ((v (intern (format nil "S~D" (length lifted)) :isel)))
+                         (push (cons val v) lifted) v)))
                  (rewrite (x walk)
                    (declare (ignore walk))
                    (cond ((and (not (mentions-p x params)) (not (static-p x)) (free-symbols-p x)
-                               (not (mentions-p x *whole-leaves*))
-                               (let ((u (uwidth x))) (and u (<= u w))))
-                          (values (or (cdr (assoc x lifted :test #'equal))
-                                      (let ((v (intern (format nil "S~D" (length lifted)) :isel)))
-                                        (push (cons x v) lifted)
-                                        v))
-                                  t))
+                               (not (mentions-p x *whole-leaves*)))
+                          (cond ((let ((u (uwidth x))) (and u (<= u w))) (values (lift-one x) t))
+                                ((and (eq (car x) 'sext) (= (length x) 3) (integerp (second x)) (<= (second x) w))
+                                 (values `(sext ,(second x) ,(lift-one (simp `(wrap ,(second x) ,(third x))))) t))
+                                (t (values nil nil))))
                          (t (values nil nil)))))
           (let ((b (dag-rewrite #'rewrite body)) (shared nil))
             (setq lifted (reverse lifted))
