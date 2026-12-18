@@ -83,20 +83,24 @@
              (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateDescriptorHeap: the type, the count and the flags; the 17th
-;; heap is refused (the reference state has 16)
+;; the heap's records and header are made in d3ddesc.lisp (d3-heap-make: the records are the guest's, 64 bytes each); the
+;; heap object's payload is the header. The checks are vkd3d's: a type above DSV or a RTV or DSV heap that is shader-visible
+;; is E_INVALIDARG; the table of live heaps is full: refused (E_NOTIMPL), named once
 (defun d3-dev-create-heap (this desc riid pp)
   (declare (type u64 this desc riid pp))
   (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-put pp 0) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CreateDescriptorHeap on an object that is no device (refused)" +hr-e-invalidarg+))
         ((= desc 0) (d3-put pp 0) +hr-e-invalidarg+)
-        ((>= (isa.dx12::dx12-state-dheap-count *d3-dx12*) 16) (d3-put pp 0)
-         (d3-refuse +d3-i-heaps+ "d3d12: ID3D12Device::CreateDescriptorHeap refused (E_NOTIMPL): the reference state has 16 heaps" +hr-e-notimpl+))
+        ((> (mem-read 32 desc :le) 3) (d3-put pp 0) +hr-e-invalidarg+)
+        ((and (/= (logand (mem-read 32 (+ desc 8) :le) 1) 0) (>= (mem-read 32 desc :le) 2)) (d3-put pp 0) +hr-e-invalidarg+)
+        ((= (d3-heap-room) 0) (d3-put pp 0)
+         (d3-refuse +d3-i-heaps+ "d3d12: ID3D12Device::CreateDescriptorHeap refused (E_NOTIMPL): the bridge's heap table has 16 live heaps" +hr-e-notimpl+))
         (t (let* ((dtype (mem-read 32 desc :le))
                   (num (mem-read 32 (+ desc 4) :le))
                   (flags (mem-read 32 (+ desc 8) :le))
-                  (h (isa.dx12::dx12-register-dheap *d3-dx12* dtype num flags))
+                  (h (d3-heap-make dtype num flags))
                   (o (d3-new +d3-k-heap+ h 0)))
              (declare (type u32 dtype num flags) (type u64 h o))
-             (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))
+             (if (or (= h 0) (= o 0)) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))
 
 ;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_device_CreateCommittedResource: a resource the description at
 ;; PDESC gives (d3dres.lisp: D3-RES-CHECK, then its record and memory), on the heap whose D3D12_HEAP_PROPERTIES Type is at
@@ -153,30 +157,26 @@
   (declare (type u64 this prange) (type u32 sub) (ignore this sub prange))
   nil)
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateRenderTargetView: the view of the resource RES at DEST
-;; (a descriptor handle) in the reference's view table; a null desc takes the resource's default view
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CreateRenderTargetView: the view of the resource RES at DEST (a
+;; descriptor handle), a record of the heap (d3ddesc.lisp, d3-desc-rtv); a NULL desc is the resource's default view
 (defun d3-dev-create-rtv (this res desc dest)
   (declare (type u64 this res desc dest))
-  (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CreateRenderTargetView on an object that is no device (refused)" 0))
-        ((/= (d3-kind-of res) +d3-k-resource+) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CreateRenderTargetView on a parameter that is no resource (ignored)" 0))
-        ((= (isa.dx12::dx12-view-put *d3-dx12* dest +d3-rtv-kind+ (d3-payload res) 0 desc) 256)
-         (d3-refuse +d3-i-view+ "d3d12: ID3D12Device::CreateRenderTargetView refused: the view table is full" 0))
-        (t 0)))
-
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CopyDescriptorsSimple: N descriptors copied from SRC to DST,
-;; the stride of the heap type KIND (the core's dx12-copy-range)
-(defun d3-dev-copy-simple (this num dst src kind)
-  (declare (type u64 this dst src) (type u32 num kind))
-  (when (= (d3-kind-of this) +d3-k-device+)
-    (isa.dx12::dx12-copy-range *d3-dx12* dst src num kind))
+  (d3-desc-rtv this res desc dest)
   nil)
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_GetDescriptorHandleIncrementSize: the stride of the heap type
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_CopyDescriptorsSimple: N records copied from SRC to DST, the heap
+;; type KIND (d3ddesc.lisp, d3-desc-simple)
+(defun d3-dev-copy-simple (this num dst src kind)
+  (declare (type u64 this dst src) (type u32 num kind))
+  (d3-desc-simple this num dst src kind))
+
+;; [WINE1123] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_GetDescriptorHandleIncrementSize: the increment of the heap type
+;; (d3ddesc.lisp, d3-desc-inc: 64 for each type here); a type out of range is 0 (vkd3d's FIXME), refused and named once
 (defun d3-dev-inc-size (this kind)
   (declare (type u64 this) (type u32 kind))
   (if (> kind 3)
-      (d3-refuse +d3-i-heaptype+ "d3d12: ID3D12Device::GetDescriptorHandleIncrementSize: the heap type is out of range (32 returned)" 32)
-      (wrap 32 (isa.dx12::dx12-desc-handle-increment kind))))
+      (d3-refuse +d3-i-heaptype+ "d3d12: ID3D12Device::GetDescriptorHandleIncrementSize: the heap type is out of range (0 returned, as vkd3d)" 0)
+      (wrap 32 (d3-desc-inc kind))))
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_device_GetNodeCount: one node (one adapter, one device) *(unverified)*
 (defun d3-dev-node-count (this)
@@ -288,24 +288,22 @@
         (t (mem-write 32 (+ data 16) (d3-model-level) :le)
            0)))
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_descriptor_heap_GetCPUDescriptorHandleForHeapStart: the start of the
-;; heap's CPU handles (the reference's address for its slot, dx12-dheap-cpu-start) *(unverified: the file)*
+;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_descriptor_heap_GetCPUDescriptorHandleForHeapStart: the start is the heap's
+;; records (descriptors), here the heap's array in the guest (d3ddesc.lisp, the header's CPU start)
 (defun d3-h-cpu (this)
   (declare (type u64 this))
   (if (= (d3-kind-of this) +d3-k-heap+)
-      (isa.dx12::dx12-dheap-cpu-start (isa.dx12::dx12-dheap-slot (d3-payload this)))
+      (d3-heap-cpu-start (d3-payload this))
       0))
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_descriptor_heap_GetGPUDescriptorHandleForHeapStart: a heap that is not
-;; shader-visible has no GPU handle (zero) *(unverified)*
+;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_descriptor_heap_GetGPUDescriptorHandleForHeapStart: a shader-visible heap's
+;; start; a heap that is not shader-visible has no GPU handle (0, with a WARN). The GPU start is the bridge's own, the CPU start
+;; plus +d3-gpu-bias+ (d3ddesc.lisp)
 (defun d3-h-gpu (this)
   (declare (type u64 this))
-  (let ((slot (isa.dx12::dx12-dheap-slot (d3-payload this))))
-    (declare (type u32 slot))
-    (if (and (= (d3-kind-of this) +d3-k-heap+)
-             (/= (logand (aref (isa.dx12::dx12-state-dheap-flags *d3-dx12*) slot) 1) 0))
-        (isa.dx12::dx12-dheap-gpu-start slot)
-        0)))
+  (if (= (d3-kind-of this) +d3-k-heap+)
+      (mem-read 64 (+ (d3-payload this) 24) :le)
+      0))
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_allocator_Reset: nothing is recorded in an allocator here, so
 ;; it has nothing to reset (S_OK)

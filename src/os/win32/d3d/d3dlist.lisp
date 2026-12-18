@@ -94,17 +94,18 @@
 ;; the swap chain, of format DXGI_FORMAT_R8G8B8A8_UNORM (28); any other clear is refused and named (once each).
 (defun d3-l-clear (this rtv rgba num prects)
   (declare (type u64 this rtv rgba prects) (type u32 num))
-  (let ((vs (d3-view-slot rtv)))
-    (declare (type u32 vs))
+  ;; the view is its record in the heap (d3ddesc.lisp): its type is RTV, and its resource object is the record's +8 (the
+  ;; buffer index takes the resource record, d3-res-of)
+  (progn
     (cond ((/= (d3-kind-of this) +d3-k-list+)
            (d3-refuse +d3-i-badobj+ "d3d12: ClearRenderTargetView on an object that is no command list (ignored)" nil))
-          ((= vs 256)
+          ((/= (d3-desc-type rtv) +d3-dt-rtv+)
            (d3-refuse +d3-i-cnotrt+ "d3d12: ClearRenderTargetView of a handle that is no render target view (ignored)" nil))
           ((= *d3-sc-d1* 0)
            (d3-refuse +d3-i-cnobuf+ "d3d12: ClearRenderTargetView before a swap chain exists: the target is not shown (ignored)" nil))
           ((/= (mem-read 32 (+ *d3-sc-d1* 8) :le) +d3-dxgi-rgba8+)
            (d3-refuse +d3-i-cfmt+ "d3d12: ClearRenderTargetView of a format other than R8G8B8A8_UNORM is not described (ignored)" nil))
-          (t (let ((bi (d3-buffer-index (aref (isa.dx12::dx12-state-view-res *d3-dx12*) vs))))
+          (t (let ((bi (d3-buffer-index (d3-res-of (d3-desc-res rtv)))))
                (declare (type u32 bi))
                (if (>= bi 16)
                    (d3-refuse +d3-i-cnobuf+ "d3d12: ClearRenderTargetView of a resource that is no swap-chain buffer is not described (ignored)" nil)
