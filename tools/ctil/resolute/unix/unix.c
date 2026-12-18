@@ -834,10 +834,11 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
+	/* the console's stream, as host_write_string's: an error's text (host_console_error) goes to stderr */
 	for (i = 0; i < len; i++)
-		putchar(*CTIL_N(mem_at)((uint32_t)(ea + i)));
+		putc(*CTIL_N(mem_at)((uint32_t)(ea + i)), CONSOLE);
 	if (len)
-		console_mid = *CTIL_N(mem_at)((uint32_t)(ea + len - 1)) != '\n';
+		console_ends(*CTIL_N(mem_at)((uint32_t)(ea + len - 1)));
 }
 
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
