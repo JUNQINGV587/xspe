@@ -44,11 +44,7 @@
   (present:present-video-mode 256 192 4 3)
   0)
 
-(defun machine-run (until)
-  (declare (type u64 until) (ignore until))
-  (setq *frame-limit* (wrap 64 (+ *frames* 1)) *insn-limit* *opt-insns* *sg-stop* 0)
-  (sg1000-run)
-  (if (= *sg-stop* 2) +run-fault+ +run-go+))
+(define-machine-frame sg1000-run *sg-stop* *frame-limit* *insn-limit*)
 
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*)
