@@ -108,6 +108,19 @@
 (defconstant +d3-i-dxdev+ 523)               ; IDXGIDevice: CreateSurface, residency, priority, offers
 (defconstant +d3-i-d11two+ 521)              ; D3D11On12CreateDevice: a second D3D11 device
 (defconstant +d3-i-protect+ 520)             ; RegisterHardwareContentProtectionTeardownStatusEvent: no content protection
+;; the recorded commands (d3dcmd.lisp)
+(defconstant +d3-i-cmdfull+ 550)             ; a command list's stream is full (1000 records) or has no memory: not recorded
+(defconstant +d3-i-cmdclosed+ 551)           ; a command recorded into a list that is not recording: not recorded
+(defconstant +d3-i-cpyres+ 552)              ; a copy whose locations do not match their resources (a buffer, a texture, a null)
+(defconstant +d3-i-cpyrange+ 553)            ; a copy past the end of its resource, or an empty box (not copied)
+(defconstant +d3-i-cpyfmt+ 554)              ; a copy of a format or description not described (compressed, multisampled, pitch)
+(defconstant +d3-i-cpyover+ 555)             ; a copy within one resource whose ranges cross (not copied)
+(defconstant +d3-i-cleardsv+ 556)            ; ClearDepthStencilView: a handle that is no DSV, a format not described, no rectangles
+(defconstant +d3-i-clearres+ 557)            ; ClearDepthStencilView of a view whose resource is no texture
+(defconstant +d3-i-state+ 558)               ; a state call recorded as list state: no draw or dispatch reads it yet (named once)
+(defconstant +d3-i-exec+ 559)                ; ExecuteCommandLists: an object that is no list, or a list still recording (skipped)
+(defconstant +d3-i-dsvmip+ 560)              ; ClearDepthStencilView: the view's mip and slice are not read (subresource 0 cleared)
+(defconstant +d3-i-resolve+ 561)             ; ResolveSubresource: a multisampled resource or another format or size (not resolved)
 ;; the pipeline state refusals (d3dpso.lisp)
 (defconstant +d3-i-pso-so+ 600)              ; a StreamOutput with entries: the declaration is not copied
 (defconstant +d3-i-pso-root+ 601)            ; no root signature: the embedded RTS0 is not parsed

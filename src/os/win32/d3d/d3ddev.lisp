@@ -313,12 +313,14 @@
   (declare (type u64 this))
   (if (= (d3-kind-of this) +d3-k-allocator+) 0 +hr-e-invalidarg+))
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_queue_ExecuteCommandLists: the lists' recorded clears already
-;; reached the presenter when they were recorded (d3d/d3dlist.lisp), so the execution has no further work
+;; [WINE1123] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_queue_ExecuteCommandLists: the lists' recorded commands run in
+;; order here (d3dcmd.lisp: copies and depth clears on the records' memory); a colour clear reached the presenter when it
+;; was recorded (d3d/d3dlist.lisp)
 (defun d3-q-execute (this num lists)
   (declare (type u64 this lists) (type u32 num))
   (when (= (d3-kind-of this) +d3-k-queue+)
-    (isa.dx12::dx12-queue-execute *d3-dx12* num))
+    (isa.dx12::dx12-queue-execute *d3-dx12* num)
+    (d3-cmd-execute lists num))
   nil)
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_queue_GetTimestampFrequency: the reference's frequency
