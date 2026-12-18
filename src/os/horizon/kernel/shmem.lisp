@@ -148,9 +148,9 @@
 (defun shm-can-contain (a size)
   "a range where shared memory may go (can_contain(MS_SHARED)): in the ASLR region, outside heap and alias regions"
   (declare (type (unsigned-byte 64) a size))
-  (and (vm-in-region a size +aslr-region-base+ (- +as-end+ +aslr-region-base+))
-       (not (vm-overlaps a size +heap-region-base+ +heap-region-size+))
-       (not (vm-overlaps a size +alias-region-base+ +alias-region-size+))))
+  (and (vm-in-region a size (aspace-aslr-base) (aspace-aslr-size))
+       (not (vm-overlaps a size (aspace-heap-base) (aspace-heap-size)))
+       (not (vm-overlaps a size (aspace-alias-base) (aspace-alias-size)))))
 
 ;; svcMapSharedMemory
 (defsvc map-shared-memory

@@ -36,6 +36,12 @@ set(nx_nvn_hz ${XSPE_LISP})
 set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/os/horizon/kernel/files.cmake)
 set(nx_nvn_kern ${XSPE_LISP})
+# 32-bit Horizon (AArch32, NPDM is64 = 0) execution, SVC ABI, Thumb interworking, and ELF32 MOD0/relocation
+if(XSPE_A32_WIDE)
+    xspe_eval_test(nx_a32proc ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_A32}
+        ${XSPE_NVMME_MME} ${XSPE_DEV_GPU_NVGPU_GM20B} ${nx_nvn_hz} ${nx_nvn_kern}
+        ${CMAKE_CURRENT_LIST_DIR}/a32proc.lisp)
+endif()
 set(XSPE_LISP)
 # nn with the Switch's NVN hooks, as src/sys/nx/machine.cmake loads it, in a build of each machine
 set(XSPE_NN_HOOK_AREAS_SAVED ${XSPE_NN_HOOK_AREAS})

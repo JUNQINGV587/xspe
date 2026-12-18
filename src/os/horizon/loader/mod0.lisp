@@ -39,6 +39,7 @@
 (defconstant dt-relr 36)
 (defconstant dt-gnu-hash #x6FFFFEF5)
 (defconstant +sym-size+ 24)
+(defconstant +sym32-size+ 16)
 
 ;; MOD0's field at AT from MOD0, a signed offset (UNSIGNED-OK: a negative one
 ;; past the module's start is read unsigned; returns #xFFFFFFFFFFFFFFFF when a signed
@@ -60,7 +61,8 @@
   (if (> (+ h 16) image)
       0
       (let* ((nbuckets (wr32 (+ base h))) (symoffset (wr32 (+ base h 4))) (bloom (wr32 (+ base h 8)))
-             (buckets (+ h 16 (* 8 bloom))) (chains (+ buckets (* 4 nbuckets))) (last 0))
+             (bloom-bytes (if (= *npdm-is64* 0) 4 8))
+             (buckets (+ h 16 (* bloom-bytes bloom))) (chains (+ buckets (* 4 nbuckets))) (last 0))
         (declare (type u64 last))
         (if (> (+ buckets (* 4 nbuckets)) image)
             0
@@ -102,10 +104,11 @@
           (if (or (>= dyn image) (> bss-s bss-e) (> bss-e (aref *mod-size* m))
                   (> eh-s eh-e) (> eh-e image))
               fmt-e-format
-              (let ((e (+ base dyn)) (seen 0))
-                (declare (type u64 e seen))
+              (let ((e (+ base dyn)) (seen 0) (step (if (= *npdm-is64* 0) 8 16)))
+                (declare (type u64 e seen) (type u32 step))
                 (loop
-                  (let ((tag (wr64 e)) (v (wr64 (+ e 8))))
+                  (let ((tag (if (= *npdm-is64* 0) (wr32 e) (wr64 e)))
+                        (v (if (= *npdm-is64* 0) (wr32 (+ e 4)) (wr64 (+ e 8)))))
                     (when (or (= tag dt-null) (>= (- e base) image)) (return))
                     ;; the first of each tag counts: SEEN has a bit for each tag below 64
                     (when (or (>= tag 64) (not (logbitp tag seen)))
@@ -130,11 +133,12 @@
                             ((= tag dt-fini-array) (setf (aref *mod-fini-array* m) v))
                             ((= tag dt-fini-arraysz) (setf (aref *mod-fini-arraysz* m) v))
                             ((and (= tag dt-gnu-hash) (= gnu 0)) (setq gnu (+ v 1)))))
-                    (setq e (+ e 16))))
+                    (setq e (+ e step))))
                 (setf (aref *mod-nsyms* m)
                       (cond ((and (/= hash 0) (<= (+ (- hash 1) 8) image)) (wr32 (+ base (- hash 1) 4)))
                             ((/= gnu 0) (gnu-hash-count base (- gnu 1) image))
                             ((> (aref *mod-strtab* m) (aref *mod-symtab* m))
-                             (floor (- (aref *mod-strtab* m) (aref *mod-symtab* m)) +sym-size+))
+                             (floor (- (aref *mod-strtab* m) (aref *mod-symtab* m))
+                                    (if (= *npdm-is64* 0) +sym32-size+ +sym-size+)))
                             (t 0)))
                 fmt-ok))))))

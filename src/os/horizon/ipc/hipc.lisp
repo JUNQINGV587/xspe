@@ -135,7 +135,9 @@
 (defun out-of-space (addr size)
   "a buffer the kernel cannot map or copy for the server: outside the address space or on an unmapped page"
   (declare (type (unsigned-byte 64) addr size))
-  (and (/= size 0) (or (>= addr +as-size+) (> size (- +as-size+ addr)) (not (vm-mapped addr size)))))
+  (let ((as-end (aspace-end)))
+    (declare (type (unsigned-byte 64) as-end))
+    (and (/= size 0) (or (>= addr as-end) (> size (- as-end addr)) (not (vm-mapped addr size))))))
 
 (defun rq-buf-add (list addr size flags)
   "a descriptor of LIST with FLAGS: the first 8 are kept"

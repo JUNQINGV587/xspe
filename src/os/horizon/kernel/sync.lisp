@@ -78,7 +78,7 @@
   "a word's address: in the space, then 4-aligned -> 0, or the result. The space first, as ScarletNX's
    check_word (sync.c): a misaligned address past the space is InvalidCurrentMemory"
   (declare (type (unsigned-byte 64) a))
-  (cond ((> a (- (ash 1 +aspace-bits+) 4)) rc-invalid-current-memory)
+  (cond ((> a (- (aspace-end) 4)) rc-invalid-current-memory)
         ((/= (logand a 3) 0) rc-invalid-address)
         (t rc-ok)))
 
@@ -189,7 +189,7 @@
     (when (= r rc-ok) (setq r (check-mapped address 4)))
     (cond ((/= r rc-ok) r)
           ((and (/= (word address) 0) (not (lock-tag-live-p (word address))))
-           (say-lock-taken address (word address) "arbitrate-lock" (aref (a64-x cpu) 30))
+           (say-lock-taken address (word address) "arbitrate-lock" (k-lr *thr-current*))
            rc-ok)                                                           ; the guest's own tag: take it
           ((/= (word address) (logior thread-handle +handle-wait+)) rc-ok)   ; unlocked meanwhile: the guest tries again
           ((= (thread-object thread-handle) thread-max) rc-invalid-handle)
@@ -217,7 +217,7 @@
   (let ((r (check-word address)) (key (logand cv-key (lognot 3))) (me *thr-current*))
     (declare (type (unsigned-byte 32) r me) (type (unsigned-byte 64) key))
     (cond ((/= r rc-ok) r)
-          ((> key (- (ash 1 +aspace-bits+) 4)) rc-invalid-current-memory)
+          ((> key (- (aspace-end) 4)) rc-invalid-current-memory)
           (t (let ((key-mapped (vm-mapped key 4))
                    (mr (check-mapped address 4)))
                (declare (type (unsigned-byte 32) mr))
@@ -264,7 +264,7 @@
         (when (= w thread-max) (return))
         (cv-take-mutex w)
         (setq n (+ n 1))))
-    (when (and (= (sched-waiters wait-cv key) 0) (<= key (- (ash 1 +aspace-bits+) 4)) (vm-mapped key 4))
+    (when (and (= (sched-waiters wait-cv key) 0) (<= key (- (aspace-end) 4)) (vm-mapped key 4))
       (ww32 key 0))
     nil))
 
@@ -276,7 +276,7 @@
 (defsvc wait-for-address
   (let ((r (if (= arb-type 3)
                ;; a doubleword: in the space, then 8-aligned (ScarletNX's svc_wait_addr)
-               (cond ((> address (- (ash 1 +aspace-bits+) 8)) rc-invalid-current-memory)
+               (cond ((> address (- (aspace-end) 8)) rc-invalid-current-memory)
                      ((/= (logand address 7) 0) rc-invalid-address)
                      (t rc-ok))
                (check-word address)))
@@ -287,7 +287,7 @@
           ((not (vm-mapped address (if (= arb-type 3) 8 4))) rc-invalid-current-memory)
           (t
            (cond ((= arb-type 3)
-                  (setq unmet (/= (wr64 address) (aref (a64-x cpu) 2))))
+                  (setq unmet (/= (wr64 address) (k-reg me 2))))
                  ((= arb-type 1)
                   (loop
                     (let ((cur (word address)))
@@ -434,7 +434,7 @@
       (let ((hit (sync-find-waiter w o)))
         (declare (type (signed-byte 32) hit))
         (when (>= hit 0)
-          (setf (aref (a64-x (aref *k-cpu* w)) 1) hit)
+          (k-set-reg w 1 (wrap 64 hit))
           (sched-wake w rc-ok))))))
 
 (defun sync-waiting-event-p (e)
@@ -456,7 +456,7 @@
           ((and (= (aref *thr-state* slot) thread-waiting)
                 (or (= (aref *thr-wait* slot) wait-sync) (= (aref *thr-wait* slot) wait-reply)))
            (setf (aref *k-cancel* slot) 0)
-           (setf (aref (a64-x (aref *k-cpu* slot)) 1) #xFFFFFFFF)
+           (k-set-reg slot 1 #xFFFFFFFF)
            (sched-wake slot rc-cancelled)
            rc-ok)
           (t (setf (aref *k-cancel* slot) 1) rc-ok))))

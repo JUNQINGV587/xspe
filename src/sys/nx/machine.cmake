@@ -87,6 +87,10 @@ if(XSPE_MODE STREQUAL "lle")
     if(NOT DEFINED CACHE{XSPE_A64_MODEL})
         set(XSPE_A64_MODEL a57 CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a78c, a57)")
     endif()
+else()
+    # 32-bit Horizon programs (NPDM is64 = 0) run AArch32 EL0 on the Cortex-A57 in the low 32 bits of the wide space
+    list(APPEND XSPE_GUESTS a32)
+    set(XSPE_A32_WIDE ON)
 endif()
 # the binary only: the entry
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

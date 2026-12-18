@@ -65,7 +65,7 @@
    index, or -1 when the table or the code region is full"
   (declare (type u64 kind name namelen image bss))
   (let ((m *mod-count*) (size (page-up (+ image bss))))
-    (if (or (>= m +max-modules+) (> (+ *mod-next* size) +code-end+))
+    (if (or (>= m +max-modules+) (> (+ *mod-next* size) (aspace-code-end)))
         -1
         (progn
           (module-clear m)

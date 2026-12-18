@@ -21,9 +21,12 @@ function(xspe_a32_files var models)
 endfunction()
 xspe_a32_files(xspe_a32_head "${XSPE_A32_MODELS}")
 list(APPEND XSPE_LISP ${xspe_a32_head})
-# a machine's memory map under the loads, stores and fetches (bus.lisp), before any body expands
+# a machine's memory map under the loads, stores and fetches (bus.lisp), or the low 32 bits of the wide
+# space (wide.lisp), before any body expands
 if(XSPE_A32_BUS)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/bus.lisp)
+elseif(XSPE_A32_WIDE)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/wide.lisp)
 endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defa.lisp

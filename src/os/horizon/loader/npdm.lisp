@@ -116,3 +116,45 @@
                     *npdm-title* (logior (f32 f (+ aci #x10)) (ash (f32 f (+ aci #x14)) 32)))
               (npdm-caps-read (+ f aci) aci-size)
               (npdm-acid-check f size))))))
+
+;;; ---- active process address space regions (39-bit 64-bit vs 32-bit) ------------------------
+
+(defun aspace-end ()
+  "upper bound of the active process's address space (4 GiB for 32-bit, 2^+aspace-bits+ for 64-bit)"
+  (if (= *npdm-is64* 0) #x100000000 (ash 1 +aspace-bits+)))
+
+(defun aspace-code-end ()
+  "upper bound of the active process's code region (1 GiB for 32-bit, +code-end+ for 64-bit)"
+  (if (= *npdm-is64* 0) #x40000000 +code-end+))
+
+(defun aspace-aslr-base ()
+  (if (= *npdm-is64* 0) #x00200000 +aslr-region-base+))
+
+(defun aspace-aslr-size ()
+  (if (= *npdm-is64* 0) #xFFE00000 (- +aslr-region-end+ +aslr-region-base+)))
+
+(defun aspace-alias-base ()
+  (if (= *npdm-is64* 0) #x40000000 +alias-region-base+))
+
+(defun aspace-alias-size ()
+  (if (= *npdm-is64* 0) #x40000000 +alias-region-size+))
+
+(defun aspace-heap-base ()
+  (if (= *npdm-is64* 0) #x80000000 +heap-region-base+))
+
+(defun aspace-heap-size ()
+  (if (= *npdm-is64* 0)
+      (if (= *npdm-aspace* 2) #x80000000 #x40000000)
+      +heap-region-size+))
+
+(defun aspace-stack-base ()
+  (if (= *npdm-is64* 0) 0 +stack-region-base+))
+
+(defun aspace-stack-size ()
+  (if (= *npdm-is64* 0) 0 +stack-region-size+))
+
+(defun aspace-kern-base ()
+  (if (= *npdm-is64* 0) 0 (+ +stack-region-base+ +stack-region-size+)))
+
+(defun aspace-kern-size ()
+  (if (= *npdm-is64* 0) 0 (ash 1 30)))

@@ -117,7 +117,7 @@
   (let ((w (gensym "W")) (a (gensym "A")))
     `(let ((,w *mod-next*) (,a 0))
        (declare (type u64 ,w ,a))
-       (when (<= (+ ,w ,(+ (length s) 1)) +code-end+)
+       (when (<= (+ ,w ,(+ (length s) 1)) (aspace-code-end))
          ,@(loop for c across s for i from 0 collect `(ww8 (+ ,w ,i) ,(char-code c)))
          (ww8 (+ ,w ,(length s)) 0)
          (setq ,a (symbol-find ,w))
@@ -243,14 +243,14 @@
     (dotimes (m *mod-count*)
       (when (= r fmt-ok) (setq r (mod0-read m))))
     (when (= r fmt-ok)
-      (if (and (> *mod-count* 0) (= (aref *mod-kind* 0) +mod-nso+) (<= (wr32 (aref *mod-base* 0)) 1))
+      (if (and (= *npdm-is64* 1) (> *mod-count* 0) (= (aref *mod-kind* 0) +mod-nso+) (<= (wr32 (aref *mod-base* 0)) 1))
           (let ((start (find-nn-init-start)))
             (declare (type u64 start))
             (if (/= start 0)
                 (setq r (bootstrap-no-rtld start) relocated 1)
                 (setq *program-entry* (aref *mod-base* 0))))
           (setq *program-entry* (aref *mod-base* 0))))
-    (when (= r fmt-ok) (program-rtti relocated))
+    (when (and (= r fmt-ok) (= *npdm-is64* 1)) (program-rtti relocated))
     r))
 
 (defun program-load-nro (path len)
@@ -322,6 +322,12 @@
      (let ((m (nso-load f size n ,(length name))))
        (when (< m 0) (setq ,r m)))))
 
+(defmacro horizon-a32-wide-p ()
+  (if (and (find-package :isa.a32)
+           (getf (find-mem (find-symbol "ARM" "ISA.A32") nil) :space))
+      t
+      nil))
+
 (defun program-load-modules ()
   "the ExeFS's main.npdm if it has one, then its NSOs -> FMT-OK or a FMT-E- code"
   (let ((r fmt-ok))
@@ -346,8 +352,8 @@
         (setq *stage-top* top)))
     (cond ((/= r fmt-ok) r)
           ((= *mod-count* 0) fmt-e-notfound)
-          ((= *npdm-is64* 0)
-           (say 0 "nx: the program is 32-bit (NPDM is64 = 0): A32 is not supported yet")
+          ((and (= *npdm-is64* 0) (not (horizon-a32-wide-p)))
+           (say 0 "nx: the program is 32-bit (NPDM is64 = 0): this build has no AArch32 support")
            fmt-e-unsupported)
           (t (program-finish)))))
 

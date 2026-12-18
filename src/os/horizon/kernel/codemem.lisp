@@ -110,14 +110,14 @@
   "a range where a state other than Normal and Stack may go (can_contain): in the space from the code region's
    start, outside the heap and alias regions"
   (declare (type (unsigned-byte 64) a size))
-  (and (vm-in-region a size +aslr-region-base+ (- +as-end+ +aslr-region-base+))
-       (not (vm-overlaps a size +heap-region-base+ +heap-region-size+))
-       (not (vm-overlaps a size +alias-region-base+ +alias-region-size+))))
+  (and (vm-in-region a size (aspace-aslr-base) (aspace-aslr-size))
+       (not (vm-overlaps a size (aspace-heap-base) (aspace-heap-size)))
+       (not (vm-overlaps a size (aspace-alias-base) (aspace-alias-size)))))
 
 (defun cm-can-contain-code (a size)
   "a range where a code view may go (can_contain_code): as cm-can-contain, and outside the kernel's region"
   (declare (type (unsigned-byte 64) a size))
-  (and (cm-can-contain a size) (not (vm-overlaps a size +kern-region-base+ +kern-region-size+))))
+  (and (cm-can-contain a size) (not (vm-overlaps a size (aspace-kern-base) (aspace-kern-size)))))
 
 (defun cm-ranges-check (dst src size)
   "the checks of two page ranges (check_code_range) -> the result"

@@ -56,15 +56,15 @@
   (cond ((/= (logand address +page-mask+) 0) rc-invalid-address)
         ((or (= size 0) (/= (logand size +page-mask+) 0)) rc-invalid-size)
         ((or (<= (wrap 64 (+ address size)) address) (not (vm-in-space address size))) rc-invalid-current-memory)
-        ((or (not (vm-in-region address size +aslr-region-base+ (- +as-end+ +aslr-region-base+)))
-             (vm-overlaps address size +heap-region-base+ +heap-region-size+)
-             (vm-overlaps address size +alias-region-base+ +alias-region-size+))
+        ((or (not (vm-in-region address size (aspace-aslr-base) (aspace-aslr-size)))
+             (vm-overlaps address size (aspace-heap-base) (aspace-heap-size))
+             (vm-overlaps address size (aspace-alias-base) (aspace-alias-size)))
          rc-invalid-memory-region)
         (t rc-ok)))
 
 ;; svcSetUnsafeLimit (0x4A)
 (defsvc set-unsafe-limit
-  (cond ((or (/= (logand limit +page-mask+) 0) (> limit +as-end+)) rc-invalid-size)
+  (cond ((or (/= (logand limit +page-mask+) 0) (> limit (aspace-end))) rc-invalid-size)
         ((< limit *phys-unsafe-mapped*) rc-invalid-state)
         (t (setq *unsafe-limit* limit) rc-ok)))
 
@@ -112,10 +112,10 @@
   (cond ((not (info-process-handle-p process-handle)) rc-invalid-handle)
         ((not (vm-writable out-memory-info #x28)) rc-invalid-pointer)
         (t
-         (let ((p out-memory-info))
-           (declare (type (unsigned-byte 64) p))
-           (if (>= address +as-end+)
-               (progn (ww64 p +as-end+) (ww64 (+ p 8) (wrap 64 (- 0 +as-end+)))
+         (let ((p out-memory-info) (as-end (aspace-end)))
+           (declare (type (unsigned-byte 64) p as-end))
+           (if (>= address as-end)
+               (progn (ww64 p as-end) (ww64 (+ p 8) (wrap 64 (- 0 as-end)))
                       (ww32 (+ p 16) ms-inaccessible) (ww32 (+ p 20) 0) (ww32 (+ p 24) 0))
                (let ((i (vm-index address)))
                  (declare (type (unsigned-byte 32) i))
@@ -232,8 +232,11 @@
                       (pa (+ #x80000000 (logand base #x7FFFFFFF))))
                  (declare (type (unsigned-byte 64) base sz pa))
                  (setq out-info pa)
-                 (setf (aref (a64-x cpu) 2) base
-                       (aref (a64-x cpu) 3) sz)
+                 (if (proc32-p)
+                     (progn (k-set-reg *thr-current* 3 base)
+                            (k-set-reg *thr-current* 4 sz))
+                     (setf (aref (a64-x cpu) 2) base
+                           (aref (a64-x cpu) 3) sz))
                  rc-ok))))))
 
 ;;; ---- DeviceAddressSpace (0x56..0x5A, 0x5C, UNVERIFIED) -----------------------------------------
@@ -412,33 +415,34 @@
 
 (defun svc-call-secure-monitor (cpu)
   "svcCallSecureMonitor (#x7F) minimal Exosphere SMC subset (UNVERIFIED)"
-  (declare (type a64 cpu))
-  (let ((fn (aref (a64-x cpu) 0))
-        (a1 (aref (a64-x cpu) 1)))
-    (declare (type (unsigned-byte 64) fn a1))
+  (declare (type a64 cpu) (ignorable cpu))
+  (let* ((me *thr-current*)
+         (fn (k-reg me 0))
+         (a1 (k-reg me 1)))
+    (declare (type (unsigned-byte 32) me) (type (unsigned-byte 64) fn a1))
     (cond ((= fn #xC3000002)                             ; smcGetConfig
            (case (wrap 32 a1)
-             (0 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))          ; DisableProgramVerification
-             (1 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))          ; SecurityEngineInterruptNumber (unused)
-             (2 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))          ; DramId (Erista 4GiB)
-             (4 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))          ; CurrentPackage2Hash / Reserved
-             (5 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 1))          ; MemoryMode
-             (6 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))          ; HardwareType (0 = Icosa)
-             (7 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))          ; IsRecoveryBoot
-             (8 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 1))          ; IsRetail
-             (9 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))          ; IsDevelopmentFunctionEnabled
-             (11 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))         ; BootReason
-             (13 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) 0))         ; IsDebugMode
-             (65000 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) #x01090000)) ; ExosphereApiVersion / target fw
-             (65001 (setf (aref (a64-x cpu) 0) 0 (aref (a64-x cpu) 1) #x0001070000000000)) ; ExosphereApiVersion (1.7.0)
-             (t (setf (aref (a64-x cpu) 0) 2))))
+             (0 (k-set-reg me 0 0) (k-set-reg me 1 0))          ; DisableProgramVerification
+             (1 (k-set-reg me 0 0) (k-set-reg me 1 0))          ; SecurityEngineInterruptNumber (unused)
+             (2 (k-set-reg me 0 0) (k-set-reg me 1 0))          ; DramId (Erista 4GiB)
+             (4 (k-set-reg me 0 0) (k-set-reg me 1 0))          ; CurrentPackage2Hash / Reserved
+             (5 (k-set-reg me 0 0) (k-set-reg me 1 1))          ; MemoryMode
+             (6 (k-set-reg me 0 0) (k-set-reg me 1 0))          ; HardwareType (0 = Icosa)
+             (7 (k-set-reg me 0 0) (k-set-reg me 1 0))          ; IsRecoveryBoot
+             (8 (k-set-reg me 0 0) (k-set-reg me 1 1))          ; IsRetail
+             (9 (k-set-reg me 0 0) (k-set-reg me 1 0))          ; IsDevelopmentFunctionEnabled
+             (11 (k-set-reg me 0 0) (k-set-reg me 1 0))         ; BootReason
+             (13 (k-set-reg me 0 0) (k-set-reg me 1 0))         ; IsDebugMode
+             (65000 (k-set-reg me 0 0) (k-set-reg me 1 #x01090000)) ; ExosphereApiVersion / target fw
+             (65001 (k-set-reg me 0 0) (k-set-reg me 1 #x0001070000000000)) ; ExosphereApiVersion (1.7.0)
+             (t (k-set-reg me 0 2))))
           ((or (= fn #xC3000006) (= fn #xC3000404))    ; smcGetRandomBytes / smcGenerateRandomBytes
            (if (> a1 56)
-               (setf (aref (a64-x cpu) 0) 2)
+               (k-set-reg me 0 2)
                (progn
-                 (setf (aref (a64-x cpu) 0) 0)
+                 (k-set-reg me 0 0)
                  (let ((words (ceiling a1 8)))
                    (dotimes (i 7)
-                     (setf (aref (a64-x cpu) (+ 1 i)) (if (< i words) (smc-next-u64) 0)))))))
-          (t (setf (aref (a64-x cpu) 0) 1))))
+                     (k-set-reg me (+ 1 i) (if (< i words) (smc-next-u64) 0)))))))
+          (t (k-set-reg me 0 1))))
   nil)

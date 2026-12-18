@@ -724,6 +724,9 @@
   (nnro-reset)
   (nntime-reset)
   (nn-audren-reset)                                                     ; native audio renderer state & SDK manager symbols
+  (when (= *npdm-is64* 0)
+    (say 1 "hooks: 32-bit program (AArch32): skipping A64 nn hooks")
+    (return-from hook-install 0))
   (let ((alloc-off (/= (alloc-kept) 0)))
     (dotimes (m *mod-count*)
       (setf (aref *hook-mod-sdk* m) (module-version m 1) (aref *hook-mod-movie* m) (module-version m 3))

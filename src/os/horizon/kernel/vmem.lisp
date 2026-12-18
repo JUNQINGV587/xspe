@@ -201,7 +201,7 @@
 (defun vm-end (i)
   "where block I ends"
   (declare (type (unsigned-byte 32) i))
-  (if (< (+ i 1) *vm-count*) (aref *vm-addr* (+ i 1)) +as-end+))
+  (if (< (+ i 1) *vm-count*) (aref *vm-addr* (+ i 1)) (aspace-end)))
 
 (defun vm-index (a)
   "the block that holds A, an address of the space"
@@ -218,7 +218,9 @@
 
 (defun vm-in-space (a size)
   (declare (type (unsigned-byte 64) a size))
-  (and (< a +as-end+) (<= size (- +as-end+ a))))
+  (let ((end (aspace-end)))
+    (declare (type (unsigned-byte 64) end))
+    (and (< a end) (<= size (- end a)))))
 
 (defun vm-split (a)
   "a block starts at A, an address of the space; the table has room for one more"
@@ -268,9 +270,10 @@
    attributes of MASK those of ATTR, as WHAT says (vm-set-) -> 1, or 0 when the table has no room"
   (declare (type (unsigned-byte 64) a size) (type (unsigned-byte 32) what state perm mask attr))
   (let* ((end (+ a size))
+         (as-end (aspace-end))
          (need (+ (if (= (aref *vm-addr* (vm-index a)) a) 0 1)
-                  (if (or (>= end +as-end+) (= (aref *vm-addr* (vm-index end)) end)) 0 1))))
-    (declare (type (unsigned-byte 64) end) (type (unsigned-byte 32) need))
+                  (if (or (>= end as-end) (= (aref *vm-addr* (vm-index end)) end)) 0 1))))
+    (declare (type (unsigned-byte 64) end as-end) (type (unsigned-byte 32) need))
     (if (> (+ *vm-count* need) (vm-limit))
       (progn
         (when (= *vm-said-full* 0)
@@ -285,7 +288,7 @@
         0)
       (progn
         (vm-split a)
-        (when (< end +as-end+) (vm-split end))
+        (when (< end as-end) (vm-split end))
         (let* ((i0 (vm-index a)) (i i0))
           (declare (type (unsigned-byte 32) i0 i))
           (loop while (and (< i *vm-count*) (< (aref *vm-addr* i) end)) do
@@ -352,26 +355,30 @@
 
 (defun vm-readable-len (a n)
   (declare (type (unsigned-byte 64) a n))
-  (if (or (>= a +as-end+) (= n 0))
-      0
-      (let ((i (vm-index a)) (end (+ a (min n (- +as-end+ a)))) (at a))
-        (declare (type (unsigned-byte 32) i) (type (unsigned-byte 64) end at))
-        (loop while (and (< at end) (< i *vm-count*) (/= (aref *vm-state* i) ms-free)
-                         (/= (aref *vm-state* i) ms-inaccessible) (/= (logand (aref *vm-perm* i) perm-r) 0)) do
-          (setq at (min end (vm-end i)) i (+ i 1)))
-        (- at a))))
+  (let ((as-end (aspace-end)))
+    (declare (type (unsigned-byte 64) as-end))
+    (if (or (>= a as-end) (= n 0))
+        0
+        (let ((i (vm-index a)) (end (+ a (min n (- as-end a)))) (at a))
+          (declare (type (unsigned-byte 32) i) (type (unsigned-byte 64) end at))
+          (loop while (and (< at end) (< i *vm-count*) (/= (aref *vm-state* i) ms-free)
+                           (/= (aref *vm-state* i) ms-inaccessible) (/= (logand (aref *vm-perm* i) perm-r) 0)) do
+            (setq at (min end (vm-end i)) i (+ i 1)))
+          (- at a)))))
 
 (defun vm-mapped-run (a n)
   "the bytes of [A, A + N) that are mapped, up to the first free or inaccessible page (mem.c's mem_mapped_run)"
   (declare (type (unsigned-byte 64) a n))
-  (if (or (>= a +as-end+) (= n 0))
-      0
-      (let ((i (vm-index a)) (end (+ a (min n (- +as-end+ a)))) (at a))
-        (declare (type (unsigned-byte 32) i) (type (unsigned-byte 64) end at))
-        (loop while (and (< at end) (< i *vm-count*) (/= (aref *vm-state* i) ms-free)
-                         (/= (aref *vm-state* i) ms-inaccessible)) do
-          (setq at (min end (vm-end i)) i (+ i 1)))
-        (- at a))))
+  (let ((as-end (aspace-end)))
+    (declare (type (unsigned-byte 64) as-end))
+    (if (or (>= a as-end) (= n 0))
+        0
+        (let ((i (vm-index a)) (end (+ a (min n (- as-end a)))) (at a))
+          (declare (type (unsigned-byte 32) i) (type (unsigned-byte 64) end at))
+          (loop while (and (< at end) (< i *vm-count*) (/= (aref *vm-state* i) ms-free)
+                           (/= (aref *vm-state* i) ms-inaccessible)) do
+            (setq at (min end (vm-end i)) i (+ i 1)))
+          (- at a)))))
 
 (defun vm-page-up (x)
   (declare (type (unsigned-byte 64) x))
@@ -411,7 +418,7 @@
 
 (defun vm-pool-reach ()
   "the application pool, at most the heap region (svc_mem.c's reach(mem_total()))"
-  (min +application-pool+ +heap-region-size+))
+  (min +application-pool+ (aspace-heap-size)))
 
 (defun vm-total ()
   "the total memory: the pool reach, never below what the process already holds (info.lisp's GetInfo 6)"
@@ -430,18 +437,18 @@
 (defun vm-heap-set (size)
   "the heap SIZE bytes from the heap region's base (mem_heap_set) -> the result"
   (declare (type (unsigned-byte 64) size))
-  (let ((cur *vm-heap*) (budget (vm-budget)))
-    (declare (type (unsigned-byte 64) cur budget))
+  (let ((cur *vm-heap*) (budget (vm-budget)) (hbase (aspace-heap-base)))
+    (declare (type (unsigned-byte 64) cur budget hbase))
     (cond ((= size cur) rc-ok)
           ((> size cur)
-           (let ((a (+ +heap-region-base+ cur)) (grow (- size cur)))
+           (let ((a (+ hbase cur)) (grow (- size cur)))
              (declare (type (unsigned-byte 64) a grow))
              (cond ((or (> size budget) (> *vm-phys* (- budget size))) rc-limit-reached)
                    ((not (vm-range-ok a grow ms-free 0 perm-any 0 0)) rc-invalid-current-memory)
                    ((= (vm-change a grow 7 ms-normal perm-rw ma-all 0) 0) rc-out-of-resource)
                    (t (setq *vm-heap* size) rc-ok))))
           (t
-           (let ((a (+ +heap-region-base+ size)) (n (- cur size)))
+           (let ((a (+ hbase size)) (n (- cur size)))
              (declare (type (unsigned-byte 64) a n))
              (cond ((not (vm-range-ok a n ms-normal 0 perm-rw ma-all 0)) rc-invalid-current-memory)
                    ((= (vm-change a n 7 ms-free perm-none ma-all 0) 0) rc-out-of-resource)
@@ -483,13 +490,15 @@
 
 ;; svcSetHeapSize
 (defsvc set-heap-size
-  (let ((fixed (+ *vm-code* *vm-stack*)))
-    (declare (type (unsigned-byte 64) fixed))
-    (cond ((or (/= (logand size #x1FFFFF) 0) (>= size +heap-size-max+)) rc-invalid-size)
-          ((or (> fixed +heap-region-size+) (> size (- +heap-region-size+ fixed))) rc-out-of-memory)
+  (let ((fixed (+ *vm-code* *vm-stack*))
+        (hsize (aspace-heap-size))
+        (hmax (if (= *npdm-is64* 0) (aspace-heap-size) +heap-size-max+)))
+    (declare (type (unsigned-byte 64) fixed hsize hmax))
+    (cond ((or (/= (logand size #x1FFFFF) 0) (>= size hmax)) rc-invalid-size)
+          ((or (> fixed hsize) (> size (- hsize fixed))) rc-out-of-memory)
           (t (let ((r (vm-heap-set size)))
                (declare (type (unsigned-byte 32) r))
-               (when (= r rc-ok) (setq out-address +heap-region-base+))
+               (when (= r rc-ok) (setq out-address (aspace-heap-base)))
                r)))))
 
 ;;; ---- permissions -------------------------------------------------------------------------------
@@ -534,10 +543,10 @@
 (defsvc query-memory
   (if (not (vm-writable out-memory-info #x28))
       rc-invalid-pointer
-      (let ((p out-memory-info))
-        (declare (type (unsigned-byte 64) p))
-        (if (>= address +as-end+)
-            (progn (ww64 p +as-end+) (ww64 (+ p 8) (wrap 64 (- 0 +as-end+)))
+      (let ((p out-memory-info) (as-end (aspace-end)))
+        (declare (type (unsigned-byte 64) p as-end))
+        (if (>= address as-end)
+            (progn (ww64 p as-end) (ww64 (+ p 8) (wrap 64 (- 0 as-end)))
                    (ww32 (+ p 16) ms-inaccessible) (ww32 (+ p 20) 0) (ww32 (+ p 24) 0))
             (let ((i (vm-index address)))
               (declare (type (unsigned-byte 32) i))
@@ -559,8 +568,8 @@
 (defun vm-map-state (dst size)
   "the state of a view at [DST, DST + SIZE): Stack in the stack region, Normal in the alias region, else Free"
   (declare (type (unsigned-byte 64) dst size))
-  (cond ((vm-in-region dst size +stack-region-base+ +stack-region-size+) ms-stack)
-        ((vm-in-region dst size +alias-region-base+ +alias-region-size+) ms-normal)
+  (cond ((and (/= (aspace-stack-size) 0) (vm-in-region dst size (aspace-stack-base) (aspace-stack-size))) ms-stack)
+        ((vm-in-region dst size (aspace-alias-base) (aspace-alias-size)) ms-normal)
         (t ms-free)))
 
 (defun vm-map-check (dst src size)
@@ -634,7 +643,7 @@
         ((or (= size 0) (/= (logand size +page-mask+) 0)) rc-invalid-size)
         ((<= (wrap 64 (+ a size)) a) rc-invalid-memory-region)
         ((= *npdm-sysres* 0) rc-invalid-state)
-        ((not (vm-in-region a size +alias-region-base+ +alias-region-size+)) rc-invalid-memory-region)
+        ((not (vm-in-region a size (aspace-alias-base) (aspace-alias-size))) rc-invalid-memory-region)
         (t rc-ok)))
 
 (defun vm-physical-fill (a end)
@@ -820,9 +829,9 @@
 (defun vm-tmem-region-ok (a size)
   "target region check for MapTransferMemory (ASLR region outside heap/alias)"
   (declare (type (unsigned-byte 64) a size))
-  (and (vm-in-region a size +aslr-region-base+ (- +as-end+ +aslr-region-base+))
-       (not (vm-overlaps a size +heap-region-base+ +heap-region-size+))
-       (not (vm-overlaps a size +alias-region-base+ +alias-region-size+))))
+  (and (vm-in-region a size (aspace-aslr-base) (aspace-aslr-size))
+       (not (vm-overlaps a size (aspace-heap-base) (aspace-heap-size)))
+       (not (vm-overlaps a size (aspace-alias-base) (aspace-alias-size)))))
 
 ;; svcMapTransferMemory (0x51, UNVERIFIED on real hardware)
 (defsvc map-transfer-memory
@@ -898,16 +907,20 @@
   "the lowest free address from the ASLR region's start of SIZE bytes with GUARD free bytes on either side,
    outside the heap, alias and kernel regions -> it, or 0 when there is none"
   (declare (type (unsigned-byte 64) size guard))
-  (let ((c (+ +aslr-region-base+ guard)) (found 0))
-    (declare (type (unsigned-byte 64) c found))
+  (let ((c (+ (aspace-aslr-base) guard)) (found 0)
+        (as-end (aspace-end))
+        (hbase (aspace-heap-base)) (hsize (aspace-heap-size))
+        (abase (aspace-alias-base)) (asize (aspace-alias-size))
+        (kbase (aspace-kern-base)) (ksize (aspace-kern-size)))
+    (declare (type (unsigned-byte 64) c found as-end hbase hsize abase asize kbase ksize))
     (when (> size 0)
-      (loop while (and (= found 0) (< c +as-end+) (<= (+ size guard) (- +as-end+ c))) do
-        (cond ((vm-overlaps c size +heap-region-base+ +heap-region-size+)
-               (setq c (+ +heap-region-base+ +heap-region-size+ guard)))
-              ((vm-overlaps c size +alias-region-base+ +alias-region-size+)
-               (setq c (+ +alias-region-base+ +alias-region-size+ guard)))
-              ((vm-overlaps c size +kern-region-base+ +kern-region-size+)
-               (setq c (+ +kern-region-base+ +kern-region-size+ guard)))
+      (loop while (and (= found 0) (< c as-end) (<= (+ size guard) (- as-end c))) do
+        (cond ((vm-overlaps c size hbase hsize)
+               (setq c (+ hbase hsize guard)))
+              ((vm-overlaps c size abase asize)
+               (setq c (+ abase asize guard)))
+              ((vm-overlaps c size kbase ksize)
+               (setq c (+ kbase ksize guard)))
               (t
                (let* ((hi (+ c size guard)) (i (vm-index (- c guard))) (next 0))
                  (declare (type (unsigned-byte 64) hi next) (type (unsigned-byte 32) i))

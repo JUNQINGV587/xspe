@@ -47,6 +47,7 @@
 (defhost host-a32-counter () (unsigned-byte 64)
   (setq *reference-a32-counter* (wrap 64 (+ *reference-a32-counter* 1))))
 
+(declaim (notinline a32-counter))
 (defun a32-counter (cpu)
   "CNTVCT and CNTPCT for CPU: the host's counter; a machine may redefine it"
   (declare (type arm cpu) (ignore cpu))
@@ -78,16 +79,26 @@
 ;; STREX ... ([instrs32] STREX_Op_A): DATA (SIZE bytes) at Rn + IMM32 where
 ;; the monitor passes; Rd 0 when stored, else 1; the monitor cleared
 (defmacro strex-op (size d n imm32 data)
-  `(let ((addr (wrap 32 (+ (r ,n) ,imm32))))
-     (if (/= (logand addr ,(- size 1)) 0)
-         (raise :alignment)
-         (let* ((v ,data)
-                (ok (and (= (arm-excl-on cpu) 1) (= (arm-excl-addr cpu) addr)
-                         (<= ,(- (integer-length size) 1) (arm-excl-size cpu))
-                         (= (mem ,(* 8 size) addr) (wrap ,(* 8 size) (arm-excl-value cpu))))))
-           (when ok (set-mem ,(* 8 size) addr v))
-           (setf (arm-excl-on cpu) 0)
-           (set-r ,d (if ok 0 1))))))
+  (if (and (build-has :threads-host) (getf (find-mem 'arm nil) :space))
+      `(let ((addr (wrap 32 (+ (r ,n) ,imm32))))
+         (if (/= (logand addr ,(- size 1)) 0)
+             (raise :alignment)
+             (let* ((v ,data)
+                    (ok (and (= (arm-excl-on cpu) 1) (= (arm-excl-addr cpu) addr)
+                             (<= ,(- (integer-length size) 1) (arm-excl-size cpu))
+                             (= (cas-mem ,(* 8 size) addr (wrap ,(* 8 size) (arm-excl-value cpu)) v) 1))))
+               (setf (arm-excl-on cpu) 0)
+               (set-r ,d (if ok 0 1)))))
+      `(let ((addr (wrap 32 (+ (r ,n) ,imm32))))
+         (if (/= (logand addr ,(- size 1)) 0)
+             (raise :alignment)
+             (let* ((v ,data)
+                    (ok (and (= (arm-excl-on cpu) 1) (= (arm-excl-addr cpu) addr)
+                             (<= ,(- (integer-length size) 1) (arm-excl-size cpu))
+                             (= (mem ,(* 8 size) addr) (wrap ,(* 8 size) (arm-excl-value cpu))))))
+               (when ok (set-mem ,(* 8 size) addr v))
+               (setf (arm-excl-on cpu) 0)
+               (set-r ,d (if ok 0 1)))))))
 
 ;; LDA, LDAB, LDAH, STL, STLB, STLH ([instrs32] LDA_Op_A ...): MemO, an
 ;; ordered access, which must be aligned (as MemA); the plain access here

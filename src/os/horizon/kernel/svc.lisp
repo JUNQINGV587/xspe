@@ -28,6 +28,13 @@
 (in-package :os.horizon.kernel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun horizon-has-a32-p ()
+    "T when this build includes AArch32 in the wide space for 32-bit Horizon processes"
+    (and (find-package :isa.a32) (getf (find-mem (find-symbol "ARM" "ISA.A32") nil) :space)))
+
+  (defun a32sym (name)
+    (or (find-symbol name "ISA.A32") (error "missing ISA.A32 symbol ~A" name)))
+
   (defvar *kernel-svcs* nil "((number . handler) ...): the SVCs with a body, for dispatch.lisp")
 
   (defun svc-decl-named (name)
@@ -45,8 +52,8 @@
   (defun svc-var (arg)
     (intern (symbol-name (first arg)) *svc-package*))
 
-  (defun svc-read-form (arg)
-    "the value of argument ARG read from its register"
+  (defun svc-read-form-64 (arg)
+    "the value of argument ARG read from its 64-bit register"
     (multiple-value-bind (bits signed) (svc-type-bits (second arg))
       (let ((x `(aref (a64-x cpu) ,(first (fourth arg)))))
         (cond ((and signed (= bits 64)) `(sext 64 ,x))
@@ -54,9 +61,44 @@
               ((= bits 64) x)
               (t `(wrap ,bits ,x))))))
 
+  (defun svc-read-form-32 (arg)
+    "the value of argument ARG read from its 32-bit register(s) in *K-ARM*"
+    (multiple-value-bind (bits signed) (svc-type-bits (second arg))
+      (let* ((regs (fifth arg))
+             (arm-r (find-symbol "ARM-R" "ISA.A32"))
+             (r0 `(aref (,arm-r (aref *k-arm* *thr-current*)) ,(first regs))))
+        (if (>= (length regs) 2)
+            (let* ((r1 `(aref (,arm-r (aref *k-arm* *thr-current*)) ,(second regs)))
+                   (v `(logior (wrap 64 ,r0) (ash (wrap 64 ,r1) 32))))
+              (if signed `(sext 64 ,v) v))
+            (cond ((and signed (= bits 64)) `(sext 64 (wrap 64 ,r0)))
+                  (signed `(sext ,bits (wrap ,bits ,r0)))
+                  ((= bits 64) `(wrap 64 ,r0))
+                  (t `(wrap ,bits ,r0)))))))
+
+  (defun svc-read-form (arg)
+    "the value of argument ARG read from its register(s), 64-bit or 32-bit"
+    (if (horizon-has-a32-p)
+        `(if (= *npdm-is64* 0) ,(svc-read-form-32 arg) ,(svc-read-form-64 arg))
+        (svc-read-form-64 arg)))
+
+  (defun svc-write-form-32 (regs val)
+    "write VAL to its 32-bit register(s) REGS in *K-ARM*"
+    (let ((arm-r (find-symbol "ARM-R" "ISA.A32")))
+      (if (>= (length regs) 2)
+          `(setf (aref (,arm-r (aref *k-arm* *thr-current*)) ,(first regs)) (wrap 32 ,val)
+                 (aref (,arm-r (aref *k-arm* *thr-current*)) ,(second regs)) (wrap 32 (ash ,val -32)))
+          `(setf (aref (,arm-r (aref *k-arm* *thr-current*)) ,(first regs)) (wrap 32 ,val)))))
+
   (defun svc-var-type (arg)
     (multiple-value-bind (bits signed) (svc-type-bits (second arg))
       (if signed `(signed-byte ,bits) `(unsigned-byte ,bits)))))
+
+(defmacro when-a32 (&body body)
+  (when (horizon-has-a32-p) `(progn ,@body)))
+
+(defmacro if-a32 (then else)
+  (if (horizon-has-a32-p) then else))
 
 (defmacro defsvc (name &body body)
   (let* ((*svc-package* (if (eq (symbol-package name) (find-package :cl)) *package* (symbol-package name))) ; BREAK
@@ -83,12 +125,25 @@
               `(let ((,result (progn ,@body)))
                  (declare (type (unsigned-byte ,(if (= (svc-type-bits (getf plist :ret)) 64) 64 32)) ,result))
                  (unless (= *k-parked* 1)
-                   (setf (aref (a64-x cpu) ,(first (getf plist :ret64))) ,result)
-                   ,@(mapcar (lambda (a)
-                               `(setf (aref (a64-x cpu) ,(first (fourth a)))
-                                      ,(multiple-value-bind (bits) (svc-type-bits (second a))
-                                         `(wrap ,bits ,(svc-var a)))))
-                             outs)
+                   ,(if (horizon-has-a32-p)
+                        `(if (= *npdm-is64* 0)
+                             (progn
+                               ,(svc-write-form-32 (getf plist :ret32) result)
+                               ,@(mapcar (lambda (a) (svc-write-form-32 (fifth a) (svc-var a))) outs))
+                             (progn
+                               (setf (aref (a64-x cpu) ,(first (getf plist :ret64))) ,result)
+                               ,@(mapcar (lambda (a)
+                                           `(setf (aref (a64-x cpu) ,(first (fourth a)))
+                                                  ,(multiple-value-bind (bits) (svc-type-bits (second a))
+                                                     `(wrap ,bits ,(svc-var a)))))
+                                         outs)))
+                        `(progn
+                           (setf (aref (a64-x cpu) ,(first (getf plist :ret64))) ,result)
+                           ,@(mapcar (lambda (a)
+                                       `(setf (aref (a64-x cpu) ,(first (fourth a)))
+                                              ,(multiple-value-bind (bits) (svc-type-bits (second a))
+                                                 `(wrap ,bits ,(svc-var a)))))
+                                     outs)))
                    ,@(when (string= (getf plist :ret) "Result")
                        ;; the trace (*HORIZON-TRACE*, --log 4): a result other than Success, with the arguments in
                        `((when (and (= *horizon-trace* 1) (/= ,result 0))
