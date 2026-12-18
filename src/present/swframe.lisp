@@ -58,10 +58,13 @@
              (host-scr-begin width height)
              1)))
 
-(defmacro present-picture-put (i rgba)
+(declaim (notinline present-picture present-picture-put present-show present-show-black present-close))
+(defun present-picture-put (i rgba)
   "pixel I of the picture (rows packed): R in the low byte, alpha in the top; stored in the screen's memory, in
    place (the screen resolute's inline HOST-SCR-PUT)"
-  `(host-scr-put ,i (wrap 32 ,rgba)))
+  (declare (type u32 i rgba))
+  (host-scr-put i (wrap 32 rgba))
+  nil)
 
 (defun present-picture-guest (ea)
   "the picture's pixels from guest memory at EA, R G B A bytes, rows packed"

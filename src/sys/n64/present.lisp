@@ -78,7 +78,7 @@
   "show the picture: nothing without a presenter"
   nil)
 (defun n64-show-close ()
-  "the run ended: what showed the pictures given back (showvd.lisp: the monitor to the VGA card)"
+  "the run ended: what showed the pictures given back (present-close handles Voodoo2 pass-through in src/present/vddisp.lisp)"
   nil)
 
 (defun n64-vblank ()

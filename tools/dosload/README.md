@@ -219,7 +219,7 @@ The gaps (each is refused, and said once on the console when used):
 - Memory above the XMS block: none. A program that touches more pages
   than the block has frames, and cannot drop clean file pages, stops with
   the report's reason.
-- Pictures: only through a 3dfx Voodoo2 (the N64: src/sys/n64/showvd.lisp).
+- Pictures: only through a 3dfx Voodoo2 (src/present/vddisp.lisp).
   The presenter (Vulkan) is not there: run with `--no-gpu`.
 - Only the N64 and the PS3 were run on DOS (docs/run.md, "MS-DOS").
   Other machines build the same way, but nobody has run them.

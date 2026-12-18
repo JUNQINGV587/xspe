@@ -18,6 +18,7 @@
 (in-package :present)
 
 (defconstant +present-picture-format+ 37)    ; VK_FORMAT_R8G8B8A8_UNORM
+(declaim (notinline present-picture present-picture-put present-show present-show-black))
 
 (defun present-picture (width height)
   "begin a frame showing a WIDTH x HEIGHT picture -> 1, or 0 when the presenter is closed, the
@@ -38,9 +39,11 @@
     (setf (pr-upload p) (* 4 width height))
     1))
 
-(defmacro present-picture-put (i rgba)
+(defun present-picture-put (i rgba)
   "pixel I of the picture (rows packed): R in the low byte, alpha in the top"
-  `(host-vkp-put32 (* 4 ,i) ,rgba))
+  (declare (type u32 i rgba))
+  (host-vkp-put32 (* 4 i) rgba)
+  nil)
 
 (defun present-picture-guest (ea)
   "the picture's pixels from guest memory at EA, R G B A bytes, rows packed"

@@ -216,6 +216,7 @@
     (present-gpu-open p)
     0))
 
+(declaim (notinline present-close))
 (defun present-close ()
   "End the frame being recorded and close the device"
   (let ((p *present*))

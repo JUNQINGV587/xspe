@@ -1,7 +1,7 @@
 ;;;; gpuvk-sm86.lisp - GA10F / SM86 SPIR-V translator instantiation and shader loader glue for Vulkan.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Loaded by src/sys/ounce/files.cmake (when XSPE_NVSASS_MODEL is sm86 and XSPE_GPU is not dx12)
+;;;; Loaded by src/sys/ounce/files.cmake (when XSPE_NVSASS_MODEL is sm86 and XSPE_GPU_HAS_VK is ON)
 ;;;; after src/present and src/isel/guest-sm86.lisp, before src/sys/nx/gpuvk.lisp. Instantiates
 ;;;; ISEL:SM86SPV via DEFINE-SM86-TRANSLATOR (mirroring src/sys/nx/gpuvk-sm53.lisp) and provides
 ;;;; SM86 SPH v4 header setup and 128-bit instruction read over GMMU-TRANSLATE; gpuvk.lisp

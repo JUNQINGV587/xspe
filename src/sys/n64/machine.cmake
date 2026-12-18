@@ -46,11 +46,7 @@ endif()
 # under auto where the device has one
 set(XSPE_MACHINE_GPUS vk mtl voodoo sw)
 # the binary only: the picture shown through the presenter, the entry
-# (on MS-DOS with no presenter, XSPE_PLATFORM=dos and XSPE_GPU=vk: on the Voodoo2 instead, showvd.lisp)
-if(XSPE_PLATFORM STREQUAL "dos" AND NOT XSPE_GPU STREQUAL "voodoo")
-    set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/showvd.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
-else()
-    set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
-endif()
+# (on MS-DOS without XSPE_GPU=voodoo, src/present/vddisp.lisp routes DEFINE-PICTURE-SHOW to the Voodoo2 LFB)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
 # the calling convention its programs are compiled to (src/core/abi.lisp: the HLE's arguments, the stack's facts)
 set(XSPE_MACHINE_ABI mips-o32)

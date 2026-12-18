@@ -1680,7 +1680,7 @@ XSPE KIT.N64 --no-gpu D:\240P.Z64
 ```
 
 The N64 shows its pictures on a 3dfx Voodoo2 when there is one
-(src/sys/n64/showvd.lisp). Without one, it runs and does not show them.
+(src/present/vddisp.lisp). Without one, it runs and does not show them.
 `--frame-hash` does not need the card. No pads and no save states on
 DOS.
 

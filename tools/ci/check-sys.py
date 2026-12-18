@@ -37,7 +37,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 LEGACY_BACKEND_FILES = frozenset({
-    'src/sys/n64/showvd.lisp',
     'src/sys/nx/gpuvk.lisp',
     'src/sys/ps3/presenta8.lisp',
     'src/sys/ps3/presenta8mem.lisp',
@@ -47,9 +46,7 @@ LEGACY_BACKEND_FILES = frozenset({
 
 
 LEGACY_CMAKE_BRANCHES = frozenset({
-    'src/sys/n64/machine.cmake',
     'src/sys/nx/files.cmake',
-    'src/sys/ounce/files.cmake',  # still branches on XSPE_GPU for ../nx/gpupresent.lisp vs ../nx/gpuvk.lisp
     'src/sys/ps3/files.cmake',
 })
 
