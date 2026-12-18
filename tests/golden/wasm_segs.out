@@ -1,0 +1,9 @@
+seg: instance 1 why 0 table size 2 element 0 its function 1 element 1 its function 1
+memory pages 1 room 2 at 16 hi! xx nowhere 1
+grow 1: 1 grow 1: 4294967295 pages 2 the new page zero 1
+part: instance 0 why 10 segment 1 memory at 0 ok functions kept 1 element 0 its function 1
+capm: instance 0 why 8 memory 0 store and region as before 1
+badg: instance 0 why 1 store and region as before 1
+nocap: why 0 room 3 grow 2: 1 grow 1: 4294967295 pages 3
+reset: seg instance 1 the same bytes 1 at 16 hi! at 0 zero 1 grow 1: 1 the grown page zero 1
+[exit 0]

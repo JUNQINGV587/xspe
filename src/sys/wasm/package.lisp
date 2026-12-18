@@ -9,4 +9,8 @@
     #:wasm-func-addr #:wasm-table-addr #:wasm-mem-addr #:wasm-global-addr
     #:*wl-why* #:*wl-arg* #:*wl-ninst* #:*wl-nfunc* #:*wl-ntable* #:*wl-nmem* #:*wl-nglobal* #:*wl-nspace*
     #:*wl-f-inst* #:*wl-g-val*
-    #:+wl-ok+ #:+wl-format+ #:+wl-no-module+ #:+wl-no-export+ #:+wl-kind+ #:+wl-type+ #:+wl-full+))
+    #:+wl-ok+ #:+wl-format+ #:+wl-no-module+ #:+wl-no-export+ #:+wl-kind+ #:+wl-type+ #:+wl-full+
+    #:+wl-table-room+ #:+wl-mem-room+ #:+wl-elem-bounds+ #:+wl-data-bounds+ #:+wl-page+
+    ;; the memories' bytes, the tables' elements, their rooms (link.lisp)
+    #:wasm-mem-grow #:*wl-mem-cap* #:*wl-table-cap* #:*wl-mem-region* #:*wl-mem-region-end* #:*wl-mem-high*
+    #:*wl-m-base* #:*wl-m-pages* #:*wl-m-room* #:*wl-t-base* #:*wl-t-size* #:*wl-elems*))

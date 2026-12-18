@@ -13,12 +13,26 @@
 ;;;; its type ([WASM3] 4.5.4: a function's type the same; a table's reference type the same and its limits
 ;;;; within the import's; a memory's limits the same way and its sharing the same; a global's value type and
 ;;;; mutability the same). It then allocates the module's own functions, tables, memories and globals (a global
-;;;; its initializer's value: a constant, global.get of a global before it, ref.null, ref.func). A failure takes
-;;;; back everything the instantiation allocated (the instances, the store's arrays and the index spaces return
-;;;; to their sizes before it) and says why in *WL-WHY* and *WL-ARG*.
+;;;; its initializer's value: a constant, global.get of a global before it, ref.null, ref.func). A failure there
+;;;; takes back everything the instantiation allocated (the instances, the store's arrays, the index spaces, the
+;;;; tables' elements and the memories' region return to their sizes before it) and says why in *WL-WHY* and
+;;;; *WL-ARG*.
 ;;;;
-;;;; Not done here yet (#2032): a validator before instantiation, the element and data segments, the start
-;;;; function, the linear memories' bytes (a memory is its limits), and running anything.
+;;;; A memory's bytes are a run of guest memory in the memories' region (*WL-MEM-REGION* .. *WL-MEM-REGION-END*),
+;;;; its room reserved whole when it is allocated: its maximum, or *WL-MEM-CAP* pages when it has none or a larger
+;;;; one, so WASM-MEM-GROW grows it in place up to that room (#2223). A table's elements (store functions, 0 null)
+;;;; are a run of *WL-ELEMS*, its room the same way (*WL-TABLE-CAP*). Guest memory starts zero, and the bytes past
+;;;; the highest ever given a memory (*WL-MEM-HIGH*) are still zero: only those below it are zeroed again, eight a
+;;;; write, so a new memory or a grown one costs nothing to clear but where a memory taken back was.
+;;;;
+;;;; Then the module is initialized ([WASM3] 4.5.4): its active element segments in their order write their
+;;;; tables, then its active data segments write their memories. A segment past its table's or memory's size
+;;;; traps: the instantiation fails (*WL-WHY* +WL-ELEM-BOUNDS+ or +WL-DATA-BOUNDS+, the segment in *WL-ARG*) but
+;;;; nothing is taken back, as the specification has it: the instance's items stay in the store, and what the
+;;;; segments before wrote stays written, in its own tables and memories and in those it imported.
+;;;;
+;;;; Not done here yet (#2032): a validator before instantiation, the start function, the passive and declared
+;;;; segments' instructions, and running anything.
 
 (in-package :sys.wasm)
 
@@ -39,7 +53,13 @@
 (defconstant +wl-kind+ 4)         ; the export is of another kind: the import's index
 (defconstant +wl-type+ 5)         ; its type does not match the import's: the import's index
 (defconstant +wl-full+ 6)         ; the store is full: 1 instances, 2 functions, 3 tables, 4 memories, 5 globals,
-                                  ; 6 index spaces, 7 names
+                                  ; 6 index spaces, 7 names, 8 the tables' elements, 9 the memories' region
+(defconstant +wl-table-room+ 7)   ; a table's minimum past its room (*WL-TABLE-CAP*): the module's table
+(defconstant +wl-mem-room+ 8)     ; a memory's minimum past its room (*WL-MEM-CAP*): the module's memory
+(defconstant +wl-elem-bounds+ 9)  ; an active element segment past its table's size: the segment (nothing taken back)
+(defconstant +wl-data-bounds+ 10) ; an active data segment past its memory's size: the segment (nothing taken back)
+(defconstant +wl-elems+ 65536)    ; the tables' elements, every table's
+(defconstant +wl-page+ 65536)
 
 (declaim (type u32 *wl-why* *wl-arg* *wl-ninst* *wl-nfunc* *wl-ntable* *wl-nmem* *wl-nglobal* *wl-nspace* *wl-nnames*))
 (defparameter *wl-why* 0)
@@ -51,6 +71,17 @@
 (defparameter *wl-nglobal* 0)
 (defparameter *wl-nspace* 0 "the words of *WL-SPACE* the instances use")
 (defparameter *wl-nnames* 0)
+
+;;; the memories' region and the rooms (settings a host may change before instantiating)
+(declaim (type u32 *wl-mem-cap* *wl-table-cap* *wl-elem-next*)
+         (type u64 *wl-mem-region* *wl-mem-region-end* *wl-mem-next* *wl-mem-high*))
+(defparameter *wl-mem-cap* 1024 "the pages a memory may reach (its room) when it has no maximum or a larger one")
+(defparameter *wl-table-cap* 4096 "the elements a table may reach the same way")
+(defparameter *wl-mem-region* #x40000000 "the guest memory the memories' bytes are in: its first byte")
+(defparameter *wl-mem-region-end* #x80000000 "and its end")
+(defparameter *wl-mem-next* #x40000000 "the region's first byte no memory has")
+(defparameter *wl-mem-high* #x40000000 "the region's bytes from here on were never a memory's: still zero")
+(defparameter *wl-elem-next* 0 "the first of *WL-ELEMS* no table has")
 
 (defmacro define-wl-arrays (&rest specs)
   `(progn
@@ -65,9 +96,14 @@
   (*wl-i-mx* 65 u32) (*wl-i-nm* 65 u32) (*wl-i-gx* 65 u32) (*wl-i-ng* 65 u32)
   ;; a function: the instance that defined it, its type index and its code's index there
   (*wl-f-inst* 4097 u32) (*wl-f-type* 4097 u32) (*wl-f-code* 4097 u32)
-  ;; a table: its reference type and limits; a memory: its limits and their flags
+  ;; a table: its reference type and limits, its elements in *WL-ELEMS* (base, size, room); a memory: its limits
+  ;; and their flags, its bytes in the region (base), its pages and its room in pages
   (*wl-t-type* 257 u32) (*wl-t-min* 257 u32) (*wl-t-max* 257 u32)
+  (*wl-t-base* 257 u32) (*wl-t-size* 257 u32) (*wl-t-room* 257 u32)
   (*wl-m-min* 257 u32) (*wl-m-max* 257 u32) (*wl-m-flags* 257 u32)
+  (*wl-m-base* 257 u64) (*wl-m-pages* 257 u32) (*wl-m-room* 257 u32)
+  ;; the tables' elements: store functions, 0 null
+  (*wl-elems* 65536 u32)
   ;; a global: its value type, its mutability, its value's bits
   (*wl-g-type* 1025 u32) (*wl-g-mut* 1025 u32) (*wl-g-val* 1025 u64)
   ;; the index spaces: store addresses
@@ -78,10 +114,34 @@
   (*wl-cursor* 4 u32))
 
 (defun wasm-store-reset ()
-  "an empty store and registry"
+  "an empty store and registry (the region's bytes once a memory's stay below *WL-MEM-HIGH*, zeroed when given
+   again)"
   (setq *wl-why* +wl-ok+ *wl-arg* 0 *wl-ninst* 0 *wl-nfunc* 0 *wl-ntable* 0 *wl-nmem* 0 *wl-nglobal* 0
-        *wl-nspace* 0 *wl-nnames* 0)
+        *wl-nspace* 0 *wl-nnames* 0 *wl-mem-next* *wl-mem-region* *wl-elem-next* 0)
+  (when (< *wl-mem-high* *wl-mem-region*) (setq *wl-mem-high* *wl-mem-region*))
   nil)
+
+(defun wl-zero (from to)
+  "the region's bytes FROM .. TO (64 KiB aligned) zero for a memory: those below *WL-MEM-HIGH* written, eight a
+   write; past it they are zero still. *WL-MEM-HIGH* then past TO"
+  (declare (type u64 from to))
+  (let ((a from) (e (min to *wl-mem-high*)))
+    (declare (type u64 a e))
+    (loop while (< a e) do (mem-write 64 a 0) (setq a (+ a 8))))
+  (when (> to *wl-mem-high*) (setq *wl-mem-high* to))
+  nil)
+
+(defun wasm-mem-grow (mem delta)
+  "store memory MEM grown by DELTA pages in place ([WASM3] 4.5.3.9) -> its pages before, or #xFFFFFFFF when past
+   its room (its maximum, or *WL-MEM-CAP*)"
+  (declare (type u32 mem delta))
+  (let* ((old (aref *wl-m-pages* mem)) (new (+ old delta)) (base (aref *wl-m-base* mem)))
+    (declare (type u64 new base) (type u32 old))
+    (if (> new (aref *wl-m-room* mem))
+        #xFFFFFFFF
+        (progn (wl-zero (+ base (* old +wl-page+)) (+ base (* new +wl-page+)))
+               (setf (aref *wl-m-pages* mem) (wrap 32 new))
+               old))))
 
 (defun wasm-register (addr len inst)
   "the LEN bytes at guest ADDR a module name the imports find instance INST under -> 1, or 0 (full)"
@@ -177,31 +237,118 @@
              0))
       (t (if (and (= (aref *wl-g-type* addr) d0) (= (aref *wl-g-mut* addr) d1)) 1 0)))))
 
-(defun wl-const (inst m off)
-  "the value of the constant expression at offset OFF of the module at M, in instance INST: a constant's bits,
-   a global's value (global.get), a function's store address (ref.func), 0 (ref.null)"
-  (declare (type u32 inst m off))
-  (let ((op (mem-read 8 (+ m off))))
-    (declare (type u32 op))
-    (setq *wmod-p* (+ off 1))
+(defun wl-expr (inst m end)
+  "the value of the constant expression at the reader's position in the module at M (before END), in instance
+   INST, the position after its end: a constant's bits, a global's value (global.get), a function's store address
+   (ref.func), 0 (ref.null); another instruction or no end: *WMOD-BAD* 1"
+  (declare (type u32 inst m) (type u64 end))
+  (let ((op (wmod-u8 m end)) (v 0))
+    (declare (type u32 op) (type u64 v))
     (case op
-      (#x41 (wrap 32 (wmod-leb m #xFFFFFFFF 32 1)))
-      (#x42 (wmod-leb m #xFFFFFFFF 64 1))
-      (#x43 (wmod-le (+ m off 1) 4))
-      (#x44 (wmod-le (+ m off 1) 8))
-      (#x23 (aref *wl-g-val* (wasm-global-addr inst (wrap 32 (wmod-leb m #xFFFFFFFF 32 0)))))
-      (#xD2 (wasm-func-addr inst (wrap 32 (wmod-leb m #xFFFFFFFF 32 0))))
-      (t 0))))
+      (#x41 (setq v (wrap 32 (wmod-leb m end 32 1))))
+      (#x42 (setq v (wmod-leb m end 64 1)))
+      (#x43 (setq v (wmod-le (+ m *wmod-p*) 4) *wmod-p* (+ *wmod-p* 4)))
+      (#x44 (setq v (wmod-le (+ m *wmod-p*) 8) *wmod-p* (+ *wmod-p* 8)))
+      (#x23 (let ((g (wrap 32 (wmod-leb m end 32 0))))
+              (if (< g (aref *wl-i-ng* inst))
+                  (setq v (aref *wl-g-val* (wasm-global-addr inst g)))
+                  (setq *wmod-bad* 1))))
+      (#xD2 (let ((f (wrap 32 (wmod-leb m end 32 0))))
+              (if (< f (aref *wl-i-nf* inst)) (setq v (wasm-func-addr inst f)) (setq *wmod-bad* 1))))
+      (#xD0 (wmod-u8 m end))
+      (t (setq *wmod-bad* 1)))
+    (unless (= (wmod-u8 m end) #x0B) (setq *wmod-bad* 1))
+    v))
+
+(defun wl-const (inst m off)
+  "the value of the constant expression at offset OFF of the module at M (read: WL-EXPR), in instance INST"
+  (declare (type u32 inst m off))
+  (setq *wmod-p* off *wmod-bad* 0)
+  (wl-expr inst m #xFFFFFFFF))
+
+(defmacro wl-seg-fail (why arg) `(progn (setq *wl-why* ,why *wl-arg* ,arg) (return-from segments nil)))
+
+(defun wl-elements (inst m size ix)
+  "instance INST's element segments (its module at M, SIZE bytes, index IX) read in their order, the active ones
+   ([WASM3] 5.5.12: flags 0, 2, 4, 6) written into their tables; one past its table's size: *WL-WHY*
+   +WL-ELEM-BOUNDS+, the segment in *WL-ARG*, the rest not written; a malformed one +WL-FORMAT+"
+  (declare (type u32 inst m size ix))
+  (block segments
+    (let ((n (mem-read 32 (+ ix wmod-ix-nelems))))
+      (declare (type u32 n))
+      (when (= n 0) (return-from segments nil))
+      (setq *wmod-p* (mem-read 32 (+ ix wmod-ix-elems)) *wmod-bad* 0)
+      (wmod-leb m size 32 0)
+      (dotimes (k n)
+        (let ((flags (wrap 32 (wmod-leb m size 32 0))) (table 0) (offset 0) (active 0))
+          (declare (type u32 flags table offset active))
+          (when (> flags 7) (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
+          (when (or (= flags 0) (= flags 2) (= flags 4) (= flags 6)) (setq active 1))
+          (when (or (= flags 2) (= flags 6)) (setq table (wrap 32 (wmod-leb m size 32 0))))
+          (when (= active 1) (setq offset (wrap 32 (wl-expr inst m size))))
+          ;; the element kind (flags 1 to 3) or the reference type (5 to 7)
+          (unless (or (= flags 0) (= flags 4)) (wmod-u8 m size))
+          (when (or (= *wmod-bad* 1) (and (= active 1) (>= table (aref *wl-i-nt* inst))))
+            (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
+          (let* ((count (wrap 32 (wmod-leb m size 32 0)))
+                 (t-addr (if (= active 1) (wasm-table-addr inst table) 0))
+                 (end (+ (logand offset #xFFFFFFFF) count)))
+            (declare (type u32 count t-addr) (type u64 end))
+            (when (and (= active 1) (> end (aref *wl-t-size* t-addr))) (wl-seg-fail +wl-elem-bounds+ k))
+            (dotimes (j count)
+              ;; a function's index (flags 0 to 3), or a constant expression (4 to 7: ref.func, ref.null)
+              (let ((ref (if (>= flags 4)
+                             (wrap 32 (wl-expr inst m size))
+                             (let ((f (wrap 32 (wmod-leb m size 32 0))))
+                               (if (< f (aref *wl-i-nf* inst))
+                                   (wasm-func-addr inst f)
+                                   (progn (setq *wmod-bad* 1) 0))))))
+                (declare (type u32 ref))
+                (when (= *wmod-bad* 1) (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
+                (when (= active 1)
+                  (setf (aref *wl-elems* (+ (aref *wl-t-base* t-addr) offset j)) ref)))))))))
+  nil)
+
+(defun wl-data (inst m size ix)
+  "instance INST's data segments (its module at M, SIZE bytes, index IX) read in their order, the active ones
+   ([WASM3] 5.5.14: flags 0, 2) copied into their memories; one past its memory's size: *WL-WHY*
+   +WL-DATA-BOUNDS+, the segment in *WL-ARG*, the rest not copied; a malformed one +WL-FORMAT+"
+  (declare (type u32 inst m size ix))
+  (block segments
+    (let ((n (mem-read 32 (+ ix wmod-ix-ndata))))
+      (declare (type u32 n))
+      (when (= n 0) (return-from segments nil))
+      (setq *wmod-p* (mem-read 32 (+ ix wmod-ix-data)) *wmod-bad* 0)
+      (wmod-leb m size 32 0)
+      (dotimes (k n)
+        (let ((flags (wrap 32 (wmod-leb m size 32 0))) (mem 0) (offset 0))
+          (declare (type u32 flags mem offset))
+          (when (> flags 2) (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
+          (when (= flags 2) (setq mem (wrap 32 (wmod-leb m size 32 0))))
+          (when (/= flags 1) (setq offset (wrap 32 (wl-expr inst m size))))
+          (let* ((len (wrap 32 (wmod-leb m size 32 0))) (at *wmod-p*))
+            (declare (type u32 len) (type u64 at))
+            (when (or (= *wmod-bad* 1) (> (+ at len) size) (and (/= flags 1) (>= mem (aref *wl-i-nm* inst))))
+              (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))
+            (setq *wmod-p* (+ at len))
+            (when (/= flags 1)
+              (let* ((maddr (wasm-mem-addr inst mem))
+                     (end (+ (logand offset #xFFFFFFFF) len)))
+                (declare (type u32 maddr) (type u64 end))
+                (when (> end (* (aref *wl-m-pages* maddr) +wl-page+)) (wl-seg-fail +wl-data-bounds+ k))
+                (guest-move (+ (aref *wl-m-base* maddr) offset) (+ m at) len))))))))
+  nil)
 
 (defmacro wl-fail (why arg) `(progn (setq *wl-why* ,why *wl-arg* ,arg) (return-from instantiate 0)))
 
 (defun wasm-instantiate (m size ix room)
   "the module of SIZE bytes at guest M, its index at IX (ROOM bytes), instantiated -> its instance, or 0 (why in
-   *WL-WHY* and *WL-ARG*, nothing of it kept)"
+   *WL-WHY* and *WL-ARG*): nothing of it kept, but after a segment past its table or memory what it allocated
+   and what the segments before wrote stay (the file's header)"
   (declare (type u32 m size ix room))
   (let ((ninst *wl-ninst*) (nfunc *wl-nfunc*) (ntable *wl-ntable*) (nmem *wl-nmem*) (nglobal *wl-nglobal*)
-        (nspace *wl-nspace*) (inst 0))
-    (declare (type u32 ninst nfunc ntable nmem nglobal nspace inst))
+        (nspace *wl-nspace*) (nelem *wl-elem-next*) (memnext *wl-mem-next*) (inst 0) (kept 0))
+    (declare (type u32 ninst nfunc ntable nmem nglobal nspace nelem inst kept) (type u64 memnext))
     (setq *wl-why* +wl-ok+ *wl-arg* 0)
     (setq inst
           (block instantiate
@@ -259,22 +406,38 @@
                 (declare (type u32 n tt))
                 (dotimes (k n)
                   (when (>= *wl-ntable* +wl-tables+) (wl-fail +wl-full+ 3))
-                  (let ((e (+ tt (* wmod-table-size k))))
-                    (declare (type u32 e))
+                  (let* ((e (+ tt (* wmod-table-size k))) (min (mem-read 32 (+ e 4))) (max (mem-read 32 (+ e 8)))
+                         (room (if (or (= max wmod-no-max) (> max *wl-table-cap*)) *wl-table-cap* max)))
+                    (declare (type u32 e min max room))
+                    (when (> min room) (wl-fail +wl-table-room+ k))
+                    (when (> (+ *wl-elem-next* room) +wl-elems+) (wl-fail +wl-full+ 8))
                     (setq *wl-ntable* (+ *wl-ntable* 1))
-                    (setf (aref *wl-t-type* *wl-ntable*) (mem-read 32 e) (aref *wl-t-min* *wl-ntable*) (mem-read 32 (+ e 4))
-                          (aref *wl-t-max* *wl-ntable*) (mem-read 32 (+ e 8))
-                          (aref *wl-space* (+ (aref *wl-i-tx* i) (aref cursor 1) k)) *wl-ntable*))))
+                    (setf (aref *wl-t-type* *wl-ntable*) (mem-read 32 e) (aref *wl-t-min* *wl-ntable*) min
+                          (aref *wl-t-max* *wl-ntable*) max
+                          (aref *wl-t-base* *wl-ntable*) *wl-elem-next* (aref *wl-t-size* *wl-ntable*) min
+                          (aref *wl-t-room* *wl-ntable*) room
+                          (aref *wl-space* (+ (aref *wl-i-tx* i) (aref cursor 1) k)) *wl-ntable*)
+                    ;; its elements null (a run taken back before may hold some)
+                    (dotimes (j room) (setf (aref *wl-elems* (+ *wl-elem-next* j)) 0))
+                    (setq *wl-elem-next* (+ *wl-elem-next* room)))))
               (let ((n (mem-read 32 (+ ix wmod-ix-nmems))) (mt (mem-read 32 (+ ix wmod-ix-mems))))
                 (declare (type u32 n mt))
                 (dotimes (k n)
                   (when (>= *wl-nmem* +wl-mems+) (wl-fail +wl-full+ 4))
-                  (let ((e (+ mt (* wmod-mem-size k))))
-                    (declare (type u32 e))
+                  (let* ((e (+ mt (* wmod-mem-size k))) (min (mem-read 32 e)) (max (mem-read 32 (+ e 4)))
+                         (room (if (or (= max wmod-no-max) (> max *wl-mem-cap*)) *wl-mem-cap* max))
+                         (base (logand (+ *wl-mem-next* (- +wl-page+ 1)) (lognot (- +wl-page+ 1)))))
+                    (declare (type u32 e min max room) (type u64 base))
+                    (when (> min room) (wl-fail +wl-mem-room+ k))
+                    (when (> (+ base (* room +wl-page+)) *wl-mem-region-end*) (wl-fail +wl-full+ 9))
                     (setq *wl-nmem* (+ *wl-nmem* 1))
-                    (setf (aref *wl-m-min* *wl-nmem*) (mem-read 32 e) (aref *wl-m-max* *wl-nmem*) (mem-read 32 (+ e 4))
+                    (setf (aref *wl-m-min* *wl-nmem*) min (aref *wl-m-max* *wl-nmem*) max
                           (aref *wl-m-flags* *wl-nmem*) (mem-read 32 (+ e 8))
-                          (aref *wl-space* (+ (aref *wl-i-mx* i) (aref cursor 2) k)) *wl-nmem*))))
+                          (aref *wl-m-base* *wl-nmem*) base (aref *wl-m-pages* *wl-nmem*) min
+                          (aref *wl-m-room* *wl-nmem*) room
+                          (aref *wl-space* (+ (aref *wl-i-mx* i) (aref cursor 2) k)) *wl-nmem*)
+                    (wl-zero base (+ base (* min +wl-page+)))
+                    (setq *wl-mem-next* (+ base (* room +wl-page+))))))
               (let ((n (mem-read 32 (+ ix wmod-ix-nglobals))) (gt (mem-read 32 (+ ix wmod-ix-globals))))
                 (declare (type u32 n gt))
                 (dotimes (k n)
@@ -285,10 +448,18 @@
                     (setf (aref *wl-g-type* *wl-nglobal*) (mem-read 32 e) (aref *wl-g-mut* *wl-nglobal*) (mem-read 32 (+ e 4))
                           (aref *wl-space* (+ (aref *wl-i-gx* i) (aref cursor 3) k)) *wl-nglobal*)
                     ;; after its space's slot: a global.get reads only the globals before it
-                    (setf (aref *wl-g-val* *wl-nglobal*) (wl-const i m (mem-read 32 (+ e 8)))))))
+                    (setf (aref *wl-g-val* *wl-nglobal*) (wl-const i m (mem-read 32 (+ e 8))))
+                    (when (= *wmod-bad* 1) (wl-fail +wl-format+ (wrap 32 fmt-e-format))))))
+              ;; allocated: from here on a failure takes nothing back ([WASM3] 4.5.4)
+              (setq kept 1)
+              (wl-elements i m size ix)
+              (when (/= *wl-why* +wl-ok+) (return-from instantiate 0))
+              (wl-data i m size ix)
+              (when (/= *wl-why* +wl-ok+) (return-from instantiate 0))
               i)))
-    ;; a failure: the instances, the store and the index spaces back to their sizes before
-    (when (= inst 0)
+    ;; a failure before the instance was allocated: the instances, the store, the index spaces, the tables'
+    ;; elements and the memories' region back to their sizes before
+    (when (and (= inst 0) (= kept 0))
       (setq *wl-ninst* ninst *wl-nfunc* nfunc *wl-ntable* ntable *wl-nmem* nmem *wl-nglobal* nglobal
-            *wl-nspace* nspace))
+            *wl-nspace* nspace *wl-elem-next* nelem *wl-mem-next* memnext))
     inst))

@@ -16,3 +16,7 @@ xspe_eval_test(wasm_modread ${XSPE_CORE} ${XSPE_LIB} ${wasm_sys} ${CMAKE_CURRENT
     ${CMAKE_CURRENT_LIST_DIR}/modread.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_eval_test(wasm_link ${XSPE_CORE} ${XSPE_LIB} ${wasm_sys} ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp
     ${CMAKE_CURRENT_LIST_DIR}/link.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+# the store's memories and tables: their bytes and elements, the segments writing them (a trap after allocation
+# taking nothing back), memory.grow and its room
+xspe_eval_test(wasm_segs ${XSPE_CORE} ${XSPE_LIB} ${wasm_sys} ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/segs.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)

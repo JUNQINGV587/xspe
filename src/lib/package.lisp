@@ -82,7 +82,8 @@
     ;; a program's vtable symbols checked and the RTTI reader fed (rttisym.lisp)
     #:define-rtti-symbols
     ;; WebAssembly modules (wasmmod.lisp)
-    #:wasm-mod-parse #:wmod-le #:wmod-leb #:wmod-bytes= #:*wmod-p* #:*wmod-end* #:*wmod-bad* #:wmod-magic #:wmod-no-max
+    #:wasm-mod-parse #:wmod-u8 #:wmod-le #:wmod-leb #:wmod-bytes= #:*wmod-p* #:*wmod-end* #:*wmod-bad* #:wmod-magic
+    #:wmod-no-max
     #:wmod-ix-version #:wmod-ix-ntypes #:wmod-ix-types #:wmod-ix-nimports #:wmod-ix-imports #:wmod-ix-nfuncs
     #:wmod-ix-funcs #:wmod-ix-ntables #:wmod-ix-tables #:wmod-ix-nmems #:wmod-ix-mems #:wmod-ix-nglobals
     #:wmod-ix-globals #:wmod-ix-nexports #:wmod-ix-exports #:wmod-ix-start #:wmod-ix-nelems #:wmod-ix-elems
