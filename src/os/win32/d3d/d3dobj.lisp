@@ -108,6 +108,20 @@
 (defconstant +d3-i-dxdev+ 523)               ; IDXGIDevice: CreateSurface, residency, priority, offers
 (defconstant +d3-i-d11two+ 521)              ; D3D11On12CreateDevice: a second D3D11 device
 (defconstant +d3-i-protect+ 520)             ; RegisterHardwareContentProtectionTeardownStatusEvent: no content protection
+;; the pipeline state refusals (d3dpso.lisp)
+(defconstant +d3-i-pso-so+ 600)              ; a StreamOutput with entries: the declaration is not copied
+(defconstant +d3-i-pso-root+ 601)            ; no root signature: the embedded RTS0 is not parsed
+(defconstant +d3-i-pso-rtfmt+ 603)           ; a render target format with no element size in the table
+(defconstant +d3-i-pso-msaa+ 604)            ; a sample count above one: no multisample pipeline
+(defconstant +d3-i-pso-elems+ 605)           ; more than 32 input elements: the extra ones are ignored (noted)
+(defconstant +d3-i-pso-rts+ 606)             ; more than 8 render targets: the extra formats are ignored (noted)
+(defconstant +d3-i-pso-bytes+ 607)           ; a shader bytecode above one chunk (64 KiB): not copied
+(defconstant +d3-i-pso-name+ 608)            ; an input element's semantic name of 256 bytes or more
+(defconstant +d3-i-pso-view+ 609)            ; a view instancing subobject: not described
+(defconstant +d3-i-pso-bounds+ 610)          ; a depth bounds test: the device feature is not described
+(defconstant +d3-i-pso-cache+ 611)           ; a cached blob: copied by vkd3d, not read (noted)
+(defconstant +d3-i-pso-ilfmt+ 612)           ; an input element's format with no element size in the table
+(defconstant +d3-i-pso-dsvfmt+ 613)          ; a DSV format with no element size in the table
 
 (declaim (type (simple-array u32 (864)) *d3-refused*)
          (type (simple-array u8 (864)) *d3-said*)
