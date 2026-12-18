@@ -78,9 +78,7 @@
 (defconstant +d3-i-linit+ 492)               ; a list with an initial pipeline state (Create or Reset)
 (defconstant +d3-i-heaps+ 493)               ; the 17th descriptor heap (the reference has 16)
 (defconstant +d3-i-fence+ 494)               ; the 33rd fence (the reference has 32)
-(defconstant +d3-i-tex+ 495)                 ; a committed texture
-(defconstant +d3-i-clear+ 496)               ; a committed resource with an optimized clear value
-(defconstant +d3-i-res+ 497)                 ; the 33rd resource (the reference has 32)
+(defconstant +d3-i-tex+ 495)                 ; a committed texture of a format with no element size here
 (defconstant +d3-i-event+ 498)               ; SetEventOnCompletion for a value not reached
 (defconstant +d3-i-cfmt+ 499)                ; a clear of a format other than DXGI_FORMAT_R8G8B8A8_UNORM
 (defconstant +d3-i-cnobuf+ 500)              ; a clear of a resource that is no swap chain buffer
@@ -114,7 +112,7 @@
          (type (simple-array u64 (14)) *d3-vts*)
          (type u64 *d3-chunk-next* *d3-chunk-end* *d3-dev* *d3-adapter* *d3-sc* *d3-sc-d1* *d3-sc-hwnd*
                *d3-presents* *d3-shown*)
-         (type u32 *d3-ndev* *d3-sc-idx* *d3-sc-windowed*))
+         (type u32 *d3-ndev* *d3-res-why* *d3-sc-idx* *d3-sc-windowed*))
 ;; the reference state the cores act on (src/isa/dx12): one record per process, made at load and at a boot; the abstract
 ;; graphics state the clears write (core:gfx): the frame hooks show the pictures (src/sys/win32/gpu)
 (defparameter *d3-dx12* (isa.dx12::make-dx12-state))
@@ -122,6 +120,7 @@
 (defparameter *d3-refused* (make-array 864 :element-type 'u32 :initial-element 0))
 (defparameter *d3-said* (make-array 864 :element-type 'u8 :initial-element 0))
 (defparameter *d3-vts* (make-array 14 :element-type 'u64 :initial-element 0))
+(defparameter *d3-res-why* 0)               ; why d3-res-make made no record (d3dres.lisp): 1 the format, 2 memory
 (defparameter *d3-d11dev* 0)                ; D3D11On12's device, its immediate context and its ID3D11On12Device (d3d11.lisp)
 (defparameter *d3-d11ctx* 0)
 (defparameter *d3-on12* 0)

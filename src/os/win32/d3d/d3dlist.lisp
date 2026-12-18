@@ -64,7 +64,7 @@
   (declare (type u32 bi num) (type u64 rgba prects))
   (let* ((w (mem-read 32 *d3-sc-d1* :le))
          (h (mem-read 32 (+ *d3-sc-d1* 4) :le))
-         (gva (isa.dx12::dx12-resource-gpu-va *d3-dx12* (aref *d3-bufh* bi)))
+         (gva (d3-res-mem (aref *d3-bufh* bi)))
          (g *d3-gfx*)
          (cr (bits-f32 (mem-read 32 rgba :le)))
          (cg (bits-f32 (mem-read 32 (+ rgba 4) :le)))

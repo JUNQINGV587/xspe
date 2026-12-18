@@ -7,7 +7,8 @@
 ;;;; DIRECT (0), COMPUTE (2) and COPY (3), else E_NOTIMPL; a list's allocator must be of its type
 ;;;; (E_INVALIDARG); Close of a closed list and Reset of a recording one are E_FAIL. Map (resource.c,
 ;;;; d3d12_resource_Map): a buffer on an UPLOAD or READBACK heap gives its memory, a DEFAULT heap's is
-;;;; E_INVALIDARG.
+;;;; E_INVALIDARG. Each resource is a record in the guest with its own memory (d3dres.lisp): a buffer's GPU
+;;;; address is that memory, a texture's layout the bridge's packed one.
 
 (in-package :os.win32)
 
@@ -59,11 +60,11 @@
 ;; Map: a 1000h-byte buffer (dimension 1) on an UPLOAD heap (2), and one on a DEFAULT heap (1)
 (defun lt-buffer (heap)
   ;; D3D12_HEAP_PROPERTIES Type; D3D12_RESOURCE_DESC: Dimension 1 (buffer), Width 1000h, Height 1,
-  ;; DepthOrArraySize 1, MipLevels 1, Format 0, SampleDesc.Count 1
+  ;; DepthOrArraySize 1, MipLevels 1, Format 0, SampleDesc.Count 1, Layout ROW_MAJOR (1)
   (mem-write 32 #x8000 heap :le)
   (dotimes (i 14) (mem-write 32 (+ #x8100 (* 4 i)) 0 :le))
   (mem-write 32 #x8100 1 :le) (mem-write 64 #x8110 #x1000 :le) (mem-write 32 #x8118 1 :le)
-  (mem-write 16 #x811C 1 :le) (mem-write 16 #x811E 1 :le) (mem-write 32 #x8124 1 :le)
+  (mem-write 16 #x811C 1 :le) (mem-write 16 #x811E 1 :le) (mem-write 32 #x8124 1 :le) (mem-write 32 #x812C 1 :le)
   (d3-dev-create-resource *lt-dev* #x8000 0 #x8100 0 0 #x5000 #x7300)
   (lt-word #x7300))
 (defvar *lt-up* (lt-buffer 2))
@@ -74,5 +75,37 @@
 (lt-check "map it again: the same memory" (progn (d3-r-map *lt-up* 0 0 #x7400) (lt-word #x7400)) *lt-mem*)
 (lt-check "subresource 1" (d3-r-map *lt-up* 1 0 #x7400) +hr-e-invalidarg+)
 (lt-check "map the default buffer" (d3-r-map *lt-def* 0 0 #x7400) +hr-e-invalidarg+)
+
+;; the records (d3dres.lisp): a buffer's GPU address is its memory
+(lt-check "the buffer's GPU address its memory" (d3-res-gva *lt-up*) *lt-mem*)
+(lt-check "a buffer of MipLevels 0" (progn (mem-write 16 #x811E 0 :le)
+                                           (d3-dev-create-resource *lt-dev* #x8000 0 #x8100 0 0 #x5000 #x7300))
+          +hr-e-invalidarg+)
+
+;; a 64 x 64 2D texture of R8G8B8A8_UNORM (28), MipLevels 0: the full chain of 7 mips, packed
+(defun lt-texture (fmt mips)
+  (mem-write 32 #x8000 1 :le)
+  (dotimes (i 14) (mem-write 32 (+ #x8100 (* 4 i)) 0 :le))
+  (mem-write 32 #x8100 3 :le) (mem-write 64 #x8110 64 :le) (mem-write 32 #x8118 64 :le)
+  (mem-write 16 #x811C 1 :le) (mem-write 16 #x811E mips :le) (mem-write 32 #x8120 fmt :le)
+  (mem-write 32 #x8124 1 :le)
+  (mem-write 64 #x7300 #xFFFF :le)
+  (list (d3-dev-create-resource *lt-dev* #x8000 0 #x8100 0 0 #x5000 #x7300) (lt-word #x7300)))
+(defvar *lt-tex* (second (lt-texture 28 0)))
+(lt-check "the texture made" (if (/= *lt-tex* 0) 1 0) 1)
+(lt-check "its bytes: 64x64 to 1x1, 4 bytes a texel" (mem-read 64 (+ (d3-payload *lt-tex*) #x50) :le)
+          (* 4 (+ 4096 1024 256 64 16 4 1)))
+(lt-check "GetDesc returns its place" (d3-res-get-desc *lt-tex* #x9000) #x9000)
+(lt-check "GetDesc: the dimension" (mem-read 32 #x9000 :le) 3)
+(lt-check "GetDesc: the mips made explicit" (mem-read 16 #x901E :le) 7)
+(lt-check "GetDesc: the format" (mem-read 32 #x9020 :le) 28)
+(lt-check "a texture has no GPU address" (d3-res-gva *lt-tex*) 0)
+(lt-check "map a texture" (d3-r-map *lt-tex* 0 0 #x7400) +hr-e-invalidarg+)
+;; BC1 (71), 64 x 64, one mip: 16 x 16 blocks of 8 bytes
+(defvar *lt-bc* (second (lt-texture 71 1)))
+(lt-check "a BC1 texture's bytes" (mem-read 64 (+ (d3-payload *lt-bc*) #x50) :le) (* 16 16 8))
+;; a format with no element size here (R1_UNORM, 66): refused, the out pointer null
+(lt-check "an unknown format" (first (lt-texture 66 1)) +hr-e-notimpl+)
+(lt-check "its out pointer" (lt-word #x7300) 0)
 
 (if (= *lt-fail* 0) (format t "PASS: queues, lists and maps~%") (format t "~D failed~%" *lt-fail*))

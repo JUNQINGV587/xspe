@@ -98,58 +98,54 @@
              (declare (type u32 dtype num flags) (type u64 h o))
              (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/resource.c, d3d12_device_CreateCommittedResource: a buffer or a texture the core
-;; describes; an optimized clear value is refused. The heap's type is the D3D12_HEAP_PROPERTIES Type at offset 0.
+;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_device_CreateCommittedResource: a resource the description at
+;; PDESC gives (d3dres.lisp: D3-RES-CHECK, then its record and memory), on the heap whose D3D12_HEAP_PROPERTIES Type is at
+;; PHEAP; the record keeps the title's description. A format with no element size here is refused, named with its number.
 (defun d3-dev-create-resource (this pheap flags pdesc state pclear riid pp)
   (declare (type u64 this pheap pdesc pclear riid pp) (type u32 flags state))
   (cond ((/= (d3-kind-of this) +d3-k-device+) (d3-put pp 0) (d3-refuse +d3-i-badobj+ "d3d12: ID3D12Device::CreateCommittedResource on an object that is no device (refused)" +hr-e-invalidarg+))
         ((or (= pheap 0) (= pdesc 0)) (d3-put pp 0) +hr-e-invalidarg+)
-        ((/= pclear 0) (d3-put pp 0)
-         (d3-refuse +d3-i-clear+ "d3d12: ID3D12Device::CreateCommittedResource refused (E_NOTIMPL): an optimized clear value is not described" +hr-e-notimpl+))
-        ((not (isa.dx12::dx12-resource-room *d3-dx12*)) (d3-put pp 0)
-         (d3-refuse +d3-i-res+ "d3d12: ID3D12Device::CreateCommittedResource refused (E_NOTIMPL): the reference state has 32 resources" +hr-e-notimpl+))
+        ((/= (d3-res-check pdesc state pclear) 0) (d3-put pp 0) +hr-e-invalidarg+)
         (t (let* ((dim (mem-read 32 pdesc :le))
-                  (w (mem-read 64 (+ pdesc 16) :le))
-                  (hgt (mem-read 32 (+ pdesc 24) :le))
-                  (dd (mem-read 16 (+ pdesc 28) :le))
-                  (mips (mem-read 16 (+ pdesc 30) :le))
-                  (fmt (mem-read 32 (+ pdesc 32) :le))
-                  (samples (mem-read 32 (+ pdesc 36) :le))
-                  (htype (mem-read 32 pheap :le))
-                  (h (isa.dx12::dx12-resource-create *d3-dx12* dim w hgt dd mips fmt flags state htype 0 samples)))
-             (declare (type u32 dim hgt dd mips fmt samples htype) (type u64 w h))
-             (if (= h 0)
-                 (progn (d3-put pp 0)
-                        (d3-refuse +d3-i-tex+ "d3d12: ID3D12Device::CreateCommittedResource refused (E_NOTIMPL): this resource is not servable (a texture is not described yet)" +hr-e-notimpl+))
-                 (let ((o (d3-new +d3-k-resource+ h 0)))
-                   (declare (type u64 o))
-                   (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp))))))))
+                  (fmt (mem-read 32 (+ pdesc #x20) :le))
+                  (rec (d3-res-make dim (mem-read 64 (+ pdesc #x10) :le) (mem-read 32 (+ pdesc #x18) :le)
+                                    (mem-read 16 (+ pdesc #x1C) :le) (mem-read 16 (+ pdesc #x1E) :le) fmt
+                                    (mem-read 32 (+ pdesc #x24) :le) (mem-read 32 (+ pdesc #x30) :le)
+                                    (mem-read 32 pheap :le) flags state)))
+             (declare (type u32 dim fmt) (type u64 rec))
+             (cond ((and (= rec 0) (= *d3-res-why* 1))
+                    (d3-put pp 0)
+                    (say 2 "d3d12: CreateCommittedResource of format " (udec fmt) ": refused")
+                    (d3-refuse +d3-i-tex+ "d3d12: ID3D12Device::CreateCommittedResource refused (E_NOTIMPL): a texture format with no element size here (lib.surface:dxgi-element-bytes)" +hr-e-notimpl+))
+                   ((= rec 0) (d3-put pp 0) +hr-e-outofmemory+)
+                   (t
+                    ;; the title's description, but the full mip chain made explicit
+                    (let ((m (mem-read 16 (+ rec #x1E) :le)))
+                      (declare (type u32 m))
+                      (dotimes (i 7) (mem-write 64 (+ rec (* 8 i)) (mem-read 64 (+ pdesc (* 8 i)) :le) :le))
+                      (mem-write 16 (+ rec #x1E) m :le))
+                    (let ((o (d3-new +d3-k-resource+ rec 0)))
+                      (declare (type u64 o))
+                      (if (= o 0) (progn (d3-put pp 0) +hr-e-outofmemory+) (d3-qi o riid pp)))))))))
 
 ;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_resource_Map: the resource must be CPU-accessible (an UPLOAD, 2, or
 ;; READBACK, 3, heap; d3d12_resource_is_cpu_accessible), a buffer (a texture is E_INVALIDARG there) and SUB its one
-;; subresource, else E_INVALIDARG; *PDATA (when given) is the buffer's memory. Here that is guest memory the title reads and
-;; writes, committed at the first map (vm-alloc) and kept in the object's fourth word. A CUSTOM heap (4) is refused: its
-;; CPU page property is not described yet.
+;; subresource, else E_INVALIDARG; *PDATA (when given) is the buffer's memory (d3dres.lisp). A CUSTOM heap (4) is refused:
+;; its CPU page property is not described yet.
 (defun d3-r-map (this sub prange pdata)
   (declare (type u64 this prange pdata) (type u32 sub) (ignore prange))
-  (if (/= (d3-kind-of this) +d3-k-resource+)
-      +hr-e-invalidarg+
-      (let* ((slot (logand (d3-payload this) 31))
-             (htype (aref (isa.dx12::dx12-state-resource-heap-type *d3-dx12*) slot))
-             (dim (aref (isa.dx12::dx12-state-resource-dim *d3-dx12*) slot)))
-        (declare (type u32 slot htype dim))
-        (cond ((= htype 4)
-               (d3-refuse +d3-i-custom+ "d3d12: ID3D12Resource::Map refused (E_NOTIMPL): a CUSTOM heap's CPU page property is not described" +hr-e-notimpl+))
-              ((and (/= htype 2) (/= htype 3)) +hr-e-invalidarg+)
-              ((or (/= dim 1) (/= sub 0)) +hr-e-invalidarg+)
-              (t (let ((mem (mem-read 64 (+ this 24) :le)))
-                   (declare (type u64 mem))
-                   (when (= mem 0)
-                     (setq mem (vm-alloc (max 1 (aref (isa.dx12::dx12-state-resource-width *d3-dx12*) slot))))
-                     (mem-write 64 (+ this 24) mem :le))
-                   (cond ((= mem 0) +hr-e-outofmemory+)
-                         (t (when (/= pdata 0) (mem-write 64 pdata mem :le))
-                            0))))))))
+  (let ((rec (d3-res-of this)))
+    (declare (type u64 rec))
+    (if (= rec 0)
+        +hr-e-invalidarg+
+        (let ((htype (mem-read 32 (+ rec +d3-res-heap+) :le)))
+          (declare (type u32 htype))
+          (cond ((= htype 4)
+                 (d3-refuse +d3-i-custom+ "d3d12: ID3D12Resource::Map refused (E_NOTIMPL): a CUSTOM heap's CPU page property is not described" +hr-e-notimpl+))
+                ((and (/= htype 2) (/= htype 3)) +hr-e-invalidarg+)
+                ((or (/= (d3-res-dim rec) 1) (/= sub 0)) +hr-e-invalidarg+)
+                (t (when (/= pdata 0) (mem-write 64 pdata (d3-res-mem rec) :le))
+                   0))))))
 
 ;; [WINE1123] libs/vkd3d/libs/vkd3d/resource.c, d3d12_resource_Unmap: a flush of the written range to the GPU's memory;
 ;; the mapped memory is the one the bridge reads, so there is nothing to flush (no effect)
@@ -268,13 +264,6 @@
              (/= (logand (aref (isa.dx12::dx12-state-dheap-flags *d3-dx12*) slot) 1) 0))
         (isa.dx12::dx12-dheap-gpu-start slot)
         0)))
-
-;; [WINESRC] libs/vkd3d/libs/vkd3d/resource.c, d3d12_resource_GetGPUVirtualAddress: the resource's GPU address
-(defun d3-r-gva (this)
-  (declare (type u64 this))
-  (if (= (d3-kind-of this) +d3-k-resource+)
-      (isa.dx12::dx12-resource-gpu-va *d3-dx12* (d3-payload this))
-      0))
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_allocator_Reset: nothing is recorded in an allocator here, so
 ;; it has nothing to reset (S_OK)

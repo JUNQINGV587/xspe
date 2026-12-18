@@ -1,9 +1,9 @@
 ;;;; dxgi.lisp - the DXGI factory, adapter and swap chain of the Windows layer: the back buffers and the Present.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The swap chain is the one the presenter shows. Its back buffers are linear buffers of the dx12 description
-;;;; (isa.dx12::dx12-register-resource, a buffer of width x height x 4 bytes); the bridge keeps the 2-D shape in its own
-;;;; record (*d3-sc-d1*, the DXGI_SWAP_CHAIN_DESC1 of 48 bytes). Present shows the current back buffer through
+;;;; The swap chain is the one the presenter shows. Its back buffers are the bridge's resources (d3dres.lisp), 2D
+;;;; textures whose rows are packed, width x 4 bytes; the swap chain's own record is *d3-sc-d1*, the DXGI_SWAP_CHAIN_DESC1
+;;;; of 48 bytes. Present shows the current back buffer through
 ;;;; w3d-hook-show (src/sys/win32/w32gfx) and advances the index.
 ;;;;
 ;;;; Facts: the structures are Wine's IDL (include/dxgi.idl, include/dxgi1_2.idl, include/dxgitype.idl, [WINESRC]); the
@@ -143,11 +143,6 @@
            (d3-ad-fill desc 312)
            0)))
 
-;; the room for COUNT back buffers: the reference state has 32 resource slots
-(defun d3-room-for (count)
-  (declare (type u32 count))
-  (>= (- 32 (isa.dx12::dx12-state-resource-count *d3-dx12*)) count))
-
 ;; T when a back buffer of the swap chain is still referenced (ResizeBuffers refuses then)
 (defun d3-bufs-held ()
   (let ((held nil)
@@ -159,20 +154,26 @@
         (setq held t)))
     held))
 
-;; the COUNT back buffers of the swap chain's size (the width and height of *d3-sc-d1*): each a linear buffer of
-;; width x height x 4 bytes, format R8G8B8A8_UNORM; its object is the buffer's COM object (d3dobj.lisp)
+;; [WINE1123] dlls/dxgi/swapchain.c, d3d12_swapchain_create_image_resources: the COUNT back buffers of the swap chain's size (the
+;; width and height of *d3-sc-d1*), each a 2D texture of format R8G8B8A8_UNORM, one mip and one sample, that may be a
+;; render target (D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET); its heap DEFAULT (vkd3d's GetHeapProperties of such an
+;; external resource), its state PRESENT (d3dres.lisp: its
+;; rows packed, w x 4 bytes each); its object is the buffer's COM object -> 1 when every buffer was made, 0 when memory
+;; ran out
 (defun d3-sc-buffers (count)
   (declare (type u32 count))
   (let ((w (mem-read 32 *d3-sc-d1* :le))
-        (h (mem-read 32 (+ *d3-sc-d1* 4) :le)))
-    (declare (type u32 w h))
+        (h (mem-read 32 (+ *d3-sc-d1* 4) :le))
+        (ok 1))
+    (declare (type u32 w h ok))
     (dotimes (i count)
-      (let* ((hd (isa.dx12::dx12-register-resource *d3-dx12* 1 (* w h 4) 1 1 1 +d3-dxgi-rgba8+ 0 0 1 0 0))
-             (o (d3-new +d3-k-resource+ hd 0)))
-        (declare (type u64 hd o))
-        (setf (aref *d3-bufh* i) hd
+      (let* ((rec (d3-res-make 3 w h 1 1 +d3-dxgi-rgba8+ 1 1 1 0 0))
+             (o (if (= rec 0) 0 (d3-new +d3-k-resource+ rec 0))))
+        (declare (type u64 rec o))
+        (when (= o 0) (setq ok 0))
+        (setf (aref *d3-bufh* i) rec
               (aref *d3-bufobj* i) o)))
-    nil))
+    ok))
 
 ;; [WINESRC] dlls/dxgi/factory.c, dxgi_factory_CreateSwapChain / CreateSwapChainForHwnd: one swap chain for the presenter.
 ;; The command queue is the device argument (D3D12 takes the queue); the format is R8G8B8A8_UNORM; a fullscreen swap
@@ -192,8 +193,6 @@
           ((= windowed 0) (d3-put pp 0)
            (d3-refuse +d3-i-windowed+ "dxgi: a fullscreen swap chain is refused (E_NOTIMPL): no display mode is set here" +hr-e-notimpl+))
           ((> n 16) (d3-put pp 0) +hr-e-invalidarg+)
-          ((not (d3-room-for (if (= n 0) 1 n))) (d3-put pp 0)
-           (d3-refuse +d3-i-bufres+ "dxgi: CreateSwapChain refused (E_NOTIMPL): the reference state has no room for the back buffers" +hr-e-notimpl+))
           (t (when (or (= w 0) (= h 0))
                (setq w +d3-gap-w+ h +d3-gap-h+)
                (d3-note +d3-i-size+ "dxgi: a swap chain of size 0 takes the gap size 1280 by 720 (the window's size is not read here)"))
@@ -221,10 +220,11 @@
                            *d3-sc-hwnd* hwnd
                            *d3-sc-idx* 0
                            *d3-sc-windowed* windowed)
-                     (d3-sc-buffers n)
-                     (d3-put pp sc)
-                     (d3-addref sc)
-                     0)))))))
+                     (if (= (d3-sc-buffers n) 0)
+                         (progn (d3-put pp 0) (setq *d3-sc* 0) +hr-e-outofmemory+)
+                         (progn (d3-put pp sc)
+                                (d3-addref sc)
+                                0)))))))))
 
 ;; [WINESRC] dlls/dxgi/factory.c, dxgi_factory_CreateSwapChain: the DXGI_SWAP_CHAIN_DESC (72 bytes; OutputWindow at 48,
 ;; Windowed at 56, SwapEffect at 60, Flags at 64)
@@ -304,7 +304,7 @@
            (let* ((w (mem-read 32 *d3-sc-d1* :le))
                   (h (mem-read 32 (+ *d3-sc-d1* 4) :le))
                   (n (mem-read 32 (+ *d3-sc-d1* 28) :le))
-                  (gva (isa.dx12::dx12-resource-gpu-va *d3-dx12* (aref *d3-bufh* *d3-sc-idx*))))
+                  (gva (d3-res-mem (aref *d3-bufh* *d3-sc-idx*))))
              (declare (type u32 w h n) (type u64 gva))
              (setq *d3-presents* (wrap 64 (+ *d3-presents* 1)))
              (setq *d3-shown* (wrap 64 (+ *d3-shown* (w3d-hook-show gva w h +d3-surface-rgba8+))))
@@ -382,19 +382,16 @@
                   (nh (if (or (= w 0) (= h 0)) (mem-read 32 (+ *d3-sc-d1* 4) :le) h)))
              (declare (type u32 n nw nh))
              (cond ((> n 16) +hr-e-invalidarg+)
-                   ((not (d3-room-for n))
-                    (d3-refuse +d3-i-bufres+ "dxgi: ResizeBuffers refused (E_NOTIMPL): the reference state has no room for the back buffers" +hr-e-notimpl+))
                    (t (when (/= flags 0)
                         (d3-note +d3-i-rflags+ "dxgi: ResizeBuffers flags are not read (no mode switch is described; named once)"))
                       (when (or (= w 0) (= h 0))
                         (d3-note +d3-i-rsize+ "dxgi: ResizeBuffers of size 0 keeps the current size (named once)"))
-                      (d3-note +d3-i-rslot+ "dxgi: ResizeBuffers: the old back buffers' resource slots are not reused (named once)")
+                      (d3-note +d3-i-rslot+ "dxgi: ResizeBuffers: the old back buffers' memory is not freed (named once)")
                       (mem-write 32 *d3-sc-d1* nw :le)
                       (mem-write 32 (+ *d3-sc-d1* 4) nh :le)
                       (mem-write 32 (+ *d3-sc-d1* 28) n :le)
                       (setq *d3-sc-idx* 0)
-                      (d3-sc-buffers n)
-                      0))))))
+                      (if (= (d3-sc-buffers n) 0) +hr-e-outofmemory+ 0)))))))
 
 ;; [WINESRC] dlls/dxgi/swapchain.c, dxgi_swapchain_GetHwnd: the window the swap chain was made for
 (defun d3-sc-hwnd (this phwnd)
