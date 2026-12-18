@@ -333,7 +333,9 @@
 (defun d3-q-signal (this fence value)
   (declare (type u64 this fence value))
   (if (and (= (d3-kind-of this) +d3-k-queue+) (= (d3-kind-of fence) +d3-k-fence+))
-      (isa.dx12::dx12-queue-signal *d3-dx12* (isa.dx12::dx12-fence-slot (d3-payload fence)) value)
+      (let ((slot (isa.dx12::dx12-fence-slot (d3-payload fence))))
+        (declare (type u32 slot))
+        (let ((r (isa.dx12::dx12-queue-signal *d3-dx12* slot value))) (d3-fence-fire slot) r))
       +hr-e-invalidarg+))
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/command.c, d3d12_command_queue_Wait: the queue waits for fence FENCE to reach VALUE; the
@@ -341,7 +343,9 @@
 (defun d3-q-wait (this fence value)
   (declare (type u64 this fence value))
   (if (and (= (d3-kind-of this) +d3-k-queue+) (= (d3-kind-of fence) +d3-k-fence+))
-      (isa.dx12::dx12-queue-wait *d3-dx12* (isa.dx12::dx12-fence-slot (d3-payload fence)) value)
+      (let ((slot (isa.dx12::dx12-fence-slot (d3-payload fence))))
+        (declare (type u32 slot))
+        (let ((r (isa.dx12::dx12-queue-wait *d3-dx12* slot value))) (d3-fence-fire slot) r))
       +hr-e-invalidarg+))
 
 ;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_fence_GetCompletedValue: the completed value of the fence
@@ -355,22 +359,58 @@
 (defun d3-f-signal (this value)
   (declare (type u64 this value))
   (if (= (d3-kind-of this) +d3-k-fence+)
-      (isa.dx12::dx12-fence-set-value *d3-dx12* (isa.dx12::dx12-fence-slot (d3-payload this)) value)
+      (let ((slot (isa.dx12::dx12-fence-slot (d3-payload this))))
+        (declare (type u32 slot))
+        (let ((r (isa.dx12::dx12-fence-set-value *d3-dx12* slot value))) (d3-fence-fire slot) r))
       +hr-e-invalidarg+))
 
-;; [WINESRC] libs/vkd3d/libs/vkd3d/device.c, d3d12_fence_SetEventOnCompletion: the event EVENT is set once the fence
-;; reaches VALUE. The fence is complete at once, so a value already reached sets the event now (the file object's
-;; sync-event-set, as NtSetEvent does); a value not reached is refused (the fence would never signal here).
+;; [WINE1123] libs/vkd3d/libs/vkd3d/command.c, d3d12_fence_SetEventOnCompletion and
+;; d3d12_fence_signal_external_events_locked: the event EVENT is set once the fence reaches VALUE. A value already reached
+;; sets it now (the event object's sync-event-set, as NtSetEvent does). A value not reached waits in the fence's list
+;; (here the bridge's table *D3-FEV-...*, +D3-FEV-MAX+ entries) until a Signal of the queue or of the CPU, or a queue's
+;; Wait, brings the fence to it; the same (value, event) twice is one entry. A null event with a value not reached
+;; would block the caller until another thread signals the fence: refused (named), and so is a full table.
+(defun d3-fev-set (event)
+  "the event object EVENT set, its waiters run again"
+  (declare (type u64 event))
+  (when (/= (obj-kind event) 0)
+    (sync-event-set (obj-payload event))
+    (thread-wake +wait-objects+ 0))
+  nil)
+
+(defun d3-fence-fire (slot)
+  "every waiting event of fence SLOT whose value the fence has reached is set and leaves the table"
+  (declare (type u32 slot))
+  (let ((done (isa.dx12::dx12-fence-completed *d3-dx12* slot)))
+    (declare (type u64 done))
+    (dotimes (i +d3-fev-max+)
+      (when (and (= (aref *d3-fev-used* i) 1) (= (aref *d3-fev-slot* i) slot) (<= (aref *d3-fev-value* i) done))
+        (setf (aref *d3-fev-used* i) 0)
+        (d3-fev-set (aref *d3-fev-event* i)))))
+  nil)
+
 (defun d3-f-event (this value event)
   (declare (type u64 this value event))
-  (cond ((/= (d3-kind-of this) +d3-k-fence+) +hr-e-invalidarg+)
-        ((> value (isa.dx12::dx12-fence-completed *d3-dx12* (isa.dx12::dx12-fence-slot (d3-payload this))))
-         (d3-refuse +d3-i-event+ "d3d12: ID3D12Fence::SetEventOnCompletion refused (E_NOTIMPL): a value the fence has not reached" +hr-e-notimpl+))
-        (t (isa.dx12::dx12-fence-set-event *d3-dx12* (isa.dx12::dx12-fence-slot (d3-payload this)) event)
-           (when (/= (obj-kind event) 0)
-             (sync-event-set (obj-payload event))
-             (thread-wake +wait-objects+ 0))
-           0)))
+  (if (/= (d3-kind-of this) +d3-k-fence+)
+      +hr-e-invalidarg+
+      (let ((slot (isa.dx12::dx12-fence-slot (d3-payload this))) (free +d3-fev-max+) (dup 0))
+        (declare (type u32 slot free) (type u8 dup))
+        (cond ((<= value (isa.dx12::dx12-fence-completed *d3-dx12* slot))
+               (isa.dx12::dx12-fence-set-event *d3-dx12* slot event)
+               (d3-fev-set event)
+               0)
+              ((= event 0)
+               (d3-refuse +d3-i-event+ "d3d12: ID3D12Fence::SetEventOnCompletion with no event for a value not reached (a blocking wait): refused (E_NOTIMPL)" +hr-e-notimpl+))
+              (t (dotimes (i +d3-fev-max+)
+                   (cond ((= (aref *d3-fev-used* i) 0) (when (= free +d3-fev-max+) (setq free (wrap 32 i))))
+                         ((and (= (aref *d3-fev-slot* i) slot) (= (aref *d3-fev-value* i) value) (= (aref *d3-fev-event* i) event))
+                          (setq dup 1))))
+                 (cond ((= dup 1) 0)
+                       ((= free +d3-fev-max+)
+                        (d3-refuse +d3-i-fevfull+ "d3d12: ID3D12Fence::SetEventOnCompletion: the bridge's table of waiting events is full (E_OUTOFMEMORY)" +hr-e-outofmemory+))
+                       (t (setf (aref *d3-fev-used* free) 1 (aref *d3-fev-slot* free) slot (aref *d3-fev-value* free) value
+                                (aref *d3-fev-event* free) event)
+                          0)))))))
 
 ;; [WINESRC] include/d3d12.idl, ID3D12GraphicsCommandList::SetMarker / BeginEvent / EndEvent: the debug markers (a name
 ;; and its data) change no output, so they return nothing and change nothing (the one-argument form: EndEvent)

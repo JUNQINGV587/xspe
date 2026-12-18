@@ -16,3 +16,11 @@
 (setq *d3-dx12* (isa.dx12::make-dx12-state))
 ;; src/sys/x64/pe.lisp's ALIGN-UP (that file is not loaded here)
 (defun align-up (x a) (declare (type u64 x a)) (logand (+ x a -1) (lognot (- a 1))))
+;; the event objects of nt/object.lisp and nt/sync.lisp (not loaded here): a handle from E000h up is an event whose
+;; payload is the handle; a set is counted in *LP-SETS*
+(defconstant +wait-objects+ 1)                  ; nt/thread.lisp's value
+(defvar *lp-sets* (make-hash-table))
+(defun obj-kind (h) (if (>= h #xE000) 5 0))
+(defun obj-payload (h) h)
+(defun sync-event-set (e) (incf (gethash e *lp-sets* 0)) 0)
+(defun thread-wake (kind obj) (declare (ignore kind obj)) nil)

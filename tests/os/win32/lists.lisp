@@ -185,4 +185,23 @@
 (lt-check "its first offset" (mem-read 64 #x9400 :le) #xFFFFFFFFFFFFFFFF)
 (lt-check "its first row count" (mem-read 32 #x9600 :le) #xFFFFFFFF)
 
+;; SetEventOnCompletion (d3ddev.lisp, D3D-F-EVENT): an event for a value not reached waits until the fence reaches it
+(mem-write 64 #x7500 0 :le)
+(lt-check "a fence" (d3-dev-create-fence *lt-dev* 0 0 #x5000 #x7500) 0)
+(defvar *lt-fence* (lt-word #x7500))
+(defun lt-sets (e) (gethash e *lp-sets* 0))
+(lt-check "an event for value 0, reached" (d3-f-event *lt-fence* 0 #xE000) 0)
+(lt-check "it is set now" (lt-sets #xE000) 1)
+(lt-check "an event for value 2" (d3-f-event *lt-fence* 2 #xE100) 0)
+(lt-check "the same again: one entry" (d3-f-event *lt-fence* 2 #xE100) 0)
+(lt-check "an event for value 3" (d3-f-event *lt-fence* 3 #xE200) 0)
+(lt-check "not set yet" (lt-sets #xE100) 0)
+(lt-check "the queue signals 2" (d3-q-signal (progn (lt-queue 0) (lt-word #x7000)) *lt-fence* 2) 0)
+(lt-check "the event of 2 is set once" (lt-sets #xE100) 1)
+(lt-check "the event of 3 is not" (lt-sets #xE200) 0)
+(lt-check "the CPU signals 5" (d3-f-signal *lt-fence* 5) 0)
+(lt-check "the event of 3 is set" (lt-sets #xE200) 1)
+(lt-check "the CPU signals 6: no event again" (progn (d3-f-signal *lt-fence* 6) (lt-sets #xE100)) 1)
+(lt-check "no event for a value not reached" (d3-f-event *lt-fence* 9 0) +hr-e-notimpl+)
+
 (if (= *lt-fail* 0) (format t "PASS: queues, lists and maps~%") (format t "~D failed~%" *lt-fail*))

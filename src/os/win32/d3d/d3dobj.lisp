@@ -79,7 +79,7 @@
 (defconstant +d3-i-heaps+ 493)               ; the 17th descriptor heap (the reference has 16)
 (defconstant +d3-i-fence+ 494)               ; the 33rd fence (the reference has 32)
 (defconstant +d3-i-tex+ 495)                 ; a committed texture of a format with no element size here
-(defconstant +d3-i-event+ 498)               ; SetEventOnCompletion for a value not reached
+(defconstant +d3-i-event+ 498)               ; SetEventOnCompletion with no event for a value not reached (a blocking wait)
 (defconstant +d3-i-cfmt+ 499)                ; a clear of a format other than DXGI_FORMAT_R8G8B8A8_UNORM
 (defconstant +d3-i-cnobuf+ 500)              ; a clear of a resource that is no swap chain buffer
 (defconstant +d3-i-cnotrt+ 501)              ; a clear of a handle that is no render target view
@@ -100,6 +100,7 @@
 (defconstant +d3-i-heaptype+ 516)            ; GetDescriptorHandleIncrementSize: a heap type out of range
 (defconstant +d3-i-kind+ 517)                ; CreateCommandAllocator or CreateCommittedResource: a heap type out of range
 (defconstant +d3-i-custom+ 524)              ; Map of a resource on a CUSTOM heap: its CPU page property is not described
+(defconstant +d3-i-fevfull+ 526)             ; SetEventOnCompletion: the table of waiting events is full
 (defconstant +d3-i-msaa+ 525)                ; MULTISAMPLE_QUALITY_LEVELS above one sample: no multisample resource is described
 (defconstant +d3-i-gpupref+ 518)             ; EnumAdapterByGpuPreference: the preference is not read (one adapter)
 (defconstant +d3-i-adchg+ 519)               ; RegisterAdaptersChangedEvent and Unregister: no adapter change is described
@@ -402,12 +403,22 @@
 ;;; ---- the reference state and the reset ------------------------------------------------------------------
 
 ; xspe's own reset of the bridge (nt/dispatch.lisp calls it at a boot)
+;; the fences' waiting events (d3ddev.lisp, D3D-F-EVENT): the fence's slot, its value, the event; used 1
+(defconstant +d3-fev-max+ 64)
+(declaim (type (simple-array u32 (64)) *d3-fev-slot*) (type (simple-array u64 (64)) *d3-fev-value* *d3-fev-event*)
+         (type (simple-array u8 (64)) *d3-fev-used*))
+(defparameter *d3-fev-slot* (make-array 64 :element-type 'u32 :initial-element 0))
+(defparameter *d3-fev-value* (make-array 64 :element-type 'u64 :initial-element 0))
+(defparameter *d3-fev-event* (make-array 64 :element-type 'u64 :initial-element 0))
+(defparameter *d3-fev-used* (make-array 64 :element-type 'u8 :initial-element 0))
+
 (defun d3-reset ()
   "the bridge's state cleared at a boot: the refusals, the objects (their memory is reset with the title's), the reference
    and the swap chain (the reference and abstract states are made once). Called by the dispatch's reset (nt/dispatch.lisp)."
   (dotimes (i +d3-nref+) (setf (aref *d3-refused* i) 0 (aref *d3-said* i) 0))
   (dotimes (k +d3-kinds+) (setf (aref *d3-vts* k) 0))
   (dotimes (i 16) (setf (aref *d3-bufh* i) 0 (aref *d3-bufobj* i) 0))
+  (dotimes (i +d3-fev-max+) (setf (aref *d3-fev-used* i) 0))
   (setq *d3-chunk-next* 0 *d3-chunk-end* 0 *d3-dev* 0 *d3-ndev* 0 *d3-adapter* 0
         *d3-sc* 0 *d3-sc-d1* 0 *d3-sc-hwnd* 0 *d3-sc-idx* 0 *d3-sc-windowed* 1 *d3-presents* 0 *d3-shown* 0
         *d3-d11dev* 0 *d3-d11ctx* 0 *d3-on12* 0 *d3-dxgidev* 0 *d3-latency* 3 *d3-d11-level* 0 *d3-d11-flags* 0)
