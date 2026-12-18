@@ -1,11 +1,11 @@
-/* kern.inc - an independent loop's body as a GPU kernel: grvkern's graph of it, its calls inlined
+/* kern.inc - an independent loop's body as a multi-target GPU kernel: kernplan's graph of it, its calls inlined
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Included by lower.c, after the workers' plan (docs/ctil.md, "Independent loops", "GPU kernels").
  *
- * With a calibrated GPU (--gpu-plan) plancore may plan an independent loop +PLNK-GPU+: its body as a kernel,
- * one invocation an iteration, that grvkern (tools/ctil/src/grvkern.lisp) compiles to SPIR-V. This file walks
- * the body into grvkern's graph (the RVSDG of src/isel/grv.lisp):
+ * With a calibrated GPU (--gpu-plan) or --multi-target, plancore may plan an independent loop +PLNK-GPU+: its body
+ * as a kernel, one invocation an iteration, that kernplan (tools/ctil/src/kernplan.lisp) compiles across all proved
+ * compute targets in *KERN-TARGETS*. This file walks the body into kernplan's graph (the RVSDG of src/core/grv.lisp):
  *
  *   - a call of a function of the program is inlined: its parameters are bound to the arguments with the
  *     types of the specialisation the C lowering made for such arguments (kn_spec), and its body is walked in
@@ -28,12 +28,12 @@
  *     on the CPU, which traps as the C does (gpudisp.c's ctil_gpu_for). A check the C proved away costs the
  *     kernel a compare, never a different answer.
  *
- * The walk runs twice: first to learn the buffers and the parameters, and whether grvkern takes the body (the
+ * The walk runs twice: first to learn the buffers and the parameters, and whether kernplan takes the body (the
  * facts plancore prices, kn_inspect), then with their final words for the kernel itself (kn_emit). A walk that
  * meets what it cannot lower says why (--plan-debug and the GPU's refusal print it); the loop stays on the
  * CPU. */
 
-/* ---- grvkern's entries (tools/ctil/src/grvkern.lisp) ------------------------------------------------------ */
+/* ---- kernplan's entries (tools/ctil/src/kernplan.lisp) ----------------------------------------------------- */
 
 enum {
 	GRVK_TY_U32 = 1,
@@ -68,8 +68,8 @@ enum {
 #define GRVK_ATOMIC_OR 2u
 #define KN_TRAP_BIT UINT32_C(0x80000000) /* of the counter word: an iteration failed a check (gpudisp.c) */
 
-/* the entry NAME of grvkern, or NULL in a ctil built without it (ctil1, ctil2); the names asked are few */
-static const struct ctil_engine_entry *grvk_entry(const char *name)
+/* the entry NAME of kernplan, or NULL in a ctil built without it (ctil1, ctil2); the names asked are few */
+static const struct ctil_engine_entry *kern_entry(const char *name)
 {
 	static const char *seen[64];
 	static const struct ctil_engine_entry *found[64];
@@ -79,7 +79,7 @@ static const struct ctil_engine_entry *grvk_entry(const char *name)
 		if (seen[i] == name || !strcmp(seen[i], name))
 			return found[i];
 	for (i = 0; ctil_engines[i]; i++)
-		if (!strcmp(ctil_engines[i]->name, "GRVKERN"))
+		if (!strcmp(ctil_engines[i]->name, "KERNPLAN"))
 			for (k = 0; k < ctil_engines[i]->n; k++)
 				if (!strcmp(ctil_engines[i]->entries[k].name, name)) {
 					if (nseen < 64)
@@ -89,12 +89,31 @@ static const struct ctil_engine_entry *grvk_entry(const char *name)
 	return NULL;
 }
 
-static uint64_t grvk_call(const char *name, const uint64_t *a)
+static uint64_t kern_call(const char *name, const uint64_t *a)
 {
-	const struct ctil_engine_entry *e = grvk_entry(name);
+	const struct ctil_engine_entry *e = kern_entry(name);
 	if (!e)
-		ctil_error(ABSENT, "the grvkern engine has no entry %s", name);
+		ctil_error(ABSENT, "the kernplan engine has no entry %s", name);
 	return e->call(a);
+}
+
+static uint32_t kern_q(const char *name, uint64_t a0, uint64_t a1)
+{
+	uint64_t a[8];
+	a[0] = a0, a[1] = a1, a[2] = a[3] = a[4] = a[5] = a[6] = a[7] = 0;
+	return (uint32_t)kern_call(name, a);
+}
+
+static void kern_target_name(uint32_t tid, char *buf, size_t cap)
+{
+	size_t i = 0;
+	while (i + 1u < cap) {
+		uint32_t ch = kern_q("KERN-TARGET-NAME-BYTE", tid, (uint64_t)i);
+		if (!ch)
+			break;
+		buf[i++] = (char)ch;
+	}
+	buf[i] = '\0';
 }
 
 /* ---- the walk's values --------------------------------------------------------------------------------------- */
@@ -102,7 +121,7 @@ static uint64_t grvk_call(const char *name, const uint64_t *a)
 #define KN_VARS 1024   /* variables in scope at once, the inlined functions' included */
 #define KN_EXITS 128   /* BLOCKs and loops' end tags in scope at once */
 #define KN_CALLS 64    /* inlined calls nested */
-#define KN_CARRY 224   /* values a γ or θ carries (grvkern: 239 a θ, 240 a γ) */
+#define KN_CARRY 224   /* values a γ or θ carries (kernplan: 239 a θ, 240 a γ) */
 
 enum { KV_NIL, KV_BOOL, KV_INT, KV_F32, KV_ARR, KV_OBJ, KV_BOT };
 
@@ -224,15 +243,15 @@ static uint32_t kg(kctx *k, const char *name, uint64_t a0, uint64_t a1, uint64_t
 	if (k->dry || k->failed)
 		return 0;
 	a[0] = a0, a[1] = a1, a[2] = a2, a[3] = a3, a[4] = a[5] = a[6] = a[7] = 0;
-	return (uint32_t)grvk_call(name, a);
+	return (uint32_t)kern_call(name, a);
 }
 
-static uint32_t kc32(kctx *k, uint32_t v) { return kg(k, "GRVK-CONST", v, GRVK_TY_U32, 0, 0); }
-static uint32_t kcb(kctx *k, int b) { return kg(k, "GRVK-CONST", b ? 1u : 0u, GRVK_TY_BOOL, 0, 0); }
-static uint32_t kc64(kctx *k, uint64_t v) { return kg(k, "GRVK-CONST64", v, 0, 0, 0); }
-static uint32_t kop1(kctx *k, uint32_t op, uint32_t a) { return kg(k, "GRVK-OP", op, a, 0, 0); }
-static uint32_t kop2(kctx *k, uint32_t op, uint32_t a, uint32_t b) { return kg(k, "GRVK-OP", op, a, b, 0); }
-static uint32_t kop3(kctx *k, uint32_t op, uint32_t a, uint32_t b, uint32_t c) { return kg(k, "GRVK-OP", op, a, b, c); }
+static uint32_t kc32(kctx *k, uint32_t v) { return kg(k, "KERN-CONST", v, GRVK_TY_U32, 0, 0); }
+static uint32_t kcb(kctx *k, int b) { return kg(k, "KERN-CONST", b ? 1u : 0u, GRVK_TY_BOOL, 0, 0); }
+static uint32_t kc64(kctx *k, uint64_t v) { return kg(k, "KERN-CONST64", v, 0, 0, 0); }
+static uint32_t kop1(kctx *k, uint32_t op, uint32_t a) { return kg(k, "KERN-OP", op, a, 0, 0); }
+static uint32_t kop2(kctx *k, uint32_t op, uint32_t a, uint32_t b) { return kg(k, "KERN-OP", op, a, b, 0); }
+static uint32_t kop3(kctx *k, uint32_t op, uint32_t a, uint32_t b, uint32_t c) { return kg(k, "KERN-OP", op, a, b, c); }
 
 /* the constant boolean B */
 static kval kn_kbool(kctx *k, int b)
@@ -647,8 +666,8 @@ static int kn_scalar(kctx *k, int kind, L sym, L sname, int slot, lt *t, const c
 static uint32_t kn_param(kctx *k, uint32_t w)
 {
 	if (k->pass == 1 || !k->gi->spill)
-		return kg(k, "GRVK-PARAM", w, 0, 0, 0);
-	return kg(k, "GRVK-LOAD", 0, kc32(k, (w - 1u) * 4u), 0, 0);
+		return kg(k, "KERN-PARAM", w, 0, 0, 0);
+	return kg(k, "KERN-LOAD", 0, kc32(k, (w - 1u) * 4u), 0, 0);
 }
 
 /* the first word of the parameters of the scalars, then the buffers' offsets */
@@ -803,7 +822,7 @@ static int kn_carried(kctx *k, L forms, int *carry, L form)
 		if (!k->vars[i].pseudo && pg_member(k->vars[i].sym, setqs) &&
 		    (k->vars[i].v.k == KV_INT || k->vars[i].v.k == KV_BOOL || k->vars[i].v.k == KV_F32)) {
 			if (n >= KN_CARRY - 2)
-				return kn_fail(k, form, "more variables assigned in a branch or loop than grvkern carries", 0), 0;
+				return kn_fail(k, form, "more variables assigned in a branch or loop than kernplan carries", 0), 0;
 			carry[n++] = i;
 		}
 	for (e = 0; e < k->nexits; e++) {
@@ -811,7 +830,7 @@ static int kn_carried(kctx *k, L forms, int *carry, L form)
 		if (x->frame != k->frame || !pg_member(x->name, x->go ? gos : rfs))
 			continue;
 		if (n >= KN_CARRY - 3)
-			return kn_fail(k, form, "more variables assigned in a branch or loop than grvkern carries", 0), 0;
+			return kn_fail(k, form, "more variables assigned in a branch or loop than kernplan carries", 0), 0;
 		carry[n++] = x->flag;
 		if (x->res >= 0)
 			carry[n++] = x->res;
@@ -911,7 +930,7 @@ static uint32_t kn_rty(kval r)
 
 /* ---- γ and θ ------------------------------------------------------------------------------------------------- */
 
-static void kn_stage(kctx *k, uint32_t i, uint32_t node) { (void)kg(k, "GRVK-STAGE", i, node, 0, 0); }
+static void kn_stage(kctx *k, uint32_t i, uint32_t node) { (void)kg(k, "KERN-STAGE", i, node, 0, 0); }
 
 /* variable X's value is NODE, out of a γ or θ: any of its type's (its representation's) */
 static void kn_merged(kctx *k, kvar *x, uint32_t node)
@@ -937,7 +956,7 @@ static void kn_out_carry(kctx *k, uint32_t node, const int *carry, int n, uint32
 	int i;
 	for (i = 0; i < n; i++) {
 		kvar *x = &k->vars[carry[i]];
-		kn_merged(k, x, kg(k, "GRVK-OUT", node, at + (uint32_t)i, kn_vty(x), 0));
+		kn_merged(k, x, kg(k, "KERN-OUT", node, at + (uint32_t)i, kn_vty(x), 0));
 	}
 }
 
@@ -972,7 +991,7 @@ static kval kn_if(kctx *k, L form, int want, int modw)
 	}
 	rk = want ? kn_kind(k, elsef, modw) : kv_mk(KV_NIL);
 	at = want && kn_rty(rk) ? 1u : 0u;
-	(void)kg(k, "GRVK-GAMMA-OPEN", 0, 0, 0, 0);
+	(void)kg(k, "KERN-GAMMA-OPEN", 0, 0, 0, 0);
 	{
 		kval saved[KN_CARRY];
 		for (i = 0; i < n; i++)
@@ -985,7 +1004,7 @@ static kval kn_if(kctx *k, L form, int want, int modw)
 				kn_stage(k, 0, kn_as(k, tv, rk));
 		}
 		kn_stage_carry(k, carry, n, at);
-		(void)kg(k, "GRVK-GAMMA-SPLIT", at + (uint32_t)n, 0, 0, 0);
+		(void)kg(k, "KERN-GAMMA-SPLIT", at + (uint32_t)n, 0, 0, 0);
 		for (i = 0; i < n; i++)
 			k->vars[carry[i]].v = saved[i];
 	}
@@ -997,7 +1016,7 @@ static kval kn_if(kctx *k, L form, int want, int modw)
 		kn_stage(k, 0, kn_as(k, ev, rk));
 	}
 	kn_stage_carry(k, carry, n, at);
-	g = kg(k, "GRVK-GAMMA-CLOSE", pred, at + (uint32_t)n, 0, 0);
+	g = kg(k, "KERN-GAMMA-CLOSE", pred, at + (uint32_t)n, 0, 0);
 	kn_out_carry(k, g, carry, n, at);
 	if (!want)
 		return r;
@@ -1006,7 +1025,7 @@ static kval kn_if(kctx *k, L form, int want, int modw)
 	if (!at)
 		return rk;
 	r = rk;
-	r.id = kg(k, "GRVK-OUT", g, 0, kn_rty(rk), 0);
+	r.id = kg(k, "KERN-OUT", g, 0, kn_rty(rk), 0);
 	r.kc = 0;
 	return r;
 }
@@ -1025,7 +1044,7 @@ static kval kn_guard(kctx *k, uint32_t pred, L forms, int want, int modw, L form
 	for (i = 0; i < n; i++)
 		saved[i] = k->vars[carry[i]].v;
 	run = kop1(k, GRVK_OP_BNOT, pred); /* the γ's predicate, made around it */
-	(void)kg(k, "GRVK-GAMMA-OPEN", 0, 0, 0, 0);
+	(void)kg(k, "KERN-GAMMA-OPEN", 0, 0, 0, 0);
 	v = kn_progn(k, forms, want, modw);
 	if (want)
 		rk = v.k == KV_BOT ? kv_mk(KV_NIL) : v;
@@ -1033,7 +1052,7 @@ static kval kn_guard(kctx *k, uint32_t pred, L forms, int want, int modw, L form
 	if (at)
 		kn_stage(k, 0, kn_as(k, v, rk));
 	kn_stage_carry(k, carry, n, at);
-	(void)kg(k, "GRVK-GAMMA-SPLIT", at + (uint32_t)n, 0, 0, 0);
+	(void)kg(k, "KERN-GAMMA-SPLIT", at + (uint32_t)n, 0, 0, 0);
 	{
 		kval now[KN_CARRY];
 		for (i = 0; i < n; i++)
@@ -1044,13 +1063,13 @@ static kval kn_guard(kctx *k, uint32_t pred, L forms, int want, int modw, L form
 		for (i = 0; i < n; i++)
 			k->vars[carry[i]].v = now[i];
 	}
-	g = kg(k, "GRVK-GAMMA-CLOSE", run, at + (uint32_t)n, 0, 0);
+	g = kg(k, "KERN-GAMMA-CLOSE", run, at + (uint32_t)n, 0, 0);
 	kn_out_carry(k, g, carry, n, at);
 	if (v.k == KV_BOT) /* the forms leave, and the other arm is taken only when an exit was */
 		return v;
 	if (!at)
 		return rk;
-	rk.id = kg(k, "GRVK-OUT", g, 0, kn_rty(rk), 0);
+	rk.id = kg(k, "KERN-OUT", g, 0, kn_rty(rk), 0);
 	rk.kc = 0;
 	return rk;
 }
@@ -1062,10 +1081,10 @@ static uint32_t kn_theta_open(kctx *k, const int *carry, int n, uint32_t at, uin
 	uint32_t reg;
 	int i;
 	kn_stage_carry(k, carry, n, at);
-	reg = kg(k, "GRVK-THETA-OPEN", nall, 0, 0, 0);
+	reg = kg(k, "KERN-THETA-OPEN", nall, 0, 0, 0);
 	for (i = 0; i < n; i++) {
 		kvar *x = &k->vars[carry[i]];
-		kn_merged(k, x, kg(k, "GRVK-ARG", reg, at + (uint32_t)i, kn_vty(x), 0));
+		kn_merged(k, x, kg(k, "KERN-ARG", reg, at + (uint32_t)i, kn_vty(x), 0));
 	}
 	return reg;
 }
@@ -1076,7 +1095,7 @@ static void kn_theta_close(kctx *k, uint32_t reg, const int *carry, int n, uint3
 	uint32_t th;
 	kn_stage_carry(k, carry, n, at);
 	kn_stage(k, nall, cont);
-	th = kg(k, "GRVK-THETA-CLOSE", reg, nall, 0, 0);
+	th = kg(k, "KERN-THETA-CLOSE", reg, nall, 0, 0);
 	kn_out_carry(k, th, carry, n, at);
 }
 
@@ -1294,7 +1313,7 @@ static kval kn_dotimes(kctx *k, L form, int want, int modw)
 		for (i = 1; i <= n; i++)
 			before[i] = k->vars[carry[i]].v;
 		pos = kop2(k, w64 ? GRVK_OP_ULT64 : GRVK_OP_ULT, w64 ? kc64(k, 0) : kc32(k, 0), cnt);
-		(void)kg(k, "GRVK-GAMMA-OPEN", 0, 0, 0, 0);
+		(void)kg(k, "KERN-GAMMA-OPEN", 0, 0, 0, 0);
 		reg = kn_theta_open(k, carry, n + 1, 0, (uint32_t)n + 1u);
 		k->vars[vi].pseudo = 0;
 		(void)kn_progn(k, body, 0, 0);
@@ -1309,11 +1328,11 @@ static kval kn_dotimes(kctx *k, L form, int want, int modw)
 			kn_theta_close(k, reg, carry, n + 1, 0, (uint32_t)n + 1u, cont);
 		}
 		kn_stage_carry(k, carry + 1, n, 0);
-		(void)kg(k, "GRVK-GAMMA-SPLIT", (uint32_t)n, 0, 0, 0);
+		(void)kg(k, "KERN-GAMMA-SPLIT", (uint32_t)n, 0, 0, 0);
 		for (i = 1; i <= n; i++)
 			k->vars[carry[i]].v = before[i];
 		kn_stage_carry(k, carry + 1, n, 0);
-		g = kg(k, "GRVK-GAMMA-CLOSE", pos, (uint32_t)n, 0, 0);
+		g = kg(k, "KERN-GAMMA-CLOSE", pos, (uint32_t)n, 0, 0);
 		kn_out_carry(k, g, carry + 1, n, 0);
 	}
 	/* the counter and the exit leave scope */
@@ -1612,12 +1631,12 @@ static kval kn_elem(kctx *k, L arrf, L idxf, int write, L valf, const kval *val,
 		lt *et = b->elem_t;
 		if (b->elem_bytes == 8) {
 			uint32_t lo_a = kop2(k, GRVK_OP_ADD, off, kop2(k, GRVK_OP_SHL, ix, kc32(k, 3)));
-			uint32_t lo = kg(k, "GRVK-LOAD", 0, lo_a, 0, 0);
-			uint32_t hi = kg(k, "GRVK-LOAD", 0, kop2(k, GRVK_OP_ADD, lo_a, kc32(k, 4)), 0, 0);
+			uint32_t lo = kg(k, "KERN-LOAD", 0, lo_a, 0, 0);
+			uint32_t hi = kg(k, "KERN-LOAD", 0, kop2(k, GRVK_OP_ADD, lo_a, kc32(k, 4)), 0, 0);
 			return kv_int(kop2(k, GRVK_OP_PACK64, lo, hi), 1, et->sgn, et->bits, 1);
 		}
 		if (b->write || b->elem_bytes == 4) {
-			uint32_t w = kg(k, "GRVK-LOAD", 0, kop2(k, GRVK_OP_ADD, off, kop2(k, GRVK_OP_SHL, ix, kc32(k, 2))), 0, 0);
+			uint32_t w = kg(k, "KERN-LOAD", 0, kop2(k, GRVK_OP_ADD, off, kop2(k, GRVK_OP_SHL, ix, kc32(k, 2))), 0, 0);
 			if (b->is_float) {
 				v = kv_mk(KV_F32);
 				v.id = w;
@@ -1633,7 +1652,7 @@ static kval kn_elem(kctx *k, L arrf, L idxf, int write, L valf, const kval *val,
 			uint32_t wi = kop2(k, GRVK_OP_SHR, ix, kc32(k, (uint32_t)sh));
 			uint32_t lane = kop2(k, GRVK_OP_AND, ix, kc32(k, b->elem_bytes == 1 ? 3u : 1u));
 			uint32_t bit = kop2(k, GRVK_OP_SHL, lane, kc32(k, b->elem_bytes == 1 ? 3u : 4u));
-			uint32_t w = kg(k, "GRVK-LOAD", 0, kop2(k, GRVK_OP_ADD, off, kop2(k, GRVK_OP_SHL, wi, kc32(k, 2))), 0, 0);
+			uint32_t w = kg(k, "KERN-LOAD", 0, kop2(k, GRVK_OP_ADD, off, kop2(k, GRVK_OP_SHL, wi, kc32(k, 2))), 0, 0);
 			uint32_t raw = kop2(k, GRVK_OP_SHR, w, bit);
 			if (et->k == LT_BOOL)
 				return kv_bool(kop2(k, GRVK_OP_NE, kop2(k, GRVK_OP_AND, raw, kc32(k, 0xFFu)), kc32(k, 0)));
@@ -1659,13 +1678,13 @@ static kval kn_elem(kctx *k, L arrf, L idxf, int write, L valf, const kval *val,
 		if (b->elem_bytes == 8) {
 			uint32_t x = kn_n64(k, v);
 			addr = kop2(k, GRVK_OP_ADD, off, kop2(k, GRVK_OP_SHL, ix, kc32(k, 3)));
-			(void)kg(k, "GRVK-STORE", 0, addr, kop1(k, GRVK_OP_TRUNC64, x), 0);
-			(void)kg(k, "GRVK-STORE", 0, kop2(k, GRVK_OP_ADD, addr, kc32(k, 4)), kop1(k, GRVK_OP_HI64, x), 0);
+			(void)kg(k, "KERN-STORE", 0, addr, kop1(k, GRVK_OP_TRUNC64, x), 0);
+			(void)kg(k, "KERN-STORE", 0, kop2(k, GRVK_OP_ADD, addr, kc32(k, 4)), kop1(k, GRVK_OP_HI64, x), 0);
 			return v;
 		}
 		store = v.k == KV_F32 ? v.id : kn_n32(k, v);
 		addr = kop2(k, GRVK_OP_ADD, off, kop2(k, GRVK_OP_SHL, ix, kc32(k, 2)));
-		(void)kg(k, "GRVK-STORE", 0, addr, store, 0);
+		(void)kg(k, "KERN-STORE", 0, addr, store, 0);
 		return v;
 	}
 }
@@ -2852,14 +2871,14 @@ static void kn_init(kctx *k, fctx *c, gpu_loop_info *gi, int pass)
 	k->fenv = c->fenv;
 }
 
-/* BODY, the iteration of LVAR (of type IT) of the loop, as grvkern's graph: invocation GID runs iteration GID
+/* BODY, the iteration of LVAR (of type IT) of the loop, as kernplan's graph: invocation GID runs iteration GID
  * when it is below the count (parameter word 0); the first of each work group counts the group in the counter
  * word (word 0 of the storage), and an iteration that traps sets the counter's bit 31 */
 static int kn_walk(kctx *k, L lvar, lt *it, L body)
 {
 	uint32_t is_l0, gid, inb;
 	int i;
-	(void)kg(k, "GRVK-RESET", 0, 0, 0, 0);
+	(void)kg(k, "KERN-RESET", 0, 0, 0, 0);
 	if (k->pass == 2) {
 		/* the parameters first, in region 0: past 16 words they are loads */
 		for (i = 0; i < k->gi->nscalars; i++)
@@ -2867,16 +2886,16 @@ static int kn_walk(kctx *k, L lvar, lt *it, L body)
 		for (i = 0; i < k->gi->nbufs; i++)
 			(void)kn_buf_off(k, i);
 	}
-	is_l0 = kop2(k, GRVK_OP_EQ, kg(k, "GRVK-LID", 0, 0, 0, 0), kc32(k, 0));
-	(void)kg(k, "GRVK-GAMMA-OPEN", 0, 0, 0, 0);
-	(void)kg(k, "GRVK-ATOMIC", 0, 0, kc32(k, 0), kc32(k, 1));
-	(void)kg(k, "GRVK-GAMMA-SPLIT", 0, 0, 0, 0);
-	(void)kg(k, "GRVK-GAMMA-CLOSE", is_l0, 0, 0, 0);
-	gid = kop2(k, GRVK_OP_ADD, kop2(k, GRVK_OP_MUL, kg(k, "GRVK-GID", 0, 0, 0, 0), kg(k, "GRVK-PARAM", 1, 0, 0, 0)),
-		   kg(k, "GRVK-LID", 0, 0, 0, 0));
+	is_l0 = kop2(k, GRVK_OP_EQ, kg(k, "KERN-LID", 0, 0, 0, 0), kc32(k, 0));
+	(void)kg(k, "KERN-GAMMA-OPEN", 0, 0, 0, 0);
+	(void)kg(k, "KERN-ATOMIC", 0, 0, kc32(k, 0), kc32(k, 1));
+	(void)kg(k, "KERN-GAMMA-SPLIT", 0, 0, 0, 0);
+	(void)kg(k, "KERN-GAMMA-CLOSE", is_l0, 0, 0, 0);
+	gid = kop2(k, GRVK_OP_ADD, kop2(k, GRVK_OP_MUL, kg(k, "KERN-GID", 0, 0, 0, 0), kg(k, "KERN-PARAM", 1, 0, 0, 0)),
+		   kg(k, "KERN-LID", 0, 0, 0, 0));
 	k->gid_id = gid;
-	inb = kop2(k, GRVK_OP_ULT, gid, kg(k, "GRVK-PARAM", 0, 0, 0, 0));
-	(void)kg(k, "GRVK-GAMMA-OPEN", 0, 0, 0, 0);
+	inb = kop2(k, GRVK_OP_ULT, gid, kg(k, "KERN-PARAM", 0, 0, 0, 0));
+	(void)kg(k, "KERN-GAMMA-OPEN", 0, 0, 0, 0);
 	k->trap = kn_pseudo(k, kv_bool(kcb(k, 0)), lvar);
 	/* the iteration's index, below the count (of IT's bits) */
 	if (kn_bind(k, lvar, kv_int(gid, 0, 0, it->k == LT_INT && it->bits < 32 ? it->bits : 32, 1), it, 1, 0, lvar) < 0)
@@ -2884,51 +2903,62 @@ static int kn_walk(kctx *k, L lvar, lt *it, L body)
 	(void)kn_progn(k, body, 0, 0);
 	if (k->failed)
 		return 0;
-	(void)kg(k, "GRVK-GAMMA-OPEN", 0, 0, 0, 0);
-	(void)kg(k, "GRVK-ATOMIC", GRVK_ATOMIC_OR, 0, kc32(k, 0), kc32(k, KN_TRAP_BIT));
-	(void)kg(k, "GRVK-GAMMA-SPLIT", 0, 0, 0, 0);
-	(void)kg(k, "GRVK-GAMMA-CLOSE", k->vars[k->trap].v.id, 0, 0, 0);
-	(void)kg(k, "GRVK-GAMMA-SPLIT", 0, 0, 0, 0);
-	(void)kg(k, "GRVK-GAMMA-CLOSE", inb, 0, 0, 0);
+	(void)kg(k, "KERN-GAMMA-OPEN", 0, 0, 0, 0);
+	(void)kg(k, "KERN-ATOMIC", GRVK_ATOMIC_OR, 0, kc32(k, 0), kc32(k, KN_TRAP_BIT));
+	(void)kg(k, "KERN-GAMMA-SPLIT", 0, 0, 0, 0);
+	(void)kg(k, "KERN-GAMMA-CLOSE", k->vars[k->trap].v.id, 0, 0, 0);
+	(void)kg(k, "KERN-GAMMA-SPLIT", 0, 0, 0, 0);
+	(void)kg(k, "KERN-GAMMA-CLOSE", inb, 0, 0, 0);
 	return !k->failed;
 }
 
-/* grvkern compiles the graph: its words, or 0 with the walk failed */
-static uint32_t kn_compile(kctx *k, L form)
+/* kernplan compiles the graph for target TID: its blob's u32 words, or 0 (when REQUIRED, records the failure) */
+static uint32_t kn_compile_target(kctx *k, L form, uint32_t tid, int required)
 {
 	/* Under --multi-target (without --gpu-plan/--gpu-cal), keep the SPIR-V workgroup SpecId 0 default
 	 * machine-independent (64); runtime gpudisp overrides SpecId 0 to the runtime device's probed wg_size. */
 	uint32_t wg = (ctil_opt.multi_target && !ctil_opt.gpu_plan) ? 64u : gpu_cal_wg_size;
-	uint32_t w = kg(k, "GRVK-COMPILE", 1, wg, 0, 0);
-	if (!w || kg(k, "GRVK-WHY", 0, 0, 0, 0)) {
-		kn_fail(k, form, fmt("grvkern refused the graph (why %u, kind %u)", kg(k, "GRVK-WHY", 0, 0, 0, 0),
-				     kg(k, "GRVK-WHY-KIND", 0, 0, 0, 0)), 0);
+	uint32_t w = kg(k, "KERN-COMPILE-TARGET", tid, 1, wg, 0);
+	if (!w || kg(k, "KERN-WHY", 0, 0, 0, 0)) {
+		if (required)
+			kn_fail(k, form, fmt("kernplan refused the graph (why %u, kind %u)",
+					     kg(k, "KERN-WHY", 0, 0, 0, 0),
+					     kg(k, "KERN-WHY-KIND", 0, 0, 0, 0)), 0);
 		return 0;
 	}
 	return w;
 }
 
 /* the facts of the GPU of the independent loop FORM of LVAR (type IT) and BODY, into GI: its buffers and
- * parameters, PLNK_FLAG_KERNEL when grvkern takes the body (with PLNK_FLAG_INT64 when it needs 64-bit
- * integers), else PLNK_FLAG_NO_KERNEL and why. Nothing when neither calibrated nor --multi-target. */
+ * parameters, PLNK_FLAG_KERNEL when kernplan compiles the required target (with PLNK_FLAG_INT64 when it needs
+ * 64-bit integers), else PLNK_FLAG_NO_KERNEL and why. Nothing when neither calibrated nor --multi-target. */
 static void kn_inspect(fctx *c, L form, L lvar, lt *it, L body, gpu_loop_info *gi)
 {
 	kctx *k;
 	int i, local = 0, written = 0;
-	uint32_t wcnt = 0;
+	uint32_t nt, t, req_tid = 0, wcnt = 0;
 	memset(gi, 0, sizeof *gi);
 	if (!plan_gpu_ok() && !ctil_opt.multi_target)
 		return;
-	if (!grvk_entry("GRVK-RESET")) {
+	if (!kern_entry("KERN-RESET") || !kern_entry("KERN-TARGET-COUNT")) {
 		gi->flags |= PLNK_FLAG_NO_KERNEL;
-		gi->why = "this ctil has no grvkern (the third stage's has)";
+		gi->why = "this ctil has no kernplan (the third stage's has)";
 		gi->why_form = form;
 		return;
 	}
+	nt = kern_q("KERN-TARGET-COUNT", 0, 0);
+	if (nt > GPU_MAX_TARGETS)
+		nt = GPU_MAX_TARGETS;
+	for (t = 0; t < nt; t++) {
+		kern_target_name(t, gi->target_name[t], sizeof gi->target_name[t]);
+		if (kern_q("KERN-TARGET-REQUIRED", t, 0))
+			req_tid = t;
+	}
+	gi->ntargets = (int)nt;
 	k = kn_alloc(sizeof *k);
 	kn_init(k, c, gi, 1);
 	if (kn_walk(k, lvar, it, body))
-		wcnt = kn_compile(k, form);
+		wcnt = kn_compile_target(k, form, req_tid, 1);
 	for (i = 0; i < gi->nbufs; i++) {
 		local |= gi->bufs[i].kind == KB_LOCAL;
 		written |= gi->bufs[i].write;
@@ -2941,162 +2971,103 @@ static void kn_inspect(fctx *c, L form, L lvar, lt *it, L body, gpu_loop_info *g
 		gi->why_form = k->why_form;
 	} else {
 		gi->flags |= PLNK_FLAG_KERNEL;
-		if (kg(k, "GRVK-INT64-P", 0, 0, 0, 0))
+		if (kg(k, "KERN-INT64-P", 0, 0, 0, 0))
 			gi->flags |= PLNK_FLAG_INT64;
 	}
-	gi->spill = 2 + gi->scalar_words + gi->nbufs > 16;
-	/* its identity, for a calibration's measures of it (--gpu-cal) or runtime dynamic passplan (--multi-target):
-	 * the key of the words kn_emit would give (the second walk's, with the parameters' final places) */
+	{
+		uint32_t req_mp = kern_q("KERN-TARGET-MAX-PARAMS", req_tid, 0);
+		gi->spill = 2 + gi->scalar_words + gi->nbufs > (int)req_mp;
+	}
+	/* Per-target keys & eligibility for calibration (--gpu-cal) and runtime passplan (--multi-target):
+	 * each target in *KERN-TARGETS* is compiled uniformly with its declared max push parameter budget. */
 	if (!k->failed && wcnt && (gpu_cal_nkernels > 0 || gpu_cal_nslots > 0 || ctil_opt.multi_target)) {
-		if (gpu_cal_nkernels > 0 || ctil_opt.multi_target) {
-			kctx *k2 = kn_alloc(sizeof *k2);
-			uint32_t w2;
-			kn_init(k2, c, gi, 2);
-			if (kn_walk(k2, lvar, it, body) && (w2 = kn_compile(k2, form)) != 0) {
-				uint32_t *w = kn_alloc((size_t)w2 * sizeof *w), j;
-				for (j = 0; j < w2; j++)
-					w[j] = kg(k2, "GRVK-WORD", j, 0, 0, 0);
-				gi->key = ctil_gpu_kernel_key(w, w2);
+		int saved_spill = gi->spill;
+		for (t = 0; t < nt; t++) {
+			uint32_t mp = kern_q("KERN-TARGET-MAX-PARAMS", t, 0);
+			int req = kern_q("KERN-TARGET-REQUIRED", t, 0) != 0;
+			kctx *kt;
+			uint32_t tw;
+			if (!req && gpu_cal_nslots == 0 && !ctil_opt.multi_target)
+				continue;
+			kt = kn_alloc(sizeof *kt);
+			gi->spill = (2 + gi->scalar_words + gi->nbufs > (int)mp);
+			kn_init(kt, c, gi, 2);
+			if (kn_walk(kt, lvar, it, body) && (tw = kn_compile_target(kt, form, t, 0)) != 0) {
+				uint32_t *w = kn_alloc((size_t)tw * sizeof *w), j;
+				for (j = 0; j < tw; j++)
+					w[j] = kg(kt, "KERN-WORD", j, 0, 0, 0);
+				gi->target_ok[t] = 1;
+				gi->target_key[t] = ctil_gpu_kernel_key(w, tw);
+				if (req)
+					gi->key = gi->target_key[t];
 				free(w);
 			}
-			free(k2);
+			free(kt);
 		}
-		if (gpu_cal_nslots > 0 && grvk_entry("GRVK-COMPILE-RDNA")) {
-			kctx *kr = kn_alloc(sizeof *kr);
-			int saved_spill = gi->spill;
-			uint32_t rcnt;
-			gi->spill = (2 + gi->scalar_words + gi->nbufs > 8);
-			kn_init(kr, c, gi, 2);
-			if (kn_walk(kr, lvar, it, body)) {
-				rcnt = kg(kr, "GRVK-COMPILE-RDNA", 0, 0, 0, 0);
-				if (rcnt && !kg(kr, "GRVK-RDNA-WHY", 0, 0, 0, 0)) {
-					uint32_t vgprs = kg(kr, "GRVK-RDNA-VGPRS", 0, 0, 0, 0);
-					uint32_t sgprs = kg(kr, "GRVK-RDNA-SGPRS", 0, 0, 0, 0);
-					uint32_t *rw = kn_alloc((size_t)(rcnt + 2u) * sizeof *rw), j;
-					rw[0] = 0x52444e32u;
-					rw[1] = (vgprs & 0xFFFFu) | ((sgprs & 0xFFFFu) << 16);
-					for (j = 0; j < rcnt; j++)
-						rw[2u + j] = kg(kr, "GRVK-RDNA-WORD", j, 0, 0, 0);
-					gi->has_rdna = 1;
-					gi->rdna_key = ctil_gpu_kernel_key(rw, rcnt + 2u);
-					free(rw);
-				}
-			}
-			gi->spill = saved_spill;
-			free(kr);
-		}
-		if (gpu_cal_nslots > 0 && grvk_entry("GRVK-COMPILE-SM89")) {
-			kctx *ks = kn_alloc(sizeof *ks);
-			int saved_spill = gi->spill;
-			uint32_t scnt;
-			gi->spill = (2 + gi->scalar_words + gi->nbufs > 16);
-			kn_init(ks, c, gi, 2);
-			if (kn_walk(ks, lvar, it, body)) {
-				scnt = kg(ks, "GRVK-COMPILE-SM89", 0, 0, 0, 0);
-				if (scnt && !kg(ks, "GRVK-SM89-WHY", 0, 0, 0, 0)) {
-					uint32_t gprs = kg(ks, "GRVK-SM89-GPRS", 0, 0, 0, 0);
-					uint32_t *sw = kn_alloc((size_t)(scnt + 2u) * sizeof *sw), j;
-					sw[0] = 0x534d3839u;
-					sw[1] = gprs;
-					for (j = 0; j < scnt; j++)
-						sw[2u + j] = kg(ks, "GRVK-SM89-WORD", j, 0, 0, 0);
-					gi->has_sm89 = 1;
-					gi->sm89_key = ctil_gpu_kernel_key(sw, scnt + 2u);
-					free(sw);
-				}
-			}
-			gi->spill = saved_spill;
-			free(ks);
-		}
+		gi->spill = saved_spill;
 	}
 	free(k);
 }
 
 /* the GPU plan (or machine-independent multi-target runtime passplan) of the independent loop FORM:
- * emits the kernel's words, its buffers' and parameters' descriptors, and either CTIL_GPU_FOR_KERNEL
- * (when multi_target == 0) or a 3-way CTIL_PASSPLAN_PICK switch over serial/lanes, workers, and GPU. */
+ * emits the compiled target blobs from kernplan's declarative target table, its buffers' and parameters'
+ * descriptors, and either CTIL_GPU_FOR_KERNEL (when multi_target == 0) or CTIL_PASSPLAN_PICK. */
 static void kn_emit_core(fctx *c, L form, L lvar, L body, L capt, lt *it, const char *nv, gpu_loop_info *gi,
 			 const pfacts *pf, uint64_t gpu_launch, uint64_t gpu_per, uint64_t gpu_lat, uint64_t cpu_per,
 			 int multi_target, const char *serial_c, int base_ind, int small_plan,
 			 uint64_t cpu_small_mc, uint64_t cpu_wrk_start_mc, uint64_t cpu_wrk_per_mc, uint32_t wrk_avail)
 {
 	char *fname, *ctx, *sname;
-	kctx *k = kn_alloc(sizeof *k);
-	uint32_t wcnt, rcnt = 0, r_vgprs = 0, r_sgprs = 0, scnt = 0, s_gprs = 0, i;
-	int needs_int64, nblobs = 1;
+	uint32_t nt, t, i;
+	int needs_int64 = 0, nblobs = 0, saved_spill = gi->spill;
+	struct {
+		char backend[24];
+		uint32_t tid;
+		uint32_t nwords;
+		uint32_t max_params;
+	} blobs[GPU_MAX_TARGETS];
 	indep_outline(c, form, lvar, body, capt, it, &fname, &ctx, &sname);
-	kn_init(k, c, gi, 2);
-	if (!kn_walk(k, lvar, it, body) || !(wcnt = kn_compile(k, form)))
-		ctil_error(k->why_form != ABSENT ? k->why_form : form, "the GPU kernel of a loop plancore planned on the GPU: %s",
-			   k->why ? k->why : "refused");
-	needs_int64 = (int)kg(k, "GRVK-INT64-P", 0, 0, 0, 0);
+	nt = kern_q("KERN-TARGET-COUNT", 0, 0);
+	if (nt > GPU_MAX_TARGETS)
+		nt = GPU_MAX_TARGETS;
+	for (t = 0; t < nt; t++) {
+		char bname[24];
+		uint32_t mp = kern_q("KERN-TARGET-MAX-PARAMS", t, 0);
+		int req = kern_q("KERN-TARGET-REQUIRED", t, 0) != 0;
+		kctx *kt = kn_alloc(sizeof *kt);
+		uint32_t tw = 0;
+		kern_target_name(t, bname, sizeof bname);
+		gi->spill = (2 + gi->scalar_words + gi->nbufs > (int)mp);
+		kn_init(kt, c, gi, 2);
+		if (!kn_walk(kt, lvar, it, body) || !(tw = kn_compile_target(kt, form, t, req))) {
+			if (req)
+				ctil_error(kt->why_form != ABSENT ? kt->why_form : form,
+					   "the GPU kernel of a loop plancore planned on the GPU (%s): %s", bname,
+					   kt->why ? kt->why : "refused");
+			free(kt);
+			continue;
+		}
+		if (req)
+			needs_int64 = (int)kg(kt, "KERN-INT64-P", 0, 0, 0, 0);
+		if (par_out) {
+			sb_printf(par_out, "static const uint32_t %s_t%u[] = {", fname, t);
+			for (i = 0; i < tw; i++) {
+				if ((i % 8u) == 0)
+					sb_add(par_out, "\n\t");
+				sb_printf(par_out, "0x%08xu%s", kg(kt, "KERN-WORD", i, 0, 0, 0),
+					  i + 1u < tw ? ", " : "");
+			}
+			sb_add(par_out, "};\n");
+		}
+		snprintf(blobs[nblobs].backend, sizeof blobs[nblobs].backend, "%s", bname);
+		blobs[nblobs].tid = t;
+		blobs[nblobs].nwords = tw;
+		blobs[nblobs].max_params = mp;
+		nblobs++;
+		free(kt);
+	}
+	gi->spill = saved_spill;
 	if (par_out) {
-		sb_printf(par_out, "static const uint32_t %s_spv[] = {", fname);
-		for (i = 0; i < wcnt; i++) {
-			if ((i % 8u) == 0)
-				sb_add(par_out, "\n\t");
-			sb_printf(par_out, "0x%08xu%s", kg(k, "GRVK-WORD", i, 0, 0, 0), i + 1u < wcnt ? ", " : "");
-		}
-		sb_add(par_out, "};\n");
-		/* Emit a second machine-independent target blob (GFX10.3 wave32 RDNA2 via SAT-proved grvrdna)
-		 * alongside SPIR-V whenever grvkern provides GRVK-COMPILE-RDNA. Spills params > 8 into binding 0
-		 * to match grvrdna's 8-word push kernarg ABI with zero changes in src/isel/. */
-		if (grvk_entry("GRVK-COMPILE-RDNA")) {
-			kctx *kr = kn_alloc(sizeof *kr);
-			int saved_spill = gi->spill;
-			gi->spill = (2 + gi->scalar_words + gi->nbufs > 8);
-			kn_init(kr, c, gi, 2);
-			if (kn_walk(kr, lvar, it, body)) {
-				rcnt = kg(kr, "GRVK-COMPILE-RDNA", 0, 0, 0, 0);
-				if (rcnt && !kg(kr, "GRVK-RDNA-WHY", 0, 0, 0, 0)) {
-					r_vgprs = kg(kr, "GRVK-RDNA-VGPRS", 0, 0, 0, 0);
-					r_sgprs = kg(kr, "GRVK-RDNA-SGPRS", 0, 0, 0, 0);
-					nblobs++;
-					sb_printf(par_out,
-						  "static const uint32_t %s_rdna[] = {\n\t0x52444e32u, 0x%08xu",
-						  fname, (r_vgprs & 0xFFFFu) | ((r_sgprs & 0xFFFFu) << 16));
-					for (i = 0; i < rcnt; i++) {
-						if (((i + 2u) % 8u) == 0)
-							sb_add(par_out, ",\n\t");
-						else
-							sb_add(par_out, ", ");
-						sb_printf(par_out, "0x%08xu", kg(kr, "GRVK-RDNA-WORD", i, 0, 0, 0));
-					}
-					sb_add(par_out, "};\n");
-				} else {
-					rcnt = 0;
-				}
-			}
-			gi->spill = saved_spill;
-			free(kr);
-		}
-		if (grvk_entry("GRVK-COMPILE-SM89")) {
-			kctx *ks = kn_alloc(sizeof *ks);
-			int saved_spill = gi->spill;
-			gi->spill = (2 + gi->scalar_words + gi->nbufs > 16);
-			kn_init(ks, c, gi, 2);
-			if (kn_walk(ks, lvar, it, body)) {
-				scnt = kg(ks, "GRVK-COMPILE-SM89", 0, 0, 0, 0);
-				if (scnt && !kg(ks, "GRVK-SM89-WHY", 0, 0, 0, 0)) {
-					s_gprs = kg(ks, "GRVK-SM89-GPRS", 0, 0, 0, 0);
-					nblobs++;
-					sb_printf(par_out, "static const uint32_t %s_sm89[] = {\n\t0x534d3839u, 0x%08xu",
-						  fname, s_gprs);
-					for (i = 0; i < scnt; i++) {
-						if (((i + 2u) % 8u) == 0)
-							sb_add(par_out, ",\n\t");
-						else
-							sb_add(par_out, ", ");
-						sb_printf(par_out, "0x%08xu", kg(ks, "GRVK-SM89-WORD", i, 0, 0, 0));
-					}
-					sb_add(par_out, "};\n");
-				} else {
-					scnt = 0;
-				}
-			}
-			gi->spill = saved_spill;
-			free(ks);
-		}
 		if (gi->nscalars > 0) {
 			sb_printf(par_out, "static const struct ctil_gpu_scalar_desc %s_sc[] = {\n", fname);
 			for (i = 0; i < (uint32_t)gi->nscalars; i++) {
@@ -3112,21 +3083,13 @@ static void kn_emit_core(fctx *c, L form, L lvar, L body, L capt, lt *it, const 
 			}
 			sb_add(par_out, "};\n");
 		}
-		sb_printf(par_out,
-			  "static const struct ctil_gpu_kernel_blob %s_blobs[] = {\n"
-			  "\t{ \"vk\", %s_spv, %uu * (uint32_t)sizeof(uint32_t), %du, 1u, 16u }",
-			  fname, fname, wcnt, needs_int64);
-		if (rcnt > 0)
-			sb_printf(par_out,
-				  ",\n\t{ \"amdgpu\", %s_rdna, %uu * (uint32_t)sizeof(uint32_t), %du, 1u, 8u }",
-				  fname, rcnt + 2u, needs_int64);
-		if (scnt > 0)
-			sb_printf(par_out,
-				  ",\n\t{ \"d3dkmt_nv\", %s_sm89, %uu * (uint32_t)sizeof(uint32_t), %du, 1u, 16u }",
-				  fname, scnt + 2u, needs_int64);
-		sb_add(par_out, "\n};\n\n");
+		sb_printf(par_out, "static const struct ctil_gpu_kernel_blob %s_blobs[] = {\n", fname);
+		for (i = 0; i < (uint32_t)nblobs; i++)
+			sb_printf(par_out, "\t{ \"%s\", %s_t%u, %uu * (uint32_t)sizeof(uint32_t), %du, 1u, %uu }%s\n",
+				  blobs[i].backend, fname, blobs[i].tid, blobs[i].nwords, needs_int64,
+				  blobs[i].max_params, i + 1u < (uint32_t)nblobs ? "," : "");
+		sb_add(par_out, "};\n\n");
 	}
-	free(k);
 	emit(c, "{");
 	c->ind++;
 	if (gi->nbufs > 0) {

@@ -310,8 +310,8 @@ and `src/isel/holes.lisp` use), STOKE's MCMC chains
 uses), and MCA's analytic price of a block (`src/isel/mcacore.lisp`, which
 `src/isel/mca.lisp`'s `mca-dag-cost` uses: the x86-64 cover prices each
 candidate with it), the cover's match batch (`src/core/matchcore.lisp` and `src/core/grvcover.lisp`, which
-`src/isel/tile.lisp`'s `batch-match` and cover frontier batching use), the multi-backend GPU kernel compiler engine
-(`tools/ctil/src/grvkern.lisp`, driving the shared RVSDG core in `src/core/grv*.lisp` into `grvspv` for `"vk"` SPIR-V, `grvrdna` for raw Linux `"amdgpu"` GFX10.3 wave32 RDNA2, and `grvsm89` for raw Windows `"d3dkmt_nv"` SM89 Ada SASS),
+`src/isel/tile.lisp`'s `batch-match` and cover frontier batching use), the declarative multi-target GPU kernel compiler engine
+(`tools/ctil/src/kernplan.lisp`, driving the shared RVSDG core in `src/core/grv*.lisp` across all proved compute ISAs in `*KERN-TARGETS*`: `grvspv` for `"vk"` SPIR-V, `grvrdna` for raw Linux `"amdgpu"` GFX10.3 wave32 RDNA2, `grvsm89` for raw Windows `"d3dkmt_nv"` SM89 Ada SASS, `grvadreno` for `"adreno"` Qualcomm ir3, and `grvi915` for `"i915"` Intel Gen9 EU),
 and ctil in Lisp (`tools/btil/README.md`): its heap
 (`tools/ctil/src/heap.lisp`), its reader into the heap (`read.lisp`) and its
 printer (`print.lisp`) and its evaluator (`eval.lisp`, `evprim.lisp`), the engine `ctilcore`. An engine keeps its state in one store
@@ -362,8 +362,8 @@ lowering asks one engine, plancore, for the plan of each independent loop
 there, and the third stage is the one built with the engines' plans. `ctil`
 lowers each engine again, and its C must be the bytes `ctil2` gave (the
 fixed point; `ctil_stages_<engine>`, `tools/ctil/stages.cmake`). The engines
-are lowered with `--recognise` (below); a kit is not yet. `grvkern` is lowered only in stage
-2->3 (after `ctil2` proves `grvspv`'s plans), leaving `ctil1` and `ctil2`
+are lowered with `--recognise` (below); a kit is not yet. `kernplan` is lowered only in stage
+2->3 (after `ctil2` proves each compute target's `core:grv` plans), leaving `ctil1` and `ctil2`
 free of it. The build lists the stage-2/3 engines with each one's C prefix
 and the files it is lowered from (`ctil_engines`, `ctil_engine_prefix_<name>`,
 `ctil_engine_lisp_<name>`).
@@ -793,17 +793,19 @@ and each answer of `--indep-debug`).
 
 With a GPU's prices (`ctil --gpu-plan` calibrates the building machine's GPU; `PLNG-GPU-CAL` gives them from
 Lisp) or via dynamic runtime selection (`ctil_passplan_pick`), plancore may plan an independent loop on a GPU
-(`+PLNK-GPU+`). The body becomes a compute kernel, one invocation an iteration, which `grvkern`
-(`tools/ctil/src/grvkern.lisp`) lowers from the shared arch-neutral RVSDG core (`src/core/grv.lisp`,
-`src/core/grvpass.lisp`, `src/core/grvpeep.lisp`) into multi-target blobs:
+(`+PLNK-GPU+`). The body becomes a compute kernel, one invocation an iteration, which `kernplan`
+(`tools/ctil/src/kernplan.lisp`) lowers from the shared arch-neutral RVSDG core (`src/core/grv.lisp`,
+`src/core/grvpass.lisp`, `src/core/grvpeep.lisp`) across its declarative `*KERN-TARGETS*` table into multi-target blobs:
 
-* **`"vk"` (`grvk-compile` -> `src/isel/grvspv.lisp`):** GLCompute SPIR-V with specialization-constant workgroup
+* **`"vk"` (`src/isel/grvspv.lisp`):** GLCompute SPIR-V with specialization-constant workgroup
   size (`SpecId 0`), dispatched through Vulkan 1.x compute with `DEVICE_LOCAL` VRAM buffers and persistent
   host-visible staging under an OS mutex (`tools/btil/src/gpudisp.c`).
-* **`"amdgpu"` (`grvk-compile-rdna` -> `src/isel/grvrdna.lisp`):** raw Linux AMDGPU DRM ioctl compute on GFX10.3
+* **`"amdgpu"` (`src/isel/grvrdna.lisp`):** raw Linux AMDGPU DRM ioctl compute on GFX10.3
   wave32 RDNA2, compiled via SAT-proved RDNA2 tiles.
-* **`"d3dkmt_nv"` (`grvk-compile-sm89` -> `src/isel/grvsm89.lisp`):** raw Windows NVIDIA D3DKMT compute on SM89
+* **`"d3dkmt_nv"` (`src/isel/grvsm89.lisp`):** raw Windows NVIDIA D3DKMT compute on SM89
   Ada SASS (`grvsm89-compile-static`).
+* **`"adreno"` (`src/isel/grvadreno.lisp`):** raw Qualcomm Adreno ir3 compute, compiled via SAT-proved ir3 tiles.
+* **`"i915"` (`src/isel/grvi915.lisp`):** raw Intel Gen9 EU SIMD16 compute, compiled via SAT-proved EU tiles.
 
 Generated engine C stays machine-independent: each GPU-eligible loop carries its available backend blobs in
 `ctil_gpu_kernel_desc.blobs` (`tools/btil/src/gpudisp.h`). At run time `ctil_passplan_pick` selects among
@@ -864,13 +866,13 @@ same on every machine; with one calibration and one pin it is the same with any 
 (`isel_stokeworkers`, `isel_stokeworkers_w4`). `--plan-debug` says each search's count and why.
 
 The engines' build plans no GPU by default. With `-DXSPE_CTIL_GPU_CAL=FILE` (a calibration), `ctil3` (the third
-stage, the first with grvkern) lowers the engines again with `--gpu-cal FILE` into a fourth stage, `ctil`, the one
+stage, the first with kernplan) lowers the engines again with `--gpu-cal FILE` into a fourth stage, `ctil`, the one
 every other step runs, and `ctil_stages_<engine>` holds the fourth's C to `ctil`'s with the same file: like with
 like, whatever the probes say on another run. The dispatcher runs every
 iteration on one side, so it compares the whole batch on each slot that can run the kernel, and takes the
 cheapest, with the whole batch on the CPU.
 
-The kernel lowering (`tools/btil/src/kern.inc`) walks the body into grvkern's graph:
+The kernel lowering (`tools/btil/src/kern.inc`) walks the body into kernplan's graph:
 
 * A call of a function of the program is inlined, with the types of the specialisation the C lowering made
   for such arguments; a form the C lowered rewritten (a recognised loop) is walked as the C lowered it. A
@@ -890,7 +892,7 @@ The kernel lowering (`tools/btil/src/kern.inc`) walks the body into grvkern's gr
   word; the dispatcher then drops the GPU's results and runs the loop on the CPU, which traps where the C does
   (`trap_fallbacks` of its statistics). The GPU's results are the CPU's, or the CPU's trap.
 
-The walk runs once to learn the kernel's buffers and parameters and whether grvkern takes the body, for
+The walk runs once to learn the kernel's buffers and parameters and whether kernplan takes the body, for
 plancore to price (`+PLNK-FLAG-KERNEL+`, or `+PLNK-FLAG-NO-KERNEL+` and why: `ctil: GPU refused: ...`), and
 again to make the kernel of a loop planned on the GPU. A kernel's calls count in its price as the C's facts
 count them. `ctil --independent gpu` plans on the GPU every loop the price alone keeps off it, to test the

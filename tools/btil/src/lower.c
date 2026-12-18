@@ -6416,11 +6416,11 @@ static uint32_t gpu_cal_wg_size = 0u;
 
 #define GPU_CAL_SLOTS CTIL_GPU_SLOTS_MAX
 #define GPU_CAL_KERNELS 64
+#define GPU_MAX_TARGETS 8
 
 typedef struct {
 	uint32_t index, int64_ok, wg;
-	int is_raw_rdna;
-	int is_raw_nv;
+	char backend[24];
 	uint64_t launch_fs, op_fs, lane_fs, mbps;
 } gpu_cal_slot;
 
@@ -6477,8 +6477,7 @@ static void gpu_cal_probe(struct ctil_gpu_slot *gs, uint32_t *ns, struct ctil_gp
 		c->mbps = gpu_cal_mbps(&gp[i]);
 		c->int64_ok = sl ? sl->int64_ok : 1u;
 		c->wg = gp[i].wg_size ? gp[i].wg_size : (sl ? (sl->wg_size ? sl->wg_size : sl->subgroup_size) : 0u);
-		c->is_raw_rdna = (sl && sl->backend && strcmp(sl->backend, "amdgpu") == 0) ? 1 : 0;
-		c->is_raw_nv = (sl && sl->backend && strcmp(sl->backend, "d3dkmt_nv") == 0) ? 1 : 0;
+		snprintf(c->backend, sizeof c->backend, "%s", (sl && sl->backend && *sl->backend) ? sl->backend : "vk");
 		if (!best || gp[i].cost_fs < best->cost_fs) {
 			best = &gp[i];
 			gpu_cal_wg_size = c->wg;
@@ -6519,11 +6518,11 @@ int ctil_gpu_calibrate(const char *path)
 		for (j = 0; j < ngp; j++)
 			if (gp[j].index == c->index)
 				p = &gp[j];
-		fprintf(f, "slot %u %llu %llu %llu %llu %u %u %u %u %u %u %u %u : %s\n", c->index,
+		fprintf(f, "slot %u %llu %llu %llu %llu %u %u %u %u %u %u %u %u : %s [backend=%s]\n", c->index,
 			(unsigned long long)c->launch_fs, (unsigned long long)c->op_fs, (unsigned long long)c->lane_fs,
 			(unsigned long long)c->mbps, c->int64_ok, c->wg, p ? p->warm_dispatches : 0u, p ? p->launch_runs : 0u,
 			sl ? sl->vendor_id : 0u, sl ? sl->device_id : 0u, sl ? sl->driver_id : 0u, sl ? sl->driver_version : 0u,
-			sl ? sl->name : "?");
+			sl ? sl->name : "?", c->backend[0] ? c->backend : "vk");
 	}
 	if (fclose(f) != 0) {
 		fprintf(stderr, "ctil: --gpu-calibrate %s: cannot write it\n", path);
@@ -6560,8 +6559,20 @@ static void gpu_cal_read(const char *path)
 			c = &gpu_cal_slots[gpu_cal_nslots++];
 			c->index = idx, c->launch_fs = a[0], c->op_fs = a[1], c->lane_fs = a[2], c->mbps = a[3];
 			c->int64_ok = a[4] != 0, c->wg = (uint32_t)a[5];
-			c->is_raw_rdna = (strstr(line, "RDNA2") != NULL && strstr(line, "raw") != NULL) ? 1 : 0;
-			c->is_raw_nv = (strstr(line, "SM89") != NULL && strstr(line, "raw") != NULL) ? 1 : 0;
+			{
+				const char *bp = strstr(line, "[backend=");
+				if (bp) {
+					size_t bl = 0;
+					bp += 9;
+					while (bp[bl] && bp[bl] != ']' && bp[bl] != '\n' && bp[bl] != '\r' &&
+					       bl + 1u < sizeof c->backend)
+						bl++;
+					memcpy(c->backend, bp, bl);
+					c->backend[bl] = '\0';
+				} else {
+					snprintf(c->backend, sizeof c->backend, "%s", "vk");
+				}
+			}
 		} else if (sscanf(line, "wg %llu", &a[0]) == 1)
 			gpu_cal_wg_size = (uint32_t)a[0];
 		else if (sscanf(line, "step %llu", &a[0]) == 1)
@@ -6675,11 +6686,11 @@ typedef struct {
 	uint32_t flags;
 	const char *why; /* PLNK_FLAG_NO_KERNEL: what the kernel lowering refused, at WHY_FORM */
 	L why_form;
-	uint64_t key; /* PLNK_FLAG_KERNEL: the SPIR-V kernel's ctil_gpu_kernel_key */
-	uint64_t rdna_key; /* PLNK_FLAG_KERNEL: the raw RDNA2 blob's ctil_gpu_kernel_key (0 if none) */
-	int has_rdna;
-	uint64_t sm89_key; /* PLNK_FLAG_KERNEL: the raw SM89 blob's ctil_gpu_kernel_key (0 if none) */
-	int has_sm89;
+	uint64_t key; /* PLNK_FLAG_KERNEL: the required target's ctil_gpu_kernel_key */
+	int ntargets;
+	char target_name[GPU_MAX_TARGETS][24];
+	uint8_t target_ok[GPU_MAX_TARGETS];
+	uint64_t target_key[GPU_MAX_TARGETS];
 } gpu_loop_info;
 
 /* plancore's +PLNK-GPU-...+ (PLNG-GPU-REFUSE) */
@@ -6852,24 +6863,34 @@ static int plan_decide(const pfacts *f, int leaf, int nest, int has_const, uint3
 	/* the kernel's own measures on a slot, a calibration's (--gpu-cal): they take the place of the probes' lane */
 	if (gi && plan_entry("PLNG-GPU-KERNEL")) {
 		uint32_t s;
-		for (s = 0; s < gpu_cal_nslots; s++)
-			if ((gpu_cal_slots[s].is_raw_rdna && !gi->has_rdna) ||
-			    (gpu_cal_slots[s].is_raw_nv && !gi->has_sm89)) {
+		int t;
+		for (s = 0; s < gpu_cal_nslots; s++) {
+			const char *bname = gpu_cal_slots[s].backend[0] ? gpu_cal_slots[s].backend : "vk";
+			int ok = 0;
+			for (t = 0; t < gi->ntargets; t++)
+				if (!strcmp(gi->target_name[t], bname)) {
+					ok = gi->target_ok[t] != 0;
+					break;
+				}
+			if (gi->ntargets > 0 && !ok) {
 				memset(a, 0, sizeof a);
 				a[0] = gpu_cal_slots[s].index;
 				plan_call("PLNG-GPU-KERNEL", a);
 			}
-		if (gi->key || gi->rdna_key || gi->sm89_key)
-			for (i = 0; i < (int)gpu_cal_nkernels; i++)
-				if ((gi->key && gpu_cal_kernels[i].key == gi->key) ||
-				    (gi->rdna_key && gpu_cal_kernels[i].key == gi->rdna_key) ||
-				    (gi->sm89_key && gpu_cal_kernels[i].key == gi->sm89_key)) {
-					memset(a, 0, sizeof a);
-					a[0] = gpu_cal_kernels[i].index;
-					a[1] = gpu_cal_kernels[i].lat_fs;
-					a[2] = gpu_cal_kernels[i].per_fs;
-					plan_call("PLNG-GPU-KERNEL", a);
-				}
+		}
+		for (i = 0; i < (int)gpu_cal_nkernels; i++) {
+			int matched = (gi->key && gpu_cal_kernels[i].key == gi->key);
+			for (t = 0; !matched && t < gi->ntargets; t++)
+				if (gi->target_ok[t] && gi->target_key[t] && gpu_cal_kernels[i].key == gi->target_key[t])
+					matched = 1;
+			if (matched) {
+				memset(a, 0, sizeof a);
+				a[0] = gpu_cal_kernels[i].index;
+				a[1] = gpu_cal_kernels[i].lat_fs;
+				a[2] = gpu_cal_kernels[i].per_fs;
+				plan_call("PLNG-GPU-KERNEL", a);
+			}
+		}
 	}
 	plan = (int)plan_call("PLNG-DECIDE", a);
 	*thr = (uint32_t)plan_call("PLNG-THRESHOLD", a);

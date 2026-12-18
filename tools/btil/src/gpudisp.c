@@ -5566,6 +5566,7 @@ struct ctil_rt_cal_state {
 	uint64_t step_fs;
 	uint32_t wg_size;
 	struct ctil_rt_domain slots[CTIL_GPU_SLOTS_MAX];
+	char slot_backends[CTIL_GPU_SLOTS_MAX][24];
 	uint32_t nslots;
 	struct ctil_rt_kernel_cal kernels[CTIL_RT_KERNELS_MAX];
 	uint32_t nkernels;
@@ -5699,7 +5700,9 @@ int ctil_gpu_load_cal(const char *path)
 		} else if (sscanf(p, "slot %u %llu %llu %llu %llu %u %u", &idx, &a[0], &a[1], &a[2], &a[3], &i64,
 		                  &wg) == 7) {
 			if (tmp.nslots < CTIL_GPU_SLOTS_MAX) {
-				struct ctil_rt_domain *d = &tmp.slots[tmp.nslots++];
+				uint32_t si = tmp.nslots++;
+				struct ctil_rt_domain *d = &tmp.slots[si];
+				const char *bp = strstr(p, "[backend=");
 				memset(d, 0, sizeof *d);
 				d->slot = idx;
 				d->launch_fs = a[0];
@@ -5707,6 +5710,17 @@ int ctil_gpu_load_cal(const char *path)
 				d->lane_fs = a[2];
 				d->mbps = a[3];
 				d->int64_ok = i64 ? 1u : 0u;
+				if (bp) {
+					size_t bl = 0;
+					bp += 9;
+					while (bp[bl] && bp[bl] != ']' && bp[bl] != '\n' && bp[bl] != '\r' &&
+					       bl + 1u < sizeof tmp.slot_backends[si])
+						bl++;
+					memcpy(tmp.slot_backends[si], bp, bl);
+					tmp.slot_backends[si][bl] = '\0';
+				} else {
+					snprintf(tmp.slot_backends[si], sizeof tmp.slot_backends[si], "%s", "vk");
+				}
 			}
 		} else if (sscanf(p, "kernel %u %llx %llu %llu", &idx, &a[0], &a[1], &a[2]) == 4) {
 			if (tmp.nkernels < CTIL_RT_KERNELS_MAX) {
@@ -5724,6 +5738,11 @@ int ctil_gpu_load_cal(const char *path)
 	tmp.loaded = (tmp.cpu_cycle_fs > 0 || tmp.nslots > 0 || tmp.nkernels > 0 || tmp.step_fs > 0) ? 1 : 0;
 	gpu_lock();
 	g_rt_cal = tmp;
+	{
+		uint32_t si;
+		for (si = 0; si < g_rt_cal.nslots; si++)
+			g_rt_cal.slots[si].backend = g_rt_cal.slot_backends[si][0] ? g_rt_cal.slot_backends[si] : "vk";
+	}
 	gpu_unlock();
 	return tmp.loaded;
 }
@@ -5819,7 +5838,7 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
                        uint64_t cpu_wrk_per_mc, uint32_t wrk_avail)
 {
 	uint64_t cpu_1_mc, cpu_w_mc, cpu_best_mc, cpu_best_fs, best_gpu_fs = UINT64_MAX;
-	uint64_t cy = 0, ops, xfer_bytes, kkey;
+	uint64_t cy = 0, ops, xfer_bytes;
 	struct ctil_rt_domain doms[CTIL_GPU_SLOTS_MAX];
 	uint32_t nd, i;
 	int cpu_plan, force_gpu, cal_loaded;
@@ -5850,8 +5869,7 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
 		return cpu_plan;
 
 	ops = kdesc->ops_per_item ? kdesc->ops_per_item : UINT64_C(1);
-	kkey = rt_kdesc_key(kdesc, "vk");
-	nd = ctil_gpu_rt_domains(kkey, 1, &cy, NULL, doms, CTIL_GPU_SLOTS_MAX);
+	nd = ctil_gpu_rt_domains(0, 1, &cy, NULL, doms, CTIL_GPU_SLOTS_MAX);
 	if (nd == 0 || cy == 0)
 		return cpu_plan;
 
@@ -5861,19 +5879,15 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
 		const char *bname = d->backend ? d->backend : "vk";
 		const struct ctil_gpu_kernel_blob *blob = ctil_gpu_find_blob(kdesc, bname);
 		uint64_t xfer, work_probe, work_cal = 0, work, total;
-		uint64_t kl = d->klat_fs, kp = d->kper_fs;
+		uint64_t kl = 0, kp = 0, bk;
 		if (!blob)
 			continue;
 		if ((blob->needs_int64 || kdesc->needs_int64) && !d->int64_ok)
 			continue;
-		if (strcmp(bname, "vk") != 0) {
-			uint64_t bk = rt_kdesc_key(kdesc, bname);
-			kl = 0;
-			kp = 0;
-			gpu_lock();
-			(void)rt_find_kernel_locked(d->slot, bk, &kl, &kp);
-			gpu_unlock();
-		}
+		bk = rt_kdesc_key(kdesc, bname);
+		gpu_lock();
+		(void)rt_find_kernel_locked(d->slot, bk, &kl, &kp);
+		gpu_unlock();
 		xfer_bytes = kdesc_xfer_bytes_for_slot(d->slot, kdesc, n);
 		xfer = rt_xfer_fs(xfer_bytes, d->mbps);
 		work_probe = sat_mul_u64(sat_mul_u64((uint64_t)n, ops), d->op_fs);
