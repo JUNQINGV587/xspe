@@ -22,9 +22,11 @@
 ;;;;            does its return. memory.grow and table.grow go to the store (WASM-MEM-GROW: their room).
 ;;;;   host     a call of a function of *WR-HOST-INST* (wasi.lisp) runs WASI-CALL on the caller's stack and memory.
 ;;;;
-;;;; Each call has *WR-FUEL* instructions; past them it ends (+WR-FUEL+). A trap ends it with the ISA's exception
-;;;; kind in *WR-TRAP*; what it wrote stays. The passive segments' instructions (memory.init, data.drop,
-;;;; table.init, elem.drop and the GC array forms over segments), throw and the waits are instance traps (16).
+;;;; WASM-CALL has *WR-FUEL* instructions; past them it ends (+WR-FUEL+). A machine runs a call in slices instead:
+;;;; WASM-CALL-BEGIN, then WASM-CALL-RESUME with a slice's instructions until it answers other than +WR-MORE+. A
+;;;; trap ends it with the ISA's exception kind in *WR-TRAP*; what it wrote stays. The passive segments'
+;;;; instructions (memory.init, data.drop, table.init, elem.drop and the GC array forms over segments), throw and
+;;;; the waits are instance traps (16).
 
 (in-package :sys.wasm)
 
@@ -44,14 +46,16 @@
 (defconstant +wr-type-mismatch+ 32)   ; a trap beyond the ISA's kinds: call_indirect's type
 
 (declaim (type u32 *wr-trap* *wr-exit-code* *wr-arg* *wr-nresults* *wr-depth* *wr-nc* *wr-nsaved* *wr-inst*
-               *wr-mem* *wr-table* *wr-host-inst* *wr-m-end* *wr-m-else*)
-         (type u64 *wr-fuel* *wr-fuel-left*))
+               *wr-mem* *wr-table* *wr-host-inst* *wr-m-end* *wr-m-else* *wr-call-nres*)
+         (type u64 *wr-fuel* *wr-fuel-left* *wr-ran*))
 (defparameter *wr-fuel* 100000000 "the instructions one WASM-CALL may run")
 (defparameter *wr-fuel-left* 0)
 (defparameter *wr-trap* 0)
 (defparameter *wr-exit-code* 0)
 (defparameter *wr-arg* 0)
 (defparameter *wr-nresults* 0)
+(defparameter *wr-call-nres* 0 "the running call's results' count")
+(defparameter *wr-ran* 0 "the instructions every call ran (WASM-CALL-RESUME's)")
 (defparameter *wr-depth* 0 "the frames: 1 .. *WR-DEPTH*")
 (defparameter *wr-nc* 0 "the blocks open, every frame's")
 (defparameter *wr-nsaved* 0 "the saved locals' entries in use")
@@ -418,9 +422,22 @@
                          ((#x08FC #x09FC #x0CFC #x0DFC #x09FB #x0AFB #x12FB #x13FB) (wr-trap 16))
                          (t (wr-exec cpu word))))))))))
 
-(defun wasm-call (f nargs)
-  "store function F called with the NARGS values in *WR-ARGS* -> its outcome (+WR-DONE+: *WR-NRESULTS* results
-   in *WR-RESULTS*). Not a module's function, or not its parameters' count (*WR-ARG*): +WR-BAD-CALL+"
+(defun wr-finish (status)
+  "the call ended with STATUS: its results kept when it returned, the ISA state's instance written back (what the
+   call changed stays in the store, a trap's too) -> STATUS"
+  (declare (type u32 status))
+  (let ((cpu *wr-cpu*))
+    (declare (type wasm cpu))
+    (when (= status +wr-done+)
+      (setq *wr-nresults* *wr-call-nres*)
+      (dotimes (i *wr-call-nres*) (setf (aref *wr-results* i) (wrap 64 (aref (wasm-stack cpu) i)))))
+    (wr-leave cpu)
+    status))
+
+(defun wasm-call-begin (f nargs)
+  "store function F called with the NARGS values in *WR-ARGS*, none of its instructions run yet -> +WR-MORE+ (it
+   goes on in WASM-CALL-RESUME), or its outcome when it cannot start: not a module's function, or not its
+   parameters' count (*WR-ARG*), +WR-BAD-CALL+; a trap"
   (declare (type u32 f nargs))
   (setq *wr-nresults* 0 *wr-trap* 0 *wr-exit-code* 0 *wr-arg* 0)
   (if (or (= f 0) (> f *wl-nfunc*) (= (aref *wl-f-inst* f) *wr-host-inst*))
@@ -433,17 +450,34 @@
             (progn (setq *wr-arg* np) +wr-bad-call+)
             (progn
               (setf (wasm-sp cpu) 0 (wasm-exc cpu) 0)
-              (setq *wr-depth* 0 *wr-nc* 0 *wr-nsaved* 0 *wr-fuel-left* *wr-fuel*)
+              (setq *wr-depth* 0 *wr-nc* 0 *wr-nsaved* 0 *wr-call-nres* nr)
               (dotimes (i np) (setf (aref (wasm-stack cpu) i) (aref *wr-args* i)))
               (setf (wasm-sp cpu) np)
               (setq status (wr-frame cpu f 0 0))
-              (loop while (= status +wr-more+) do (setq status (wr-step cpu)))
-              (when (= status +wr-done+)
-                (setq *wr-nresults* nr)
-                (dotimes (i nr) (setf (aref *wr-results* i) (wrap 64 (aref (wasm-stack cpu) i)))))
-              ;; what the call changed stays in the store, a trap's too
-              (wr-leave cpu)
-              status)))))
+              (if (= status +wr-more+) status (wr-finish status)))))))
+
+(defun wasm-call-resume (n)
+  "at most N more instructions of the call WASM-CALL-BEGIN began -> +WR-MORE+ when it goes on, else its outcome
+   (*WR-RAN* counts the instructions)"
+  (declare (type u64 n))
+  (let ((cpu *wr-cpu*) (status +wr-more+))
+    (declare (type wasm cpu) (type u32 status))
+    (setq *wr-fuel-left* n)
+    (loop while (= status +wr-more+) do (setq status (wr-step cpu)))
+    (setq *wr-ran* (+ *wr-ran* (- n *wr-fuel-left*)))
+    (if (= status +wr-fuel+) +wr-more+ (wr-finish status))))
+
+(defun wasm-call (f nargs)
+  "store function F called with the NARGS values in *WR-ARGS*, run to its end or *WR-FUEL* instructions -> its
+   outcome (+WR-DONE+: *WR-NRESULTS* results in *WR-RESULTS*)"
+  (declare (type u32 f nargs))
+  (let ((s (wasm-call-begin f nargs)))
+    (declare (type u32 s))
+    (if (/= s +wr-more+)
+        s
+        (let ((r (wasm-call-resume *wr-fuel*)))
+          (declare (type u32 r))
+          (if (= r +wr-more+) (wr-finish +wr-fuel+) r)))))
 
 (defun wasm-call-export (inst addr len nargs)
   "instance INST's function exported under the LEN bytes at guest ADDR, called as WASM-CALL"

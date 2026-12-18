@@ -18,7 +18,8 @@
 ;;;; tables' elements and the memories' region return to their sizes before it) and says why in *WL-WHY* and
 ;;;; *WL-ARG*.
 ;;;;
-;;;; A memory's bytes are a run of guest memory in the memories' region (*WL-MEM-REGION* .. *WL-MEM-REGION-END*),
+;;;; A memory's bytes are a run of guest memory in the memories' region (*WL-MEM-REGION* .. *WL-MEM-REGION-END*,
+;;;; by default #x40000000 up to the staging area, src/lib/util.lisp's STAGE-BASE),
 ;;;; its room reserved whole when it is allocated: its maximum, or *WL-MEM-CAP* pages when it has none or a larger
 ;;;; one, so WASM-MEM-GROW grows it in place up to that room (#2223). A table's elements (store functions, 0 null)
 ;;;; are a run of *WL-ELEMS*, its room the same way (*WL-TABLE-CAP*). Guest memory starts zero, and the bytes past
@@ -78,7 +79,7 @@
 (defparameter *wl-mem-cap* 1024 "the pages a memory may reach (its room) when it has no maximum or a larger one")
 (defparameter *wl-table-cap* 4096 "the elements a table may reach the same way")
 (defparameter *wl-mem-region* #x40000000 "the guest memory the memories' bytes are in: its first byte")
-(defparameter *wl-mem-region-end* #x80000000 "and its end")
+(defparameter *wl-mem-region-end* (min #x80000000 stage-base) "and its end, below the staging area (src/lib/util.lisp)")
 (defparameter *wl-mem-next* #x40000000 "the region's first byte no memory has")
 (defparameter *wl-mem-high* #x40000000 "the region's bytes from here on were never a memory's: still zero")
 (defparameter *wl-elem-next* 0 "the first of *WL-ELEMS* no table has")

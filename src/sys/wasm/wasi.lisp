@@ -109,7 +109,7 @@
 (defun wasi-put (cpu a v bytes)
   "V's BYTES low bytes at linear address A, little-endian"
   (declare (type wasm cpu) (type u64 a v) (type u32 bytes))
-  (dotimes (k bytes) (mem-write 8 (+ (wasm-mem-base cpu) a k) (logand (ash v (- (* 8 k))) 255)))
+  (dotimes (k bytes) (mem-write 8 (+ (wasm-mem-base cpu) a k) (ldb (byte 8 (* 8 k)) v)))
   nil)
 
 (defun wasi-fd-write (cpu fd iovs n out)

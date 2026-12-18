@@ -118,27 +118,39 @@
 (defconstant +wt-names+ #x0F0000)
 (defconstant +wt-args+ #x0F8000)
 
-(defun wt-name (s)
-  "S's bytes at +WT-NAMES+ -> their count"
-  (dotimes (k (length s)) (mem-write 8 (+ +wt-names+ k) (char-code (char s k))))
-  (length s))
+(defmacro wt-name (s)
+  "the constant string S's bytes at +WT-NAMES+ -> their count"
+  `(progn ,@(loop for c across s for k from 0 collect `(mem-write 8 (+ +wt-names+ ,k) ,(char-code c)))
+          ,(length s)))
 
-(defun wt-call (inst name nargs a0 a1)
-  "INST's export NAME called with A0 and A1 (the first NARGS): its outcome and its result, or its trap, exit
-   code or expected argument count"
-  (setf (aref *wr-args* 0) a0 (aref *wr-args* 1) a1)
-  (let ((s (wasm-call-export inst +wt-names+ (wt-name name) nargs)))
-    (host-write-string name) (host-write-string ": ") (host-write-dec s) (host-write-string " ")
-    (host-write-dec (case s (0 (if (> *wr-nresults* 0) (aref *wr-results* 0) 0)) (1 *wr-trap*) (2 *wr-exit-code*)
-                      (4 *wr-arg*) (t 0)))
-    (host-newline)
-    s))
+(defun wt-say (s)
+  "a call's outcome S and its result, or its trap, exit code or expected argument count"
+  (declare (type u32 s))
+  (host-write-dec s) (host-write-string " ")
+  (host-write-dec (case s (0 (if (> *wr-nresults* 0) (aref *wr-results* 0) 0)) (1 *wr-trap*) (2 *wr-exit-code*)
+                    (4 *wr-arg*) (t 0)))
+  (host-newline))
+
+(defmacro wt-call (inst name nargs a0 a1)
+  "INST's export NAME (a constant string) called with A0 and A1 (the first NARGS), said (WT-SAY)"
+  `(progn (setf (aref *wr-args* 0) ,a0 (aref *wr-args* 1) ,a1)
+          (let ((s (wasm-call-export ,inst +wt-names+ (wt-name ,name) ,nargs)))
+            (host-write-string ,(format nil "~A: " name))
+            (wt-say s))))
+
+(defun wt-le (a n)
+  "the N little-endian bytes at guest A"
+  (declare (type u32 a n))
+  (wmod-le a n))
+
+(defmacro wt-put-args (bytes)
+  `(progn ,@(loop for b in bytes for k from 0 collect `(mem-write 8 (+ +wt-args+ ,k) ,b))))
 
 (defun wt-load (table size m ix)
   (put-table m table 0 size)
   (wasm-instantiate m size ix #x4000))
 
-(defun main ()
+(define-entry main "main" ()
   (wasm-store-reset)
   (setq *wr-fuel* 20000)
   (let* ((wasi (wasi-instantiate #x100000 #x108000 #x4000))
@@ -158,20 +170,21 @@
       (host-newline)
       (wt-call d "viac" 0 0 0))
     ;; "prog" and "x=1", a NUL after each
-    (let ((args '(112 114 111 103 0 120 61 49 0)))
-      (dotimes (k 9) (mem-write 8 (+ +wt-args+ k) (nth k args))))
+    (wt-put-args (112 114 111 103 0 120 61 49 0))
     (wasi-set-args +wt-args+ 9)
     (wt-call w "_start" 0 0 0)
-    (let* ((mem (wasm-mem-addr w 0)) (base (aref *wl-m-base* mem)))
-      (flet ((le (a n) (wmod-le (+ base a) n)))
-        (host-write-string "after the exit: the store at 0 not run ") (host-write-dec (if (= (le 0 4) 16) 1 0))
-        (host-write-string "; fd_write wrote ") (host-write-dec (le 8 4)) (host-newline)
-        (host-write-string "args: count ") (host-write-dec (le 64 4)) (host-write-string " bytes ")
-        (host-write-dec (le 68 4)) (host-write-string " ")
-        (host-write-bytes (+ base (le 128 4)) 4) (host-write-string " ")
-        (host-write-bytes (+ base (le 132 4)) 3) (host-newline)
-        (host-write-string "clock: monotonic, later the second time ")
-        (host-write-dec (if (and (> (le 72 8) 0) (> (le 80 8) (le 72 8))) 1 0)) (host-newline)))
+    (let* ((mem (wasm-mem-addr w 0)) (base (wrap 32 (aref *wl-m-base* mem))))
+      (declare (type u32 mem base))
+      (host-write-string "after the exit: the store at 0 not run ")
+      (host-write-dec (if (= (wt-le base 4) 16) 1 0))
+      (host-write-string "; fd_write wrote ") (host-write-dec (wt-le (+ base 8) 4)) (host-newline)
+      (host-write-string "args: count ") (host-write-dec (wt-le (+ base 64) 4)) (host-write-string " bytes ")
+      (host-write-dec (wt-le (+ base 68) 4)) (host-write-string " ")
+      (host-write-bytes (wrap 32 (+ base (wt-le (+ base 128) 4))) 4) (host-write-string " ")
+      (host-write-bytes (wrap 32 (+ base (wt-le (+ base 132) 4))) 3) (host-newline)
+      (host-write-string "clock: monotonic, not earlier the second time ")
+      (host-write-dec (if (and (> (wt-le (+ base 72) 8) 0) (>= (wt-le (+ base 80) 8) (wt-le (+ base 72) 8))) 1 0))
+      (host-newline))
     (wt-call w "fact" 1 10 0)
     (wt-call w "sum" 1 100 0)
     (wt-call w "pick" 1 0 0) (wt-call w "pick" 1 1 0) (wt-call w "pick" 1 5 0)

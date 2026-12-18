@@ -15,8 +15,9 @@
     #:wasm-mem-grow #:*wl-mem-cap* #:*wl-table-cap* #:*wl-mem-region* #:*wl-mem-region-end* #:*wl-mem-high*
     #:*wl-m-base* #:*wl-m-pages* #:*wl-m-room* #:*wl-t-base* #:*wl-t-size* #:*wl-elems*
     ;; running the store's functions (run.lisp)
-    #:wasm-call #:wasm-call-export #:wasm-run-start #:*wr-fuel* #:*wr-args* #:*wr-results* #:*wr-nresults*
+    #:wasm-call #:wasm-call-export #:wasm-run-start #:wasm-call-begin #:wasm-call-resume #:*wr-ran*
+    #:*wr-fuel* #:*wr-args* #:*wr-results* #:*wr-nresults*
     #:*wr-trap* #:*wr-exit-code* #:*wr-arg* #:*wr-cpu*
-    #:+wr-done+ #:+wr-trap+ #:+wr-exit+ #:+wr-fuel+ #:+wr-bad-call+ #:+wr-type-mismatch+
+    #:+wr-done+ #:+wr-trap+ #:+wr-exit+ #:+wr-fuel+ #:+wr-bad-call+ #:+wr-type-mismatch+ #:+wr-more+
     ;; the host's WASI functions (wasi.lisp)
     #:wasi-instantiate #:wasi-set-args))

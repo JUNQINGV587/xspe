@@ -608,6 +608,8 @@ src/sys/jvm       the Java Virtual Machine as a machine: one class file loaded a
 src/sys/jvm/hle   its HLE: the few classes and natives of the Java SE library (System.out.println)
 src/sys/flash     Flash Player: SWF loader (FWS/CWS), ABC v46.16 linker, AVM1 and AVM2 runtime; main.lisp
 src/sys/subleq    SUBLEQ as a machine: number files loaded from cell 0, the console, --input; main.lisp
+src/sys/wasm      WebAssembly: the store of instances linked by name, the runner over src/isa/wasm's
+                  executor, a WASI preview 1 subset; a WASI command run from the command line; main.lisp
 src/sys/varvara   Varvara: a Uxn ROM and its devices (System, Console, Screen, Controller, Mouse, File,
                   Datetime; no Audio yet), its vectors run 60 frames a second; main.lisp
 src/sys/flash/hle its HLE: core ActionScript builtins (trace, Math)

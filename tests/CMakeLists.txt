@@ -997,6 +997,7 @@ foreach(area
         os/win32
         sys/q35
         sys/subleq
+        sys/wasm
         sys/varvara
         sys/cy18
         sys/cy865

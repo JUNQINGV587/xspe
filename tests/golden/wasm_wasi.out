@@ -7,7 +7,7 @@ hello, wasm
 _start: 2 3
 after the exit: the store at 0 not run 1; fd_write wrote 12
 args: count 2 bytes 9 prog x=1
-clock: monotonic, later the second time 1
+clock: monotonic, not earlier the second time 1
 fact: 0 3628800
 sum: 0 5050
 pick: 0 10

@@ -1,8 +1,36 @@
-# WebAssembly modules as a machine runs them
+# WebAssembly (src/sys/wasm)
 
-`SYS.WASM` is the area of #2032: the store of WebAssembly instances around the instructions of `ISA.WASM`
-(`src/isa/wasm`), and the runner that calls their functions. It has no machine yet (no `machine.cmake`, no run
-interface); its tests load its files (`tests/isa/wasm/tests.cmake`).
+A build with `-DXSPE_MACHINE=wasm` runs a WebAssembly binary module, a WASI command (#2032):
+
+    kit.wasm.lle [options] MODULE [-- ARGS...]
+
+- MODULE is read into guest memory and instantiated with WASI preview 1's functions as its imports
+  (`wasi.lisp`): `fd_write`, `proc_exit`, `args_sizes_get`, `args_get` and `clock_time_get`. An import of
+  anything else, or of another type, fails the instantiation, said with the import's names.
+- Its start function runs, if it has one, then its export `_start`; with `--invoke NAME` its export NAME
+  instead, which takes no parameters and whose results are printed (`result K VALUE`).
+- `args_get` gives MODULE's path, then ARGS. `fd_write` writes fd 1 to standard output and fd 2 to standard
+  error. The exit status is `proc_exit`'s code, or 0 when the call returns.
+- A trap stops the run as a fault, said with its kind and the instructions run. The code runs on the ISA's
+  executor through the runner (`run.lisp`), in slices of a million instructions (a "frame" for the watchdog and
+  `--frames`). No display: the run is as with `--no-gpu`. No state loads yet.
+
+<!-- modes -->
+Modes: `lle` (the only one: the module runs on its modelled memories; WASI's functions are the host's).
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--invoke NAME` | `_start` | call the export NAME (no parameters; its results said) in place of `_start` |
+| `-- ARGS` | none | the module's arguments after its own path (`args_get`) |
+
+Tests: `tests/sys/wasm/tests.cmake` in a build of the machine (`ctest -R wasm_kit`); the area's own tests are
+`tests/isa/wasm/tests.cmake`'s, in any build.
+
+## The area
+
+`SYS.WASM` is the store of WebAssembly instances around the instructions of `ISA.WASM` (`src/isa/wasm`), and
+the runner that calls their functions:
 
 - `link.lisp`: the store ([WASM3] 4.2.3) as arrays, index 0 none: functions, tables, memories and globals, each
   owned by the instance that defined it. An instance keeps one index space a kind as a run of `*WL-SPACE*`, so
@@ -30,7 +58,7 @@ interface); its tests load its files (`tests/isa/wasm/tests.cmake`).
 
 Not done yet: a validator before instantiation, the passive segments' instructions (`memory.init`,
 `table.init`, `data.drop`, `elem.drop`: an instance trap), block types with several values, exceptions, the
-rest of WASI, and a machine (`machine.cmake`) that runs a module from the command line.
+rest of WASI, and states.
 
 | Test | |
 |---|---|
