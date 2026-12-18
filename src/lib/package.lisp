@@ -81,6 +81,16 @@
     #:*elf-symbol-count* #:*elf-names* #:*elf-names-size* #:elf-symtab
     ;; a program's vtable symbols checked and the RTTI reader fed (rttisym.lisp)
     #:define-rtti-symbols
+    ;; WebAssembly modules (wasmmod.lisp)
+    #:wasm-mod-parse #:wmod-le #:wmod-leb #:wmod-bytes= #:*wmod-p* #:*wmod-end* #:*wmod-bad* #:wmod-magic #:wmod-no-max
+    #:wmod-ix-version #:wmod-ix-ntypes #:wmod-ix-types #:wmod-ix-nimports #:wmod-ix-imports #:wmod-ix-nfuncs
+    #:wmod-ix-funcs #:wmod-ix-ntables #:wmod-ix-tables #:wmod-ix-nmems #:wmod-ix-mems #:wmod-ix-nglobals
+    #:wmod-ix-globals #:wmod-ix-nexports #:wmod-ix-exports #:wmod-ix-start #:wmod-ix-nelems #:wmod-ix-elems
+    #:wmod-ix-ncode #:wmod-ix-code #:wmod-ix-ndata #:wmod-ix-data #:wmod-ix-ifuncs #:wmod-ix-itables
+    #:wmod-ix-imems #:wmod-ix-iglobals #:wmod-ix-size #:wmod-type-size #:wmod-import-size #:wmod-i-module
+    #:wmod-i-module-len #:wmod-i-name #:wmod-i-name-len #:wmod-i-kind #:wmod-i-d0 #:wmod-i-d1 #:wmod-i-d2
+    #:wmod-table-size #:wmod-mem-size #:wmod-global-size #:wmod-export-size #:wmod-code-size
+    #:wmod-func #:wmod-table #:wmod-mem #:wmod-global
     ;; Java class files (jclass.lisp)
     #:jclass-magic #:jclass-parse #:*jclass-end* #:jclass-cp-offset #:jclass-utf8= #:ju8 #:ju16 #:ju32
     #:jclass-ix-minor #:jclass-ix-major #:jclass-ix-cpcount #:jclass-ix-access #:jclass-ix-this #:jclass-ix-super

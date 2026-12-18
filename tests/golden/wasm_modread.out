@@ -1,0 +1,15 @@
+parse: 0
+version 1 types 1 imports 3 (functions 1 memories 1 globals 1) functions 1 globals 1 exports 1 code 1
+ import a inc kind 0 00 00000000 00000000
+ import a mem kind 2 01 FFFFFFFF 00000000
+ import a g kind 3 7F 00000000 00000000
+ global type 7F mut 0 init 23 00 0B
+ export f kind 0 index 1
+ code size 6
+short: -2
+no room: -6
+version 2: -7
+magic: -2
+a: 0
+out of order: -2
+[exit 0]

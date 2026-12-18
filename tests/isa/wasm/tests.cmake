@@ -5,3 +5,14 @@ foreach(test enc sem)
         --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/${test}.lisp)
 endforeach()
 xspe_lower_test(wasm ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/prog.lisp)
+# the module reader (src/lib/wasmmod.lisp) on our own modules (wmods.lisp) and on broken copies, and the store
+# (src/sys/wasm/link.lisp) linking one to another by name, each failing import rolled back
+set(wasm_saved ${XSPE_LISP})
+set(XSPE_LISP)
+include(${PROJECT_SOURCE_DIR}/src/sys/wasm/files.cmake)
+set(wasm_sys ${XSPE_LISP})
+set(XSPE_LISP ${wasm_saved})
+xspe_eval_test(wasm_modread ${XSPE_CORE} ${XSPE_LIB} ${wasm_sys} ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/modread.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_eval_test(wasm_link ${XSPE_CORE} ${XSPE_LIB} ${wasm_sys} ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/link.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)

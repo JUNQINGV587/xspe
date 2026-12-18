@@ -25,7 +25,8 @@ globals and type indices each have 256 entries. The 8192-slot heap
 uses exact type tags and one storage width per aggregate type. It
 does not reclaim objects or resolve declared subtype hierarchies.
 
-There is no module loader, validator, call stack or thread scheduler.
+The module reader is `src/lib/wasmmod.lisp` and the store of instances `src/sys/wasm`. There is no validator,
+call stack or thread scheduler.
 Calls, returns, throws and blocking waits give named exits. Indexed
 block signatures, non-empty catch tables and additional instances
 give an instance exit. Atomic effects assume serial execution with

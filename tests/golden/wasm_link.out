@@ -1,0 +1,10 @@
+a: instance 1 why 0 functions 1 memories 1 globals 1 global 0 42
+registered 1
+b: instance 2 why 0 function 0 a's 1 function 1 owner 2 memory 0 a's 1 global 0 a's 1 global 1 42
+b exports f as function 1
+nope: instance 0 why 3 import 0 store as before 1
+zz: instance 0 why 2 import 0 store as before 1
+kind: instance 0 why 4 import 0 store as before 1
+i64: instance 0 why 5 import 0 store as before 1
+big: instance 0 why 5 import 0 store as before 1
+[exit 0]
