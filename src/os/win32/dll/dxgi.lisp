@@ -44,6 +44,39 @@
 ;; [WINESRC] include/dxgi.idl, IDXGIObject::GetParent (vtable slot 6)
 (defwin32-stdcall "$dxgi$Object$GetParent" :ret :u64 :args ()
   (d3-refuse 84 "dxgi: IDXGIObject::GetParent refused (E_NOTIMPL): the DXGI path for this call is not served yet" +hr-e-notimpl+))
+;; [WINE1123] include/dxgi.idl, IDXGIDevice::GetAdapter (vtable slot 7)
+(defwin32-stdcall "$dxgi$Device$GetAdapter" :ret :u64 :args ((this :addr) (pp :addr))
+  (d11-dxgi-adapter pp))
+;; [WINE1123] include/dxgi.idl, IDXGIDevice::CreateSurface (vtable slot 8); a surface needs a D3D11 resource, not described
+(defwin32-stdcall "$dxgi$Device$CreateSurface" :ret :u64 :args ()
+  (d3-refuse +d3-i-dxdev+ "dxgi: IDXGIDevice::CreateSurface refused (E_NOTIMPL): no D3D11 resource is described" +hr-e-notimpl+))
+;; [WINE1123] include/dxgi.idl, IDXGIDevice::QueryResourceResidency (vtable slot 9); E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Device$QueryResourceResidency" :ret :u64 :args ()
+  (d3-refuse +d3-i-dxdev+ "dxgi: IDXGIDevice: a residency, priority or offer method refused (E_NOTIMPL, as Wine)" +hr-e-notimpl+))
+;; [WINE1123] include/dxgi.idl, IDXGIDevice::SetGPUThreadPriority (vtable slot 10); E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Device$SetGPUThreadPriority" :ret :u64 :args ()
+  (d3-refuse +d3-i-dxdev+ "dxgi: IDXGIDevice: a residency, priority or offer method refused (E_NOTIMPL, as Wine)" +hr-e-notimpl+))
+;; [WINE1123] include/dxgi.idl, IDXGIDevice::GetGPUThreadPriority (vtable slot 11); E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Device$GetGPUThreadPriority" :ret :u64 :args ()
+  (d3-refuse +d3-i-dxdev+ "dxgi: IDXGIDevice: a residency, priority or offer method refused (E_NOTIMPL, as Wine)" +hr-e-notimpl+))
+;; [WINE1123] include/dxgi.idl, IDXGIDevice1::SetMaximumFrameLatency (vtable slot 12)
+(defwin32-stdcall "$dxgi$Device$SetMaximumFrameLatency" :ret :u64 :args ((this :addr) (n :u32))
+  (d11-set-latency n))
+;; [WINE1123] include/dxgi.idl, IDXGIDevice1::GetMaximumFrameLatency (vtable slot 13)
+(defwin32-stdcall "$dxgi$Device$GetMaximumFrameLatency" :ret :u64 :args ((this :addr) (out :addr))
+  (d11-get-latency out))
+;; [WINE1123] include/dxgi1_2.idl, IDXGIDevice2::OfferResources (vtable slot 14); E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Device$OfferResources" :ret :u64 :args ()
+  (d3-refuse +d3-i-dxdev+ "dxgi: IDXGIDevice: a residency, priority or offer method refused (E_NOTIMPL, as Wine)" +hr-e-notimpl+))
+;; [WINE1123] include/dxgi1_2.idl, IDXGIDevice2::ReclaimResources (vtable slot 15); E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Device$ReclaimResources" :ret :u64 :args ()
+  (d3-refuse +d3-i-dxdev+ "dxgi: IDXGIDevice: a residency, priority or offer method refused (E_NOTIMPL, as Wine)" +hr-e-notimpl+))
+;; [WINE1123] include/dxgi1_2.idl, IDXGIDevice2::EnqueueSetEvent (vtable slot 16); E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Device$EnqueueSetEvent" :ret :u64 :args ()
+  (d3-refuse +d3-i-dxdev+ "dxgi: IDXGIDevice: a residency, priority or offer method refused (E_NOTIMPL, as Wine)" +hr-e-notimpl+))
+;; [WINE1123] include/dxgi1_3.idl, IDXGIDevice3::Trim (vtable slot 17); nothing, as Wine's stub (no memory is kept to trim)
+(defwin32-stdcall "$dxgi$Device$Trim" :ret :void :args ()
+  nil)
 ;; [WINESRC] include/dxgi.idl, IDXGIFactory::EnumAdapters (vtable slot 7)
 (defwin32-stdcall "$dxgi$Factory$EnumAdapters" :ret :u64 :args ((this :addr) (idx :u32) (pp :addr))
   (d3-f-enum this idx pp))

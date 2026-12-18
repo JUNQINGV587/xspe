@@ -35,10 +35,10 @@
 (defconstant +hr-dxgi-unsupported+ #x887A0004)
 (defconstant +hr-dxgi-sdk-missing+ #x887A002D)
 
-(defconstant +d3-nref+ 528)
+(defconstant +d3-nref+ 864)
 (defconstant +d3-chunk+ 65536)
 (defconstant +d3-obj-size+ 32)
-(defconstant +d3-kinds+ 10)
+(defconstant +d3-kinds+ 14)
 ;; the object kinds: the index of each in d3dvt.lisp's D3-VT-MAKE, and in the vtable cache
 (defconstant +d3-k-device+ 0)
 (defconstant +d3-k-queue+ 1)
@@ -50,6 +50,10 @@
 (defconstant +d3-k-factory+ 7)
 (defconstant +d3-k-adapter+ 8)
 (defconstant +d3-k-swapchain+ 9)
+(defconstant +d3-k-d11device+ 10)            ; D3D11On12's ID3D11Device5 (d3d11.lisp), its payload the D3D12 device
+(defconstant +d3-k-d11context+ 11)           ; its immediate ID3D11DeviceContext4, its payload the D3D11 device
+(defconstant +d3-k-on12+ 12)                 ; its ID3D11On12Device2, its payload the D3D11 device
+(defconstant +d3-k-dxgidev+ 13)              ; its IDXGIDevice3, its payload the D3D11 device
 (defconstant +d3-k-none+ 99)
 (defconstant +d3-rtv-kind+ 4)                ; the view kinds of dx12-view-put (defdx12.lisp)
 (defconstant +d3-dxgi-rgba8+ 28)             ; DXGI_FORMAT_R8G8B8A8_UNORM ([WINESRC] include/dxgiformat.idl)
@@ -99,11 +103,14 @@
 (defconstant +d3-i-kind+ 517)                ; CreateCommandAllocator or CreateCommittedResource: a heap type out of range
 (defconstant +d3-i-gpupref+ 518)             ; EnumAdapterByGpuPreference: the preference is not read (one adapter)
 (defconstant +d3-i-adchg+ 519)               ; RegisterAdaptersChangedEvent and Unregister: no adapter change is described
+(defconstant +d3-i-d11own+ 522)              ; D3D11CreateDevice(AndSwapChain): a D3D11 device of its own
+(defconstant +d3-i-dxdev+ 523)               ; IDXGIDevice: CreateSurface, residency, priority, offers
+(defconstant +d3-i-d11two+ 521)              ; D3D11On12CreateDevice: a second D3D11 device
 (defconstant +d3-i-protect+ 520)             ; RegisterHardwareContentProtectionTeardownStatusEvent: no content protection
 
-(declaim (type (simple-array u32 (528)) *d3-refused*)
-         (type (simple-array u8 (528)) *d3-said*)
-         (type (simple-array u64 (10)) *d3-vts*)
+(declaim (type (simple-array u32 (864)) *d3-refused*)
+         (type (simple-array u8 (864)) *d3-said*)
+         (type (simple-array u64 (14)) *d3-vts*)
          (type u64 *d3-chunk-next* *d3-chunk-end* *d3-dev* *d3-adapter* *d3-sc* *d3-sc-d1* *d3-sc-hwnd*
                *d3-presents* *d3-shown*)
          (type u32 *d3-ndev* *d3-nq* *d3-nl* *d3-sc-idx* *d3-sc-windowed*))
@@ -111,9 +118,17 @@
 ;; graphics state the clears write (core:gfx): the frame hooks show the pictures (src/sys/win32/gpu)
 (defparameter *d3-dx12* (isa.dx12::make-dx12-state))
 (defparameter *d3-gfx* (make-gfx))
-(defparameter *d3-refused* (make-array 528 :element-type 'u32 :initial-element 0))
-(defparameter *d3-said* (make-array 528 :element-type 'u8 :initial-element 0))
-(defparameter *d3-vts* (make-array 10 :element-type 'u64 :initial-element 0))
+(defparameter *d3-refused* (make-array 864 :element-type 'u32 :initial-element 0))
+(defparameter *d3-said* (make-array 864 :element-type 'u8 :initial-element 0))
+(defparameter *d3-vts* (make-array 14 :element-type 'u64 :initial-element 0))
+(defparameter *d3-d11dev* 0)                ; D3D11On12's device, its immediate context and its ID3D11On12Device (d3d11.lisp)
+(defparameter *d3-d11ctx* 0)
+(defparameter *d3-on12* 0)
+(defparameter *d3-dxgidev* 0)              ; its IDXGIDevice3, and that device's maximum frame latency
+(defparameter *d3-latency* 3)
+(defparameter *d3-d11-level* 0)             ; the feature level D3D11On12CreateDevice chose, and its flags
+(defparameter *d3-d11-flags* 0)
+(declaim (type u64 *d3-d11dev* *d3-d11ctx* *d3-on12* *d3-dxgidev*) (type u32 *d3-d11-level* *d3-d11-flags* *d3-latency*))
 (defparameter *d3-chunk-next* 0)            ; the next free byte of the current chunk of the title's memory
 (defparameter *d3-chunk-end* 0)
 (defparameter *d3-dev* 0)                   ; the device object (0: none yet)
@@ -291,6 +306,18 @@
              (d3-guid-is riid "0aa1ae0a-fa0e-4b84-8644-e05ff8e5acb5")
              (d3-guid-is riid "645967a4-1392-4310-a798-8053ce3e93fd")
              (d3-guid-is riid "3c8d99d1-4fbf-4181-a82c-af66bf7bd24e")))
+        ((= kind +d3-k-d11device+) (d11-device-iid-p riid))
+        ((= kind +d3-k-d11context+)
+         ;; ID3D11DeviceChild, ID3D11DeviceContext to 4 ([WINE1123] include/d3d11.idl to d3d11_3.idl)
+         (or (d3-guid-is riid "1841e5c8-16b0-489b-bcc8-44cfb0d5deae")
+             (d3-guid-is riid "c0bfa96c-e089-44fb-8eaf-26f8796190da")
+             (d3-guid-is riid "bb2c6faa-b5fb-4082-8e6b-388b8cfa90e1")
+             (d3-guid-is riid "420d5b32-b90c-4da4-bef0-359f6a24a83a")
+             (d3-guid-is riid "b4e3c01d-e79e-4637-91b2-510e9f4c9b8f")
+             (d3-guid-is riid "917600da-f58c-4c33-98d8-3e15b390fa24")))
+        ((= kind +d3-k-on12+) (d11-on12-iid-p riid))
+        ((= kind +d3-k-dxgidev+)
+         (or (d3-guid-is riid "aec22fb8-76f3-4639-9be0-28eb43a67a2e") (d11-dxgidev-iid-p riid)))
         ((= kind +d3-k-swapchain+)
          (or (d3-guid-is riid "aec22fb8-76f3-4639-9be0-28eb43a67a2e")
              (d3-guid-is riid "3d3e0379-f9de-4d58-bb6c-18d62992f1a6")
@@ -309,11 +336,18 @@
   (cond ((= out 0) +hr-e-pointer+)
         ((= this 0) (mem-write 64 out 0 :le) +hr-e-invalidarg+)
         ((= riid 0) (mem-write 64 out 0 :le) +hr-e-invalidarg+)
+        ((/= (d11-other this riid) 0)
+         (mem-write 64 out (d11-other this riid) :le)
+         (d3-addref (d11-other this riid))
+         0)
         ((d3-accepts (d3-kind-of this) riid (d3-payload this))
          (mem-write 64 out this :le)
          (d3-addref this)
          0)
         (t (mem-write 64 out 0 :le)
+           (say 2 "d3d: QueryInterface of kind " (udec (d3-kind-of this)) " for " (hex (mem-read 32 riid :le) 8) "-"
+                (hex (mem-read 16 (+ riid 4) :le) 4) "-" (hex (mem-read 16 (+ riid 6) :le) 4) "-"
+                (hex (mem-read 64 (+ riid 8) :be) 16) ": E_NOINTERFACE")
            +hr-e-nointerface+)))
 
 ; [WINESRC] include/unknwn.idl, IUnknown::AddRef
@@ -368,7 +402,8 @@
   (dotimes (k +d3-kinds+) (setf (aref *d3-vts* k) 0))
   (dotimes (i 16) (setf (aref *d3-bufh* i) 0 (aref *d3-bufobj* i) 0))
   (setq *d3-chunk-next* 0 *d3-chunk-end* 0 *d3-dev* 0 *d3-ndev* 0 *d3-adapter* 0 *d3-nq* 0 *d3-nl* 0
-        *d3-sc* 0 *d3-sc-d1* 0 *d3-sc-hwnd* 0 *d3-sc-idx* 0 *d3-sc-windowed* 1 *d3-presents* 0 *d3-shown* 0)
+        *d3-sc* 0 *d3-sc-d1* 0 *d3-sc-hwnd* 0 *d3-sc-idx* 0 *d3-sc-windowed* 1 *d3-presents* 0 *d3-shown* 0
+        *d3-d11dev* 0 *d3-d11ctx* 0 *d3-on12* 0 *d3-dxgidev* 0 *d3-latency* 3 *d3-d11-level* 0 *d3-d11-flags* 0)
   ;; the reference state (*d3-dx12*) and the abstract state (*d3-gfx*) are made once, at load, as the Xbox bridge's
   ;; (src/os/xbox/hle/xd3d12.lisp): a boot is once a process, and a structure is not made at run time
   nil)

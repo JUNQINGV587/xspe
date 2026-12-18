@@ -4672,6 +4672,12 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   (https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/, read 2026-12-10; a web
   page: no revision is pinned). The pseudo handles (HANDLE)-1 and (HANDLE)-2
   (src/os/win32/dll/kernel32.lisp). *(unverified: from memory, not read again for this entry.)*
+- **[MSD3D11ON12]** Microsoft. *D3D11On12CreateDevice function (d3d11on12.h)*, Microsoft Learn
+  (https://learn.microsoft.com/en-us/windows/win32/api/d3d11on12/nf-d3d11on12-d3d11on12createdevice,
+  page updated 2024-02-22, read 2026-12-18). The parameters' rules (the D3D12 device not null, the 3D
+  queue type, one node bit, the out pointers optional), the feature level chosen (the first at most
+  the D3D12 device's; the device's own for a null list; a failure when none is) and
+  DXGI_ERROR_SDK_COMPONENT_MISSING for the debug flag (src/os/win32/d3d/d3d11.lisp).
 - **[MSX64ABI]** Microsoft. *x64 calling convention* and *x64 ABI conventions*, Microsoft Learn
   (https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention, read 2026-12-10; a web page:
   no revision is pinned). The arguments' four register slots RCX, RDX, R8, R9 or XMM0-XMM3 (one slot

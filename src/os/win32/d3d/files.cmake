@@ -9,4 +9,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/d3ddev.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dlist.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dxgi.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/d3d11.lisp
 )
