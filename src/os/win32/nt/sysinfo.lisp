@@ -348,6 +348,31 @@
            +status-success+)))
 
 ;; [WINESRC] dlls/ntdll/unix/system.c, SystemKernelDebuggerInformation (35): no debugger
+;; [WINE1123] dlls/ntdll/unix/system.c, NtQuerySystemInformation, SystemInterruptInformation (23): the processors'
+;; SYSTEM_INTERRUPT_INFORMATION (include/winternl.h: six ULONGs, 24 bytes each) filled by get_random. Wine's random bytes
+;; come from it: dlls/cryptbase/cryptbase_main.c, fill_random_buffer (RtlGenRandom, then BCryptGenRandom and Mono's
+;; start). One processor here (the PEB's NumberOfProcessors). The bytes are a fixed-seed sequence (splitmix64, xspe's
+;; choice): each run gives the same ones, so they are not random *(a gap, as the fixed cookie above)*.
+(declaim (type u64 *si-rand*))
+(defparameter *si-rand* #x2545F4914F6CDD1D)
+(defun si-rand-next ()
+  "the next 64 bits of the fixed-seed sequence (splitmix64)"
+  (setq *si-rand* (wrap 64 (+ *si-rand* #x9E3779B97F4A7C15)))
+  (let ((z *si-rand*))
+    (declare (type u64 z))
+    (setq z (wrap 64 (* (logxor z (ash z -30)) #xBF58476D1CE4E5B9)))
+    (setq z (wrap 64 (* (logxor z (ash z -27)) #x94D049BB133111EB)))
+    (logxor z (ash z -31))))
+
+(defun si-interrupt-info (info size retp)
+  "SystemInterruptInformation: 24 bytes of the fixed-seed sequence for the one processor"
+  (declare (type u64 info size retp))
+  (cond ((< size 24) (si-mismatch retp 24))
+        ((= info 0) +status-access-violation+)
+        (t (dotimes (i 3) (put-u64 (+ info (* 8 i)) (si-rand-next)))
+           (put-u32 retp 24)
+           +status-success+)))
+
 (defun si-kdbg (info size retp)
   "SYSTEM_KERNEL_DEBUGGER_INFORMATION: DebuggerEnabled 0, DebuggerNotPresent 1"
   (declare (type u64 info size retp))
@@ -422,6 +447,7 @@
         ((= class 3) (si-time-of-day info size retp))
         ((= class 5) (si-process-info info size retp))
         ((= class 8) (si-proc-perf info size retp))
+        ((= class 23) (si-interrupt-info info size retp))
         ((= class 35) (si-kdbg info size retp))
         ((= class 58) (si-align info size retp))
         ((= class 62) (si-basic info size retp))
@@ -429,7 +455,7 @@
         ((= class 73) (si-logical-info info size retp))
         ((= class 103) (si-ci-info info size retp))
         ((= class 149) (si-kdbg-ex info size retp))
-        (t (si-refuse "NtQuerySystemInformation class"))))
+        (t (say 2 "win32: NtQuerySystemInformation class " (udec class)) (si-refuse "NtQuerySystemInformation class"))))
 
 ;;; ---- NtQuerySystemInformationEx -----------------------------------------------------------------
 
@@ -490,7 +516,7 @@
   (declare (type u64 class query qlen info size retp))
   (cond ((= class 107) (si-logical-ex query qlen info size retp))
         ((= class 175) (si-cpuset info size retp))
-        (t (si-refuse "NtQuerySystemInformationEx class"))))
+        (t (say 2 "win32: NtQuerySystemInformationEx class " (udec class)) (si-refuse "NtQuerySystemInformationEx class"))))
 
 ;;; ---- NtQueryInformationProcess and NtSetInformationProcess --------------------------------------
 
