@@ -24,7 +24,7 @@ xspe_eval_test(wasm_segs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys} ${CMA
 # running modules: calls, blocks, calls between instances, the WASI host functions, traps, the fuel
 xspe_eval_test(wasm_wasi ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys} ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wasi.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
-# the same, lowered to C (the runner, the WASI functions and the ISA's fetch in a kit's form), against its golden
-# (the entry's 0 is the lowered program's [exit 0], as the eval's)
-xspe_lower_run(lower_wasm_wasi lower_wasm_wasi GOLDEN ${XSPE_GOLDEN_DIR}/wasm_wasi.out ${XSPE_CORE} ${XSPE_LIB}
-    ${XSPE_WASM} ${wasm_sys} ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp ${CMAKE_CURRENT_LIST_DIR}/wasi.lisp)
+# the same, lowered to C (the runner, the WASI functions and the ISA's fetch in a kit's form): wasm_wasi's lines
+# without the eval's [exit 0], which a lowered program does not print
+xspe_lower_run(lower_wasm_wasi lower_wasm_wasi ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys}
+    ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp ${CMAKE_CURRENT_LIST_DIR}/wasi.lisp)
