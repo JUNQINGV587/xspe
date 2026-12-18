@@ -15,6 +15,8 @@
   (sy-reset)
   (file-reset)
   (pipe-reset)
+  (wnd-reset)
+  (msg-reset)
   nil)
 
 (define-win32-dispatch)
