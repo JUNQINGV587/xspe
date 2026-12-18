@@ -246,6 +246,16 @@
     (file-std-handles p)
     nil))
 
+(defun tls-need ()
+  "the bytes the TLS blocks of every module with TLS take (as TLS-BLOCK places them, src/sys/x64/pe.lisp)"
+  (let ((n 0))
+    (declare (type u64 n))
+    (dotimes (m *mod-count*)
+      (when (/= (aref *mod-tls-index* m) #xFFFFFFFF)
+        (setq n (align-up (+ n (wrap 32 (- (aref *mod-tls-end* m) (aref *mod-tls-start* m))) (aref *mod-tls-zero* m) 16)
+                          16))))
+    n))
+
 (defun thread-env (teb stack-top stack-size tid)
   "the block at TEB of the thread TID whose stack is STACK-SIZE bytes below STACK-TOP: its TEB, its TLS slot
    array and blocks; GS at it"
@@ -259,12 +269,19 @@
   (mem-write 64 (+ teb #x58) (+ teb +tls-slots+) :le)
   (mem-write 64 (+ teb #x60) +peb-base+ :le)
   (mem-write 64 (+ teb #x1478) (- stack-top stack-size) :le)
-  (setq *tls-next* (+ teb +tls-blocks+))
-  (dotimes (m *mod-count*)
-    (when (/= (aref *mod-tls-index* m) #xFFFFFFFF)
-      (mem-write 64 (+ teb +tls-slots+ (* 8 (aref *mod-tls-index* m))) (tls-block m) :le)))
-  (when (> *tls-next* (+ teb +teb-block+))
-    (say 0 "win32: the TLS blocks need " (hex (- *tls-next* teb +tls-blocks+) 1) " bytes, more than a thread's block has"))
+  ;; the TLS blocks after the slot array; when they need more than the block has (Unity: DC70h of D000h), a region of
+  ;; their own (nt/vm.lisp), so that no block runs into the next thread's TEB *(xspe's choice; the region is not freed
+  ;; at the thread's end: a gap)*
+  (let ((need (tls-need)) (at (+ teb +tls-blocks+)))
+    (declare (type u64 need at))
+    (when (> need (- +teb-block+ +tls-blocks+))
+      (setq at (vm-alloc need))
+      (when (= at 0) (say 0 "win32: no region is free for the TLS blocks of " (hex need 1) " bytes")))
+    (setq *tls-next* at)
+    (when (/= at 0)
+      (dotimes (m *mod-count*)
+        (when (/= (aref *mod-tls-index* m) #xFFFFFFFF)
+          (mem-write 64 (+ teb +tls-slots+ (* 8 (aref *mod-tls-index* m))) (tls-block m) :le)))))
   (setf (isa.x86:x86-gsbase *cpu*) teb))
 
 (defun w32-start ()

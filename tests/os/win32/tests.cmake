@@ -81,3 +81,16 @@ add_test(NAME win32_alert COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vm.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sync.lisp
          ${CMAKE_CURRENT_LIST_DIR}/alert.lisp)
 set_tests_properties(win32_alert PROPERTIES PASS_REGULAR_EXPRESSION "PASS: alerts and yields" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_tlsblk: TLS blocks larger than a thread's block get a region of their own (nt/process.lisp, THREAD-ENV)
+add_test(NAME win32_tlsblk COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${XSPE_CORE} ${XSPE_X86} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+         ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/cpu.lisp
+         ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/pe.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/object.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/context.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vm.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sync.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/file.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/pipe.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/reg.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sysinfo.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/dlls.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/process.lisp
+         ${CMAKE_CURRENT_LIST_DIR}/tlsblk.lisp)
+set_tests_properties(win32_tlsblk PROPERTIES PASS_REGULAR_EXPRESSION "PASS: TLS blocks" FAIL_REGULAR_EXPRESSION "FAIL:")
