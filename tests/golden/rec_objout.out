@@ -1,0 +1,23 @@
+coff x86-64: ok=T machine=0x8664 nsec=3 nsyms=4 text-rel=2 data-rel=1 long-sym=very_long_data_symbol
+  text-rel[0]: off=4 sym=0 type=4
+  text-rel[1]: off=8 sym=2 type=4
+  data-rel[0]: off=0 sym=1 type=1 inplace64=0x706050403020108
+  x64-pc32-inplace=0x909090A0
+coff a64: ok=T machine=0xAA64 nsec=3 nsyms=4 text-rel=3 data-rel=1 long-sym=very_long_data_symbol
+  text-rel[0]: off=0 sym=2 type=4
+  text-rel[1]: off=4 sym=2 type=6
+  text-rel[2]: off=8 sym=0 type=3
+  data-rel[0]: off=0 sym=1 type=1 inplace64=0x706050403020108
+  a64-adrp-word=0x00000940 a64-add-word=0x0004A000
+macho x86-64: ok=T magic=0xFEEDFACF cpu=0x1000007 ncmds=2 nsyms=4 text-rel=2 data-rel=1 syms=(_host_add,_very_long_data_symbol)
+  text-rel[0]: off=4 sym/add=0x0 pcrel=1 len=2 ext=1 type=2
+  text-rel[1]: off=8 sym/add=0x2 pcrel=1 len=2 ext=1 type=1
+  data-rel[0]: off=0 sym/add=0x1 pcrel=0 len=3 ext=1 type=0
+macho a64: ok=T magic=0xFEEDFACF cpu=0x100000C ncmds=2 nsyms=4 text-rel=5 data-rel=1 syms=(_host_add,_very_long_data_symbol)
+  text-rel[0]: off=0 sym/add=0x128 pcrel=0 len=2 ext=0 type=10
+  text-rel[1]: off=0 sym/add=0x2 pcrel=1 len=2 ext=1 type=3
+  text-rel[2]: off=4 sym/add=0x128 pcrel=0 len=2 ext=0 type=10
+  text-rel[3]: off=4 sym/add=0x2 pcrel=0 len=2 ext=1 type=4
+  text-rel[4]: off=8 sym/add=0x0 pcrel=1 len=2 ext=1 type=2
+  data-rel[0]: off=0 sym/add=0x1 pcrel=0 len=3 ext=1 type=0
+[exit 0]

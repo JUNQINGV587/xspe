@@ -402,13 +402,13 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         set(kit_aot ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}.aot.o)
         file(GLOB kit_rt_headers ${xspe_rt}/*/*.h)
         add_custom_command(OUTPUT ${kit_aot}
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> -DKITC=${kit_c}
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:${xspe_cbcaot_host_target}> -DKITC=${kit_c}
                 -DIMAGE=${CMAKE_BINARY_DIR}/${XSPE_PREFIX}.img -DOUT=${kit_aot}
                 "-DDEFS=$<JOIN:$<TARGET_PROPERTY:${XSPE_PREFIX},COMPILE_DEFINITIONS>,|>"
                 "-DINCS=$<JOIN:$<TARGET_PROPERTY:${XSPE_PREFIX},INCLUDE_DIRECTORIES>,|>"
                 -P ${PROJECT_SOURCE_DIR}/cmake/kitcc-aot.cmake
-            DEPENDS xcc cbcaot ${kit_c} ${kit_rt_headers} ${PROJECT_SOURCE_DIR}/cmake/kitcc-aot.cmake
-            COMMENT "xcc and cbcaot: the ${XSPE_MACHINE} machine's C to an object"
+            DEPENDS xcc ${xspe_cbcaot_host_target} ${kit_c} ${kit_rt_headers} ${PROJECT_SOURCE_DIR}/cmake/kitcc-aot.cmake
+            COMMENT "xcc and ${xspe_cbcaot_host_target}: the ${XSPE_MACHINE} machine's C to an object"
             VERBATIM)
     endif()
     if(XSPE_KIT_CC STREQUAL "xcc")

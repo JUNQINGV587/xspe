@@ -385,6 +385,12 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND XSPE_PLATFORM STR
     set_tests_properties(rec_elffull PROPERTIES LABELS golden TIMEOUT 300)
 endif()
 
+# PE/COFF (coffout.lisp) and Mach-O 64 (machout.lisp) relocatable object writers over elfout's tables (x86-64 and A64)
+xspe_eval_test(rec_objout ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/coffout.lisp ${PROJECT_SOURCE_DIR}/src/rec/machout.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/objout.lisp)
+
 # aotopt's value numbering (src/rec/aot.lisp, #1300) read from the C bitcode's description: each instruction a value,
 # a store or neither, its sources and its operation; segments through the pass, the floating values and sext64 a
 # list of opcode numbers missed, addi 0, a load after a store, a dead write, a division and an atomic load

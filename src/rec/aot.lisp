@@ -72,6 +72,8 @@
 (defparameter *aot-table-sym* 0 "cbc_aot_table's symbol")
 (defparameter *aot-text-sym* 0 "cbc_aot_text's symbol")
 (defparameter *aot-blocks* 0)
+(declaim (type u8 *aot-format*))
+(defparameter *aot-format* 0 "object output format: 0 ELF64 (elfout), 1 PE/COFF (coffout), 2 Mach-O 64 (machout)")
 (defparameter *aot-bad* 0 "1 once something was refused (said then): no object is written")
 
 (defun aot-word (a)
@@ -1798,7 +1800,9 @@
       2
       (if (/= exec #xFFFFFFFF)
           (aot-exec exec)
-          (let ((size (elfout:elf-write +aot-out+ (- +aot-top+ +aot-out+))))
+          (let ((size (cond ((= *aot-format* 1) (elfout:coff-write +aot-out+ (- +aot-top+ +aot-out+)))
+                            ((= *aot-format* 2) (elfout:macho-write +aot-out+ (- +aot-top+ +aot-out+)))
+                            (t (elfout:elf-write +aot-out+ (- +aot-top+ +aot-out+))))))
             (if (= size 0)
                 2
                 (progn (lib::host-write-bytes +aot-out+ size) 0))))))

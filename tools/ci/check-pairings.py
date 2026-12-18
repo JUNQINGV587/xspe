@@ -69,13 +69,13 @@ SINGLE_ISA_SUFFIXES = (
 )
 
 GENERIC_SOLVER_STEMS = frozenset({
-    'aot', 'autopair', 'block', 'branchsel', 'carrysh', 'cellvec', 'd3d8',
+    'aot', 'autopair', 'block', 'branchsel', 'carrysh', 'cellvec', 'coffout', 'd3d8',
     'devirt', 'egcore', 'egraph', 'elfexe', 'elfout', 'emit', 'explore',
     'feg', 'fegcore', 'fexact', 'ffnan', 'flagarith', 'flagfuse', 'flagview',
     'fmodelexact', 'fmodelunsafe', 'fnan', 'fpflags', 'front', 'frontflow',
     'frontmem', 'frontwide', 'fuse', 'fusecore', 'gen', 'glue', 'guest',
     'handles', 'holecore', 'holes', 'host', 'hostisa', 'hosts', 'ir3',
-    'ir3forms', 'joincover', 'lanes', 'lcode', 'liveness', 'match', 'mca',
+    'ir3forms', 'joincover', 'lanes', 'lcode', 'liveness', 'machout', 'match', 'mca',
     'mcacore', 'mxgfx', 'opmatch', 'package', 'pair', 'permute', 'place',
     'placesat', 'plancore', 'poly', 'port', 'prove', 'recplans', 'regclass',
     'regcore', 'region', 'regmap', 'rsxgrv', 'rules', 'satcore', 'scoreboard',

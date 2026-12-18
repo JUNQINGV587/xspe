@@ -13,13 +13,21 @@
 # as a script it checks each of the two its -D values give the same way (tests/xcc/kitcc.cmake):
 #   cmake -DXSPE_KIT_CC=... | -DXSPE_TOOLS_CC=... [-DXSPE_BUILD_XCC=ON] -DPROCESSOR=x86_64 -DXSPE_PLATFORM=unix
 #         [-DWIN32=1] -DCOMPILER=<path> -P cmake/kitcc.cmake
-# xspe_kit_cc_aot(OUT PROCESSOR PLATFORM WIN32): OUT true where tools/cbcaot/CMakeLists.txt builds it, x86-64
-# with the unix resolute (its object calls the host by SysV)
+# xspe_kit_cc_aot(OUT PROCESSOR PLATFORM WIN32): OUT true where tools/cbcaot/CMakeLists.txt builds it,
+# x86-64 or AArch64 with the unix resolute
 function(xspe_kit_cc_aot out processor platform win32)
-    if(processor MATCHES "^(x86_64|AMD64|amd64)$" AND platform STREQUAL "unix" AND NOT win32)
+    if(processor MATCHES "^(x86_64|AMD64|amd64|aarch64|arm64|ARM64)$" AND platform STREQUAL "unix" AND NOT win32)
         set(${out} ON PARENT_SCOPE)
     else()
         set(${out} OFF PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(xspe_kit_cc_cbcaot_target out processor)
+    if(processor MATCHES "^(aarch64|arm64|ARM64)$")
+        set(${out} cbcaot_a64 PARENT_SCOPE)
+    else()
+        set(${out} cbcaot PARENT_SCOPE)
     endif()
 endfunction()
 
@@ -45,7 +53,7 @@ function(xspe_cc_check option cc build_xcc processor platform win32 compiler)
         if(win32)
             set(on ", on Windows")
         endif()
-        message(FATAL_ERROR "${option}=xcc needs tools/cbcaot, which builds on x86-64 with the unix resolute; "
+        message(FATAL_ERROR "${option}=xcc needs tools/cbcaot, which builds on x86-64 or AArch64 with the unix resolute; "
             "this build is ${processor}, XSPE_PLATFORM=${platform}${on}")
     endif()
 endfunction()
@@ -74,3 +82,4 @@ if(XSPE_TOOLS_CC STREQUAL "xcc")
     message(STATUS "XSPE_TOOLS_CC=xcc: xcc and ctil are built by xcc, through tools/cbcaot")
 endif()
 xspe_kit_cc_aot(xspe_kit_cc_aot_here "${CMAKE_SYSTEM_PROCESSOR}" "${XSPE_PLATFORM}" "${WIN32}")
+xspe_kit_cc_cbcaot_target(xspe_cbcaot_host_target "${CMAKE_SYSTEM_PROCESSOR}")

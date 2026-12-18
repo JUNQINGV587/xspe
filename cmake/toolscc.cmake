@@ -50,11 +50,15 @@ function(xspe_tools_cc_program name xcc)
     # are, tools/btil/src/digest.c; the linker keeps the object's name)
     set(out ${CMAKE_CURRENT_BINARY_DIR}/${name}.xcc/tool)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${name}.xcc)
+    set(_tcc_cbcaot cbcaot)
+    if(DEFINED xspe_cbcaot_host_target AND NOT xspe_cbcaot_host_target STREQUAL "")
+        set(_tcc_cbcaot ${xspe_cbcaot_host_target})
+    endif()
     add_custom_command(OUTPUT ${out}.o
-        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:${xcc}> -DCBCAOT=$<TARGET_FILE:cbcaot> "-DDEFS=${defs}"
+        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:${xcc}> -DCBCAOT=$<TARGET_FILE:${_tcc_cbcaot}> "-DDEFS=${defs}"
             "-DINCS=${tcc_INCS}" "-DSRCS=${tcc_SRCS};${libc}" -DOUT=${out} -P ${PROJECT_SOURCE_DIR}/cmake/toolscc.cmake
-        DEPENDS ${xcc} cbcaot ${tcc_SRCS} ${libc} ${PROJECT_SOURCE_DIR}/cmake/toolscc.cmake
-        COMMENT "${name}: its C and the library by xcc (${xcc}), then cbcaot"
+        DEPENDS ${xcc} ${_tcc_cbcaot} ${tcc_SRCS} ${libc} ${PROJECT_SOURCE_DIR}/cmake/toolscc.cmake
+        COMMENT "${name}: its C and the library by xcc (${xcc}), then ${_tcc_cbcaot}"
         VERBATIM)
     set_source_files_properties(${out}.o PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
     add_executable(${name} ${out}.o)
