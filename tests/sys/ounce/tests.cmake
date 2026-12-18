@@ -77,13 +77,13 @@ xspe_eval_test(ounce_sm86vk ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/dev/gpu/nvg
 xspe_ctil_opts(TESTS ounce_sm86vk OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(ounce_sm86vk PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 # ounce_sm86dx12_trace, in every build: the same GA10F / SM86 programs drawn through the Direct3D 12 presenter
-# (src/isel/mxdx12.lisp, the SASS pair of both models: SPH v4 headers and 128-bit code through the GMMU, MXDXIL from
+# (src/present/dx12gfx.lisp + src/sys/nx/gpupresent.lisp: SPH v4 headers and 128-bit code through the GMMU, MXDXIL from
 # DEFINE-SM86-TRANSLATOR :ir :dxil), a dual VertexA+B, and a translator and a header refusal, on the eval host
 xspe_eval_test(ounce_sm86dx12_trace ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/dev/gpu/nvgpu/hlebuild.lisp ${XSPE_LIB}
     ${XSPE_NVMME_MME2} ${XSPE_DEV_GPU_NVGPU_GA10F} ${XSPE_NVSASS_SM86} ${XSPE_SPIRV} ${XSPE_DX12} ${XSPE_DXIL}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL} ${PROJECT_SOURCE_DIR}/src/isel/guest-sm86.lisp ${XSPE_PRESENT_DX12}
-    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/isel/mxdx12.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp
-    ${PROJECT_SOURCE_DIR}/src/sys/nx/gpudx12.lisp ${CMAKE_CURRENT_LIST_DIR}/sm86dx12.lisp)
+    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/gpupresent.lisp ${CMAKE_CURRENT_LIST_DIR}/sm86dx12.lisp)
 xspe_ctil_opts(TESTS ounce_sm86dx12_trace OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(ounce_sm86dx12_trace PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_eval_test(ounce_sm86_comp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/dev/gpu/nvgpu/hlebuild.lisp ${XSPE_LIB}

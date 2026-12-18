@@ -7,7 +7,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gpucomp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gpucomp-sm53.lisp)
 if(XSPE_GPU STREQUAL "dx12")
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gpudx12.lisp)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gpupresent.lisp)
 else()
     list(APPEND XSPE_LISP
         ${CMAKE_CURRENT_LIST_DIR}/gpuvk-sm53.lisp

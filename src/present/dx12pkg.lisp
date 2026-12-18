@@ -23,7 +23,19 @@
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
     ;; frame, target, state & drawing API (for Direct3D 12 & dx12gfx)
     #:dx12gfx #:make-dx12gfx #:*dx12gfx* #:dgx-gfx #:dgx-color-img #:dgx-depth-img
+    #:dgx-root-sig #:dgx-saved-root-sig #:dgx-sync-gen #:dgx-last-image
     #:present-dx12gfx-plan-fields #:present-dx12gfx-reset #:present-dx12gfx-set-targets
+    #:present-dx12gfx-open-root-sig #:present-dx12gfx-close-root-sig #:present-dx12gfx-bump-sync
+    #:present-dx12gfx-make-shader #:present-dx12gfx-store-prog
+    #:present-dx12gfx-color-bytes #:present-dx12gfx-tex-bytes
+    #:present-dx12gfx-color-xfm #:present-dx12gfx-tex-xfm
+    #:present-dx12gfx-d24s8-p #:present-dx12gfx-d32s8-p
+    #:present-dx12gfx-tex-dxf #:present-dx12gfx-tex-format-info #:present-dx12gfx-swizzle-mapping
+    #:present-dx12gfx-bind-sampled-unit #:present-dx12gfx-wb-read #:present-dx12gfx-wb-get
+    #:present-dx12gfx-show #:present-dx12gfx-repack-texel #:present-dx12gfx-tex-cache-upload
+    #:present-dx12gfx-bind-units #:present-dx12gfx-sync-targets
+    #:present-dx12gfx-evict-target #:present-dx12gfx-clear-gfx
+    #:present-dx12gfx-bind-constants #:present-dx12gfx-finish-draw
     #:present-dx12gfx-dirty #:present-dx12gfx-flush #:present-dx12gfx-define-bridge
     #:present-dx12gfx-define-compute-shader
     #:present-frame #:present-frame-end #:present-wait #:present-flush

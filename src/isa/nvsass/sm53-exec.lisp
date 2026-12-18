@@ -124,3 +124,19 @@
     (aoffi ms) (lod aoffi) (lod array) (aoffi dc) (lod aoffi dc)
     (ftz neg-b signed) (ftz abs-b signed) (ftz abs-b neg-b signed)
     (hi a-signed b-signed)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *sm53-xl-names*
+    '(exit nop depbar mov-r mov-c mov-i mov32i iadd-r iadd-c iadd-i iadd32i iadd3-r iadd3-c iadd3-i
+      iscadd-r iscadd-c iscadd-i iscadd32i lop-r lop-c lop-i lop32i lop3-r lop3-c lop3-i sel-r sel-c sel-i
+      iset-r iset-c iset-i isetp-r isetp-c isetp-i imnmx-r imnmx-c imnmx-i shl-r shl-c shl-i shr-r shr-c shr-i
+      shf-li shf-rr shf-ri popc-r popc-c popc-i flo-r flo-c flo-i bfe-i bfi-i prmt-i imul-r imul-c imul-i imul32i
+      imad-r imad-rc imad-cr imad-i imad32i xmad-r xmad-rc xmad-cr xmad-i lea-lr lea-lc lea-li lea-hr lea-hc
+      icmp-r icmp-rc icmp-cr icmp-i i2i-r i2i-c i2i-i i2f-r i2f-c i2f-i pset psetp cset csetp
+      p2r-r p2r-c p2r-i r2p-r r2p-c r2p-i bra brx jmp jmx ssy sync pbk brk cal jcal pret ret pcnt pexit cont kil
+      bar membar cctl cctll bpt fadd-r fadd-c fadd-i fadd32i fmul-r fmul-c fmul-i fmul32i
+      ffma-r ffma-rc ffma-cr ffma-i ffma32i fmnmx-r fmnmx-c fmnmx-i fset-r fset-c fset-i fsetp-r fsetp-c fsetp-i
+      fcmp-r fcmp-rc fcmp-cr fcmp-i fchk-r fchk-c fchk-i rro-r rro-c rro-i mufu
+      f2f-r f2f-c f2f-i f2i-r f2i-c f2i-i ldc al2p ald ast ipa isberd
+      texs tlds tld4s tex tld tld4 txq tex-b tld-b tld4-b txq-b)
+    "Host-neutral SM53 instruction list lowered by runtime shader translators."))

@@ -41,6 +41,7 @@
    #:defsm53enc #:defsm53 #:sm53-encoding #:sm53-encodings
    ;; SM53 guest role (sm53-exec.lisp)
    #:sm53-execute #:sm53-decode #:sm53-lane-step #:sm53-warp-step #:sm53-warp-start #:sm53-warp-run
+   #:*sm53-xl-names*
    ;; SM53 assembler (sm53-asm.lisp)
    #:sm53-assemble #:sm53-program #:sm53-disassemble #:+sm53-sched-word+
    ;; SM86 state (sm86-state.lisp)

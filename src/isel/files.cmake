@@ -319,10 +319,7 @@ endif()
 # a pair that needs another guest of the build too: XSPE_ISEL_NEEDS_<PAIR>, those guests
 # vux86: VU's arithmetic is the EE's (src/isa/vu/files.cmake), ISA.MIPS's files before VU's
 set(XSPE_ISEL_NEEDS_VUX86 mips)
-# the Switch 2's SASS pair on Direct3D 12 is the Switch's (mxdx12.lisp defines the DXIL translator of the build's model)
-set(XSPE_ISEL_SM86DX12 ${XSPE_ISEL_MXDX12})
-# Load mxgfx.lisp whenever dev/gpu/nvgpu (or sm53) is present, before pair files and sys/nx/gpuvk.lisp
-# (xspe_isel_added deduplicates if XSPE_ISEL_MXDX12 also includes mxgfx.lisp).
+# Load mxgfx.lisp whenever dev/gpu/nvgpu (or sm53) is present, before pair files and sys/nx/gpu*.lisp.
 if("dev/gpu/nvgpu" IN_LIST XSPE_MACHINE_DEV_AREAS)
     list(APPEND XSPE_LISP ${XSPE_ISEL_MXGFX})
 endif()

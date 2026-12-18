@@ -30,7 +30,7 @@ and the back end layer that already exists. `src/os/xbox` and `src/isa/dx12` nam
 | Reference state | `src/isa/dx12/defdx12.lisp` (`dx12-state`, the static record), `src/isa/dx12/sem*.lisp` (the `defdx12` bodies) | the resources, views, heaps, root signatures and fences as integers and typed arrays; each `defdx12` body changes a `core:gfx` (`GFX`) |
 | Abstract state | `src/core/gfx/gfx.lisp` (`gs`, `gfx-ref`, `gfx-clear`, `gfx-flip`) | the target, the pass, the clear and the flip as groups and events |
 | Presenter, shared | `src/present/frame.lisp` (Vulkan), `src/present/mtlframe.lisp` (Metal), `src/core/gfx/common.lisp` (both) | `present-pass`, `present-clear`, `present-target`, `present-frame-end`, `present-show-black` |
-| Machine hook | `src/sys/xsx/main.lisp` (step 2) | the two calls the HLE makes into the presenter; the Switch's `src/sys/nx/gpudx12.lisp` is the same kind of glue for its engine |
+| Machine hook | `src/sys/xsx/main.lisp` (step 2) | the two calls the HLE makes into the presenter; `src/sys/nx/gpupresent.lisp` is the same kind of glue for its engine |
 
 The guest's D3D12 is not a presenter back end. It is a source of `core:gfx` state, as the Maxwell engine
 (`src/isa/sm53`) and the RSX are. Its objects are described in `defdx12`; the presenter draws what they say.
