@@ -38,6 +38,6 @@ instructions that write nothing: state 16331067C0BBDEE7, pc 00905000, ran 6000, 
   their interpreter calls 0
 register jumps: state 7D0064E6D3D2B88B, pc 00905148, ran 6000, exc 0: same, entered 410 times, 401 through links
 a register jump to a misaligned address: state 0DA8E27C039F98CF, pc 00905203, ran 5, exc 5: same, entered 1 times, 0 through links
-loads and stores in delay slots: state 0255FF6D392DCF33, pc 00905344, ran 6000, exc 0: same, entered 1064 times, 700 through links
+loads and stores in delay slots: state 0255FF6D392DCF33, pc 00905344, ran 6000, exc 0: same, entered 717 times, 354 through links
   their interpreter calls 705
 blocks 3133; instructions native 22359, interpreted 1044 (through the step that decodes 0), interpreter calls run 33260; branches 3133 (native slots 3001), lines dropped 1487, cells emptied for a dropped block 1452

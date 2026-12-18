@@ -122,6 +122,7 @@
 ;; no machine code: the reference interprets the instructions the blocks
 ;; were made from, with their exit rules.
 (defun rec-links-p () t)
+(defun rec-link-ways () 2)
 (defun rec-step-pos-p () t)
 
 (define-rec-reference-links isa.mips::mips (isa.mips::mips-pc cpu)

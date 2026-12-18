@@ -95,6 +95,7 @@
 ;; reference interprets the instructions the blocks were made from, with
 ;; their exit rules.
 (defun rec-links-p () t)
+(defun rec-link-ways () 2)
 
 (define-rec-reference-links isa.mips::mips (isa.mips::mips-pc cpu)
   (rec-step cpu (rec-fetch (isa.mips::mips-pc cpu))))
