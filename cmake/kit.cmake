@@ -69,6 +69,15 @@ endif()
 option(XSPE_WITH_METAL "the binary has the Metal presenter (OFF: tools/ctil/resolute/nogpu/nogpu_mtl.c, runs with --no-gpu only)" ON)
 set(XSPE_HOST_C_FLAGS)
 set(XSPE_HOST_LINK_FLAGS)
+# the wide guest memory (XSPE_MEM_WIDE, cmake/switch.cmake): the resolute maps 2^39 bytes once and the flat 4 GiB is
+# its start (tools/ctil/resolute/unix/unix.c, mem_map); a 64-bit host with the unix resolute only
+if(XSPE_MEM_WIDE)
+    if(XSPE_HOST STREQUAL "i386" OR NOT XSPE_PLATFORM STREQUAL "unix")
+        message(FATAL_ERROR "XSPE_MEM_WIDE=ON (${XSPE_SWITCH_FROM_mem-wide}): a 39-bit guest memory needs a 64-bit host "
+            "and the unix resolute (this build: host ${XSPE_HOST}, platform ${XSPE_PLATFORM})")
+    endif()
+    list(APPEND XSPE_HOST_C_FLAGS -DCTIL_MEM_IN_WMEM=39)
+endif()
 if(XSPE_HOST STREQUAL "i386")
     include(${PROJECT_SOURCE_DIR}/cmake/i386host.cmake)
 endif()

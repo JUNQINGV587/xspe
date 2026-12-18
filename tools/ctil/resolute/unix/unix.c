@@ -2913,12 +2913,32 @@ static int mem_resident(char *resident)
 
 /* the flat memory's aliases are gone (a state load mapped guest memory again): defined with them, below */
 static void fmem_forget(void);
+#ifdef CTIL_MEM_IN_WMEM
+static uint64_t wmem_size;
+#endif
 
 /* (re)map guest memory, zero: the window or 4 GiB at CTIL_N(mem), or each region; FIXED: over the
    mapping there is (a state load) -> 0, or -1 */
 static int mem_map(int fixed)
 {
-#ifdef CTIL_MEM_REGIONS
+#if defined(CTIL_MEM_IN_WMEM)
+	/* the wide space, 2^CTIL_MEM_IN_WMEM bytes and a page past it, no memory until a page is touched: the flat 4 GiB
+	   its start (unix.h). A state load maps the flat part again, zero; the wide pages come back with the state's
+	   wide section (state_wide_load) */
+	void *m;
+	if (fixed) {
+		m = mmap(CTIL_N(mem), (size_t)CTIL_MEM_SIZE, PROT_READ | PROT_WRITE,
+			 MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_NORESERVE, -1, 0);
+		return m == MAP_FAILED ? -1 : 0;
+	}
+	wmem_size = (uint64_t)1 << CTIL_MEM_IN_WMEM;
+	m = mmap(NULL, (size_t)wmem_size + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+	if (m == MAP_FAILED)
+		return -1;
+	CTIL_N(wmem) = m;
+	CTIL_N(mem) = m;
+	return 0;
+#elif defined(CTIL_MEM_REGIONS)
 	unsigned r;
 	for (r = 0; r < 16; r++) {
 		void *at = (void *)((uintptr_t)r << 28), *m;
@@ -3995,7 +4015,9 @@ int main(int argc, char **argv)
 /* ---- the wide space (src/core/mem.lisp) ---- */
 
 uint8_t *CTIL_N(wmem);
+#ifndef CTIL_MEM_IN_WMEM
 static uint64_t wmem_size;
+#endif
 static int wmem_native_used; /* CTIL_WMEM_NATIVE: host_wmem_reserve was called */
 
 /* FreeBSD has no MAP_NORESERVE (it removed the flag; its anonymous mappings take memory when touched anyway) */
@@ -4015,8 +4037,14 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 	CTIL_N(trap)("a wide space narrower than 64 bits in the native memory mode, whose space is the host's whole",
 		     "CTIL_N(host_wmem_reserve)");
 #endif
-	if (CTIL_N(wmem))
+	if (CTIL_N(wmem)) {
+#ifdef CTIL_MEM_IN_WMEM
+		/* mapped at the start (mem_map): the description's space is the build's */
+		if (bits != CTIL_MEM_IN_WMEM)
+			CTIL_N(trap)("a wide space of other bits than the build's (CTIL_MEM_IN_WMEM)", "CTIL_N(host_wmem_reserve)");
+#endif
 		return;
+	}
 	if (bits >= 64)
 		CTIL_N(trap)("wide guest space is too large", "CTIL_N(host_wmem_reserve)");
 	wmem_size = (uint64_t)1 << bits;

@@ -178,6 +178,8 @@ xspe_switch(hexagon-bus VAR XSPE_HEXAGON_BUS
     DOC "Hexagon's loads, stores and fetches go through the machine's memory map (src/isa/hexagon/bus.lisp, core's defbus)")
 xspe_switch(x86-bus VAR XSPE_X86_BUS
     DOC "x86-64's loads, stores and fetches go through the machine's memory map (src/isa/x86/bus.lisp)")
+xspe_switch(mem-wide VAR XSPE_MEM_WIDE
+    DOC "the guest's memory is 39 bits (512 GiB), sparse: the flat 4 GiB is its first 4 GiB, and mem-read, mem-write and mem-cas take an address modulo 2^39 (src/core/mem.lisp; the C define CTIL_MEM_IN_WMEM, cmake/kit.cmake)")
 xspe_switch(x86-sys VAR XSPE_X86_SYSTEM
     DOC "x86-64's 64-bit mode on the IA-32 system level: IA-32e mode, 4-level paging, the 64-bit IDT, SYSCALL (src/isa/x86/sysforms.lisp, src/isa/x86/ia32/long.lisp)")
 xspe_switch(ppc-bus VAR XSPE_PPC_BUS

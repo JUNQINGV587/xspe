@@ -505,6 +505,8 @@ xspe_eval_test(core_texstore ${XSPE_CORE} ${xspe_tests}/core/texstore.lisp)
 xspe_eval_test(core_texfmt_pad ${XSPE_CORE} ${xspe_tests}/core/texfmt_pad.lisp)
 # the build's switches as a model (cmake/switch.cmake, docs/design.md "Build switches")
 xspe_eval_test(core_build ${XSPE_CORE} ${xspe_tests}/core/build.lisp)
+# the wide guest memory (the switch mem-wide, src/core/mem.lisp): an address past 4 GiB its own, modulo 2^39
+xspe_eval_test(core_memwide ${XSPE_CORE} ${xspe_tests}/core/memwmode.lisp ${xspe_tests}/core/memwide.lisp)
 # the build's models of its host (cmake/buildmodel.cmake, docs/build-models.md)
 xspe_eval_test(core_hostmodel ${XSPE_CORE} ${xspe_tests}/core/hmodel.lisp)
 # WORKER-MAP (src/core/worker.lisp) in 3 worker processes (tools/btil/src/worker.c): the results in

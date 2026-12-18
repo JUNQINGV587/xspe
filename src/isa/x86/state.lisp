@@ -137,7 +137,13 @@
 ;; its memory function (X86M/<name>, defx86.lisp) and the stack, string and
 ;; branch forms read and write it (MEM, SET-MEM; x86-load, x86-store for an
 ;; operand of 256 bits). isel's guest-memory model reads this order.
-(defmem x86 :order :le :addr-width 64)
+;; Under the build's wide guest memory (:mem-wide, src/core/mem.lisp) the space is 39 bits, its first 4 GiB the flat
+;; memory's bytes, as A64's user model's (src/isa/a64/state.lisp, define-a64-mem): a Windows program's heaps past 4 GiB
+(defmacro define-x86-mem ()
+  (if (mem-wide-p)
+      `(defmem x86 :order :le :addr-width 64 :space ,+mem-wide-bits+)
+      '(defmem x86 :order :le :addr-width 64)))
+(define-x86-mem)
 
 ;; the control flow of the guest role ([SDM] Vol. 1, 3.5): RIP is the
 ;; instruction, NRIP the next one, which the step sets from the decoded

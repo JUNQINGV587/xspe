@@ -170,12 +170,13 @@
     n))
 
 (defun guest-zero (ea n)
-  (declare (type u32 ea) (type u64 n))
+  "N bytes at EA zero (EA a guest address: 32 bits, or 39 under the wide guest memory, src/core/mem.lisp)"
+  (declare (type u64 ea n))
   (dotimes (i n) (mem-write 8 (+ ea i) 0)))
 
 (defun guest-move (dst src n)
-  "copy N bytes from SRC to DST (the ranges do not overlap)"
-  (declare (type u32 dst src) (type u64 n))
+  "copy N bytes from SRC to DST (the ranges do not overlap; guest addresses, as GUEST-ZERO's)"
+  (declare (type u64 dst src n))
   (let ((i 0))
     (declare (type u64 i))
     (loop while (< (+ i 8) n) do

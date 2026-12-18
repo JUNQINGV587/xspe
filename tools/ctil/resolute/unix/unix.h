@@ -365,6 +365,12 @@ extern uint8_t *CTIL_N(mem) CTIL_KIT_GLOBAL;
 #ifndef CTIL_WMEM_NATIVE
 #define CTIL_WMEM_NATIVE 0
 #endif
+/* CTIL_MEM_IN_WMEM BITS (XSPE_MEM_WIDE, cmake/kit.cmake): the wide space, 2^BITS bytes, is mapped at the start and the
+ * flat 4 GiB is its first 4 GiB (CTIL_N(mem) == CTIL_N(wmem)): one guest memory, its 32-bit accesses and its wide ones
+ * the same bytes (src/core/mem.lisp, mem-read under :mem-wide) */
+#if defined(CTIL_MEM_IN_WMEM) && (CTIL_WMEM_NATIVE || defined(CTIL_MEM_REGIONS) || defined(CTIL_MEM_WINDOW))
+#error "CTIL_MEM_IN_WMEM: the flat memory is the wide space's start, so it has no regions, no window and no native mode"
+#endif
 #ifndef CTIL_SOFT_ALIAS
 #if CTIL_FORCE_SOFT_ALIAS || !(defined(__x86_64__) || defined(__i386__))
 #define CTIL_SOFT_ALIAS 1
