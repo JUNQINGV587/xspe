@@ -1,0 +1,12 @@
+=== 1. Multi-channel GFX frame (cold CPU + warm dGPU) ===
+live=6 elided=2 coalesced=1 hoisted=1
+order=(10 11 13 18 15 17)
+dispatch: cpu=0 gpu=3 split=1 tex-split=(1537+2559) saved>0=T
+=== 2. Hot-CPU temperature shift -> full dGPU shove ===
+hot-cpu: tex-mode=2 cpu=0 gpu=4 split=0
+=== 3. Tight VRAM budget & sequential CPU spill ===
+vram-spill: m0=3(5120+3072) m1=1 vram-used=6291456 vram-rem=2097152
+=== 4. Wide-system barrier fence vs independent copy hoist ===
+wide-barrier: hoisted=0 order=(40 41 42 43 44)
+PASS core_streamexec
+[exit 0]

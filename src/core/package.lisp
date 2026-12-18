@@ -294,6 +294,24 @@
     #:sp-rt-sync-reset #:sp-rt-sync-signal #:sp-rt-sync-wait-needed-p
     #:sp-rt-hot-scale-cost #:sp-rt-domain-branch-cost #:sp-rt-domain-legal-p #:sp-rt-choose
     #:streamplan-resolve #:streamplan-verify
+    ;; zero-allocation Data-Oriented GFX command-stream execution bridge (core/gfx/streamexec.lisp)
+    #:+sx-max-cmds+ #:+sx-cmd-none+ #:+sx-cmd-draw+ #:+sx-cmd-clear+
+    #:+sx-cmd-tex-transcode+ #:+sx-cmd-copy+ #:+sx-cmd-sync-signal+ #:+sx-cmd-sync-wait+
+    #:+sx-flag-splittable+ #:+sx-flag-wide-stall+ #:+sx-flag-elided+ #:+sx-flag-coalesced+ #:+sx-flag-hoisted+
+    #:stream-exec #:make-stream-exec
+    #:sxe-count #:sxe-live-count #:sxe-cmd-kind #:sxe-cmd-op #:sxe-cmd-queue #:sxe-cmd-flags
+    #:sxe-cmd-items #:sxe-cmd-bytes #:sxe-cmd-vram #:sxe-cmd-src-mem #:sxe-cmd-dst-mem
+    #:sxe-cmd-read-mask #:sxe-cmd-write-mask #:sxe-cmd-sync-id #:sxe-cmd-sync-val #:sxe-cmd-tag
+    #:sxe-order #:sxe-pick-mode #:sxe-pick-dom-a #:sxe-pick-dom-b
+    #:sxe-pick-items-a #:sxe-pick-items-b #:sxe-pick-vram #:sxe-pick-cost #:sxe-pick-base-cost
+    #:sxe-stat-elided #:sxe-stat-coalesced #:sxe-stat-hoisted
+    #:sxe-stat-cpu #:sxe-stat-gpu #:sxe-stat-split
+    #:sxe-stat-cpu-items #:sxe-stat-gpu-items
+    #:sxe-stat-vram-used #:sxe-stat-vram-rem #:sxe-stat-total-cost #:sxe-stat-saved-cost
+    #:sx-reset #:sx-rec-cmd #:sx-rec-draw #:sx-rec-clear #:sx-rec-tex-transcode #:sx-rec-copy
+    #:sx-rec-sync-signal #:sx-rec-sync-wait
+    #:sx-pass-elide-syncs #:sx-pass-hoist-bubbles #:sx-pass-multiplex #:sx-plan-stream
+    #:sx-stream->streamplan-ops #:sx-result->streamplan-plan #:sx-verify-live-plan
     ;; declarative raw GPU state-shadow, context-roll elimination, batching & fast-clear metadata (gpustate.lisp)
     #:define-gpu-state-profile #:*gpu-state-profiles* #:gpu-state-profile #:gpu-state-profiles
     #:gpu-state-group-index #:gpu-state-group-slot-base #:gpu-state-group-slot-count #:gpu-state-batch-rules
