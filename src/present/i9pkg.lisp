@@ -15,8 +15,8 @@
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
     #:present-show-drawn #:present-pair-summary
     #:present-shot
-    ;; the GPU: a fill of guest memory, run on the device (i9frame.lisp)
-    #:present-i9-gpu #:present-i9-fill-guest #:present-i9-status
+    ;; the GPU: a fill of guest memory, run on the device (i9frame.lisp); a machine's clears filled, its draws skipped
+    #:present-i9-gpu #:present-i9-fill-guest #:present-i9-status #:present-clear #:present-skip
     ;; the compute rasterizer on i915 (i9raster.lisp, sxspr.lisp; or noraster.lisp on non-cfl)
     #:+put-span-words+
     #:present-raster-int64-p #:present-raster-memory #:present-raster-module-pipeline
@@ -42,4 +42,4 @@
     ;; the platform's screen (vdhosts.lisp)
     #:host-scr-open #:host-scr-begin #:host-scr-put #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close
     ;; what the run layer's title reads (vdhosts.lisp)
-    #:host-vkp-title #:host-vkp-title-fact #:*present* #:pr-open #:pr-frames))
+    #:host-vkp-title #:host-vkp-title-fact #:*present* #:pr-open #:pr-frames #:pr-draws #:pr-skipped #:pr-uploads))

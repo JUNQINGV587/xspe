@@ -56,7 +56,7 @@ set(XSPE_MACHINE_I386_WIN32_REGIONS 0x307F)
 set(XSPE_MACHINE_I386_WIN32_PLACE "0:9;C:A;D:7/27")
 # the GPU hosts: Vulkan (the RSX's pairs, src/isel/rsxvk*.lisp),
 # Metal 4 (presentgen.lisp: a flip's display buffer shown; the RSX's draws not lowered yet),
-# an Intel GPU through the freebsd-drm host (presenti9.lisp: clears on the GPU, a flip's display buffer shown),
+# an Intel GPU through the freebsd-drm host (presentgen.lisp: clears on the GPU, a flip's display buffer shown),
 # and direct NVIDIA Windows D3DKMT (presentgen.lisp: opens NVIDIA WDDM adapter, shows flips)
 set(XSPE_MACHINE_GPUS vk mtl i915 amdgpu d3dkmt_nv sw adreno)
 # XSPE_GPU=auto only picks hosts with full RSX 3D lowering (explicit -DXSPE_GPU=... still enables

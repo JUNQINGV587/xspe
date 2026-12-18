@@ -11,7 +11,7 @@
 ;;;; software rasterizer's.
 ;;;;
 ;;;; In place, where the GPU shares the CPU's memory: the machine names the guest memory its surfaces live in
-;;;; (PRESENT-GUEST-BASE, -SIZE) and which colour formats are 32-bit A R G B bytes there (PRESENT-GUEST-ARGB). A target in that memory, of such a format, is drawn where the guest has it: its pages
+;;;; (PRESENT-GUEST-BASE, -SIZE) and which colour formats are 32-bit A R G B bytes there (PRESENT-GUEST-BYTE-ORDER 1). A target in that memory, of such a format, is drawn where the guest has it: its pages
 ;;;; mapped for the GPU as it is first drawn (kmd-import-useraddr; a window of its own rows, as KGSL pins every page
 ;;;; it maps: never the machine's whole memory), up to 8 windows, all given back when a ninth is needed; no copy, the
 ;;;; CPU's floats loaded from and stored to guest memory instead of a copy's, its cache cleaned before the GPU's
@@ -297,11 +297,12 @@
 
 ;;; ---- the machine's guest memory, where its surfaces are drawn in place: none by default (the copies)
 
-(declaim (notinline present-guest-base present-guest-size present-guest-argb))
+(declaim (notinline present-guest-base present-guest-size present-guest-byte-order))
 (defun present-guest-base () "the guest memory the machine's surfaces live in: its first byte" 0)
 (defun present-guest-size () "its size, 0 for none (the copies)" 0)
-(defun present-guest-argb (code)
-  "1 when colour format CODE is 32-bit, its bytes A R G B in guest memory (drawn there in place)"
+(defun present-guest-byte-order (code)
+  "colour format CODE in the machine's guest memory: 1 four bytes A R G B (drawn there in place), 2 A B G R, 0
+   neither"
   (declare (type u32 code) (ignorable code))
   0)
 
@@ -487,7 +488,7 @@
   (declare (type u32 slot))
   (let ((ea (ldb (byte 32 0) (aref *sw-sf-address* slot))) (pitch (a8r-gpitch slot)))
     (declare (type u32 ea pitch))
-    (if (and (= *a8r-inplace* 1) (= (present-guest-argb (aref *sw-sf-format* slot)) 1)
+    (if (and (= *a8r-inplace* 1) (= (present-guest-byte-order (aref *sw-sf-format* slot)) 1)
              (= (logand pitch 63) 0) (= (logand ea 63) 0) (>= ea *a8r-gbase*)
              (<= (+ (- ea *a8r-gbase*) (* pitch (aref *sw-sf-height* slot))) *a8r-gsize*))
         1 0)))

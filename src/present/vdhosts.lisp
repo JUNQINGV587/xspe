@@ -76,9 +76,13 @@
 (defun host-vkp-title (c) (declare (type u32 c)) (host-scr-title c))
 (defun host-vkp-title-fact (which) (declare (type u32 which) (ignore which)) nil)
 
-;; what the run layer reads of the presenter for the title: open, and the frames shown (the frame files keep it)
+;; what the run layer reads of the presenter for the title: open, and the frames shown (the frame files keep it);
+;; the draws run, skipped and the uploads forgotten, for a pair over the neutral interface (src/sys/ps3/presentgen.lisp)
 (defstruct (present (:conc-name pr-))
   (open 0 :type u1)
-  (frames 0 :type u64))
+  (frames 0 :type u64)
+  (draws 0 :type u32)
+  (skipped 0 :type u32)
+  (uploads 0 :type u32))
 (declaim (type present *present*))
 (defvar *present* (make-present))

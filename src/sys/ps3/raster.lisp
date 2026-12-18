@@ -14,7 +14,7 @@
 ;;;;              SET_SHADER_CONTROL #x40), depth from R1.z with #x0E: as src/isel/rsxspvt.lisp reads them
 ;;;; Flat shading (SET_SHADE_MODE) makes the colours flat; the other varyings are perspective-correct.
 ;;;; A flip shows the surface the rasterizer drew at the display buffer's address, or the buffer as the
-;;;; guest memory holds it when nothing was drawn there (as presenti9.lisp shows it).
+;;;; guest memory holds it when nothing was drawn there (as presentgen.lisp shows it).
 
 (defpackage :sys.ps3.present
   (:use :cl :core :lib :isa.rsx)

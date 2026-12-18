@@ -20,6 +20,15 @@
 ;;;;   (present-i9-fill-guest ea pitch w h value)  W x H pixels (4 bytes) of value VALUE (the bytes of
 ;;;;                                    guest memory, little-endian) at EA, rows PITCH apart -> 1, or 0
 ;;;;   (present-picture w h) (present-picture-put i rgba) (present-show) (present-shot path)
+;;;;   (present-clear p gfx) (present-skip p reason)   the neutral interface's (src/sys/ps3/presentgen.lisp)
+;;;;
+;;;; A machine's clear (PRESENT-CLEAR) is the abstract state's: colour target 0 filled by the GPU over the clear's
+;;;; rectangle, in guest memory where the target is, its four bytes in the order the machine names for the format
+;;;; (PRESENT-GUEST-BYTE-ORDER: A R G B or A B G R; the X byte of an x8 form written as the clear gives A); a flip's
+;;;; display buffer the machine shows as a picture, so what the CPU writes is shown too. Draws are not run: skipped,
+;;;; counted. What a clear asks that this does not do is refused and counted: another target than 0, a partial
+;;;; colour mask, a format of other than 4 bytes a pixel, a target of more than 4096 pixels a side. A depth clear is
+;;;; not done (no depth buffer is read back): counted.
 
 (in-package :present)
 
@@ -144,6 +153,83 @@
   (setq *i9-fills* (+ *i9-fills* 1) *i9-pixels* (+ *i9-pixels* (* width height)))
   1)
 
+;;; ---- a machine's clears, from the abstract state
+
+(declaim (type u32 *i9-clears* *i9-depth* *i9-r-target* *i9-r-mask* *i9-r-format* *i9-r-size* *i9-r-gpu*))
+(defparameter *i9-clears* 0 "colour clears filled by the GPU")
+(defparameter *i9-depth* 0 "depth clears not done")
+(defparameter *i9-r-target* 0 "clears refused: another colour target than 0, or none")
+(defparameter *i9-r-mask* 0 "clears refused: a partial colour mask")
+(defparameter *i9-r-format* 0 "clears refused: a format the machine names no byte order of (4 bytes a pixel)")
+(defparameter *i9-r-size* 0 "clears refused: a target or rectangle too large")
+(defparameter *i9-r-gpu* 0 "clears not done: no GPU, or it failed")
+
+(declaim (notinline present-guest-byte-order))
+(defun present-guest-byte-order (code)
+  "colour format CODE in the machine's guest memory: 1 four bytes A R G B, 2 A B G R, 0 neither (not filled).
+   Here: neither"
+  (declare (type u32 code) (ignorable code))
+  0)
+
+(defun i9-byte (f)
+  "a clear colour channel in 0..1 as a byte"
+  (declare (type f32 f))
+  (min 255 (max 0 (floor (+ (* 255.0 f) 0.5)))))
+
+(defun present-clear (p gfx)
+  "the state's clear: colour target 0 filled on the GPU over the clear's rectangle, in guest memory"
+  (declare (type gfx gfx) (ignore p))
+  (let* ((aspects (gs clear aspects)) (colour (logand aspects 1)))
+    (declare (type u8 aspects colour))
+    (when (= (ldb (byte 1 1) aspects) 1) (setq *i9-depth* (wrap 32 (+ *i9-depth* 1))))
+    (when (= colour 0) (return-from present-clear nil))
+    (when (= (logand (gs clear write-mask) 15) 0) (return-from present-clear nil))
+    (let* ((addr (wrap 32 (gs attachment 0 address))) (order (present-guest-byte-order (gs color-target 0 format)))
+           (tw (+ (max 0 (gs pass x)) (gs pass width))) (th (+ (max 0 (gs pass y)) (gs pass height)))
+           (pitch (gs attachment 0 pitch))
+           (x0 (max 0 (gs clear x))) (y0 (max 0 (gs clear y)))
+           (x1 (min tw (max 0 (+ (gs clear x) (gs clear width))))) (y1 (min th (max 0 (+ (gs clear y) (gs clear height))))))
+      (declare (type u32 addr order tw th pitch) (type s32 x0 y0 x1 y1))
+      (cond ((or (/= (gs clear attachment) 0) (= addr 0)) (setq *i9-r-target* (wrap 32 (+ *i9-r-target* 1))))
+            ((/= (logand (gs clear write-mask) 15) 15) (setq *i9-r-mask* (wrap 32 (+ *i9-r-mask* 1))))
+            ((= order 0) (setq *i9-r-format* (wrap 32 (+ *i9-r-format* 1))))
+            ((or (> tw 4096) (> th 4096)) (setq *i9-r-size* (wrap 32 (+ *i9-r-size* 1))))
+            ((or (>= x0 x1) (>= y0 y1)) nil)
+            (t
+             (when (= pitch 0) (setq pitch (* 4 tw)))
+             (let* ((a (i9-byte (gs clear a))) (r (i9-byte (gs clear r))) (g (i9-byte (gs clear g)))
+                    (b (i9-byte (gs clear b)))
+                    ;; the four bytes in memory order, the first the value's low byte
+                    (v (if (= order 1)
+                           (logior a (ash r 8) (ash g 16) (ash b 24))
+                           (logior a (ash b 8) (ash g 16) (ash r 24)))))
+               (declare (type u32 a r g b v))
+               (if (= (present-i9-fill-guest (wrap 32 (+ addr (* y0 pitch) (* x0 4))) pitch (- x1 x0) (- y1 y0) v) 1)
+                   (setq *i9-clears* (wrap 32 (+ *i9-clears* 1)))
+                   (setq *i9-r-gpu* (wrap 32 (+ *i9-r-gpu* 1)))))))))
+  nil)
+
+(defun present-skip (p reason)
+  "a draw not run here: counted"
+  (declare (type u32 reason) (ignore reason))
+  (setf (pr-skipped p) (wrap 32 (+ (pr-skipped p) 1)))
+  nil)
+
+(defun i9-say (name n)
+  (declare (type u32 n))
+  (host-write-string name) (host-write-udec n))
+
+(defun i9-clear-summary ()
+  "a machine's clears and draws, two lines"
+  (host-write-string "present: i915: clears on the GPU") (i9-say " " *i9-clears*)
+  (i9-say ", draws not run " (pr-skipped *present*)) (i9-say ", depth clears not done " *i9-depth*)
+  (host-newline)
+  (host-write-string "present: clears refused:")
+  (i9-say " target " *i9-r-target*) (i9-say ", colour mask " *i9-r-mask*) (i9-say ", format " *i9-r-format*)
+  (i9-say ", size " *i9-r-size*) (i9-say ", no GPU " *i9-r-gpu*)
+  (host-newline)
+  nil)
+
 (defun present-i9-status ()
   "the GPU's counts, a line"
   (host-write-string "present: i915: ")
@@ -231,6 +317,7 @@
   (when (= *i9-open* 1)
     (present-i9-raster-close)
     (present-i9-status)
+    (i9-clear-summary)
     (present-pair-summary)
     (i915-drm-close *i9*)
     (when (= *i9-screen* 1) (host-scr-close))

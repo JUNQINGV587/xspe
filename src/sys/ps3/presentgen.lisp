@@ -1,4 +1,4 @@
-;;;; presentgen.lisp - backend-neutral PS3 RSX events to the presenter (Metal, future WebGPU).
+;;;; presentgen.lisp - backend-neutral PS3 RSX events to the presenter (Metal, D3DKMT, the i915's fills, future WebGPU).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded in builds whose GPU host uses the backend-neutral presenter

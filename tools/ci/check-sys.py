@@ -38,13 +38,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 LEGACY_BACKEND_FILES = frozenset({
     'src/sys/nx/gpuvk.lisp',
-    'src/sys/ps3/presenti9.lisp',
 })
 
 
 LEGACY_CMAKE_BRANCHES = frozenset({
     'src/sys/nx/files.cmake',
-    'src/sys/ps3/files.cmake',
 })
 
 LEGACY_FRAME_LOOP_FILES = frozenset()
