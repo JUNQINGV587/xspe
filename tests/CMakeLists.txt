@@ -1774,6 +1774,11 @@ if(Python3_Interpreter_FOUND)
     # the M x N pairing ban guard (tools/ci/check-pairings.py): bans new bespoke guest/host pairing files
     add_test(NAME pairings_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-pairings.py)
     add_test(NAME ci_check_pairings COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-check-pairings.py)
+    # the core/ and present/ boundary guard (tools/ci/check-arch-boundary.py): no ISA package in src/core/, no
+    # machine in src/present/, one GPU host's ISAs a presenter
+    add_test(NAME arch_boundary_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-arch-boundary.py)
+    add_test(NAME ci_check_arch_boundary COMMAND ${Python3_EXECUTABLE}
+        ${PROJECT_SOURCE_DIR}/tools/ci/test-check-arch-boundary.py)
     # 1-level + 2-level src/sys/ discovery, short aliases, and src/os/ layout tests
     add_test(NAME ci_sys_layout COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-sys-layout.py
         ${CMAKE_COMMAND})

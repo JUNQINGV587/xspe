@@ -4,8 +4,9 @@
 # forge's URL (--forge-url) and its token on standard input (--token-file -).
 #
 # Runs:
-# - tools/ci unit tests (test-todo-sync.py, test-check-docs.py, test-check-sys.py, test-check-getenv.py, test-check-pr-contract.py, test-suite-set.py, test-affected-tests.py)
+# - tools/ci unit tests (test-todo-sync.py, test-check-docs.py, test-check-sys.py, test-check-pairings.py, test-check-arch-boundary.py, test-check-getenv.py, test-check-pr-contract.py, test-suite-set.py, test-affected-tests.py)
 # - tools/ci/check-sys.py: enforces keeping host GPU/CPU backend specifics out of src/sys/
+# - tools/ci/check-arch-boundary.py: no ISA package in src/core/, no machine in src/present/, one GPU host's ISAs a presenter
 # - tools/ci/check-docs.py --docs-only: relative links and anchors across README.md, docs/, src/, tools/ and tests/,
 #   docs/*.md ## Index sections, README.md front-page coverage, docs/processors.md vs src/isa/, and docs/tools.md vs
 #   tools/ (scoped with --docs-only while pre-existing src/run/machine.lisp and resolute setting mismatches remain)
@@ -54,6 +55,7 @@ jobs:
           python3 tools/ci/test-check-docs.py
           python3 tools/ci/test-check-sys.py
           python3 tools/ci/test-check-pairings.py
+          python3 tools/ci/test-check-arch-boundary.py
           python3 tools/ci/test-check-getenv.py
           python3 tools/ci/test-check-pr-contract.py
           python3 tools/ci/test-suite-set.py
@@ -66,6 +68,9 @@ jobs:
 
       - name: M x N pairing ban check (no new bespoke guest/host pairings)
         run: python3 tools/ci/check-pairings.py
+
+      - name: Core and presenter boundary check (no ISA in src/core, no machine or guest x host pair in src/present)
+        run: python3 tools/ci/check-arch-boundary.py
 
       - name: Documentation sync (links, indexes, README, tools, processors)
         run: python3 tools/ci/check-docs.py --docs-only

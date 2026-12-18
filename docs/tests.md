@@ -16,6 +16,7 @@
 * [The run cache's check](#the-run-caches-check)
 * [The documentation's check](#the-documentations-check)
 * [The sys/ boundary check](#the-sys-boundary-check)
+* [The core/ and present/ boundary check](#the-core-and-present-boundary-check)
 
 The tests are configured only in a tree given `-DXSPE_ENABLE_TESTING=ON`: a new tree takes OFF, so a
 user's build makes no test target and registers no test (configure says so once). A tree configured before
@@ -511,3 +512,24 @@ file and line:
 |---|---|
 | `sys_check` | the checkout (`src/sys/`): rejects new host-backend-named `.lisp` files outside `LEGACY_BACKEND_FILES`, new `if`/`elseif` branches on `XSPE_GPU` or `XSPE_HOST` in `.cmake` files outside `LEGACY_CMAKE_BRANCHES`, and stale allowlist entries once legacy files are removed |
 | `ci_check_sys` | the check itself (`tools/ci/test-check-sys.py`): clean synthetic trees, host-backend filenames, CMake `XSPE_GPU`/`XSPE_HOST` branches, Lisp host API references, and stale allowlist detection |
+
+## The core/ and present/ boundary check
+
+`tools/ci/check-arch-boundary.py` reads the Lisp code of `src/core/` and `src/present/` (comments, strings and
+character literals left out) for the packages it names:
+
+- `src/core/` names no `isa.<x>` package: no qualified symbol, `:use`, `:import-from`, `in-package` or quoted
+  designator. The ISA code belongs in `src/isa/` or `src/isel/`.
+- `src/present/` names no `sys.<x>`, `dev.<x>` or `os.<x>` package: a presenter knows no machine, device or OS, and
+  a machine gives it hooks.
+- A presenter names the ISAs of one GPU host at most. `GPU_ISA_FAMILY` counts the parts of one host interface as
+  one (Vulkan's `vk` and `spirv`, Direct3D 12's `dx12`, `dxil` and `dxbc`, Metal's `mtl` and `air`), so a guest
+  GPU paired with a host GPU in one file (an M x N pair) fails. An ISA the table lacks fails too, and so does a
+  table entry `src/isa/` has no folder of.
+- `LEGACY_GPU_PAIR_FILES` holds the pairs left (`src/present/pcraster.lisp`: the PICA host draws with the PS1
+  GPU's coverage); an entry whose file is gone or names one family now fails until it is dropped.
+
+| Test | |
+|---|---|
+| `arch_boundary_check` | the checkout |
+| `ci_check_arch_boundary` | the check itself (`tools/ci/test-check-arch-boundary.py`): a clean synthetic tree, names in comments, block comments, strings and character literals, each rule's failure, and stale entries |
