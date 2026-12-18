@@ -23,7 +23,7 @@
 
 (in-package :sys.n64.main)
 
-(declaim (type u64 *opt-vi-shot* *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio*))
+(declaim (type u64 *opt-vi-shot* *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio* *opt-no-idle-skip*))
 (defparameter *opt-vi-shot* 0)
 (defparameter *opt-trace* 0)
 (defparameter *opt-trace-at* 0)
@@ -35,6 +35,7 @@
 (defparameter *opt-tv* 0)
 (defparameter *opt-saves* 0)
 (defparameter *opt-quiet-audio* 0)
+(defparameter *opt-no-idle-skip* 0)
 (declaim (type u32 *opt-rdp-software*))
 (defparameter *opt-rdp-software* 0)
 
@@ -52,6 +53,7 @@
      (:flag "--vi-shot" *opt-vi-shot* "at the end: the VI's picture to FS-ROOT/n64/vi-shot.ppm (no presenter needed)")
      (:number "--trace" *opt-trace* "N" "print the CPU's next N instructions (pc, word, Status, Cause; default 0: none)")
      (:number "--trace-at" *opt-trace-at* "N" "start --trace at the Nth instruction (default 0: the first)")
+     (:flag "--no-idle-skip" *opt-no-idle-skip* "run an idle loop (a branch to itself, a nop in its slot) instruction by instruction (default: its turns up to the next event at once)")
      (:setting "--rdp-record" "N64_RDP_RECORD" "FILE" "write the RDP's lists to FILE as Lisp forms, for a replay (default: none written)")
      (:setting "--rdp-frames" "N64_RDP_FRAMES" "A-B" "with --rdp-record: the frames recorded (default 0-0)")
      ,@more))
@@ -75,7 +77,7 @@
   "the options that set the machine's globals (again after a state is loaded)"
   (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi*
         *present-every* *opt-every* *audio-on* (if (= *opt-quiet-audio* 1) 0 1)
-        *trace-left* *opt-trace* *trace-at* *opt-trace-at*)
+        *trace-left* *opt-trace* *trace-at* *opt-trace-at* *idle-skip* (if (= *opt-no-idle-skip* 1) 0 1))
   ;; the RSP on a host thread of its own unless --deterministic (rspthr.lisp)
   (build-case (:threads-host (setq sched:*sched-host* (if (= *opt-deterministic* 1) 0 1))) (t nil)))
 
@@ -185,6 +187,9 @@
     (say 0 "run: instructions " (udec *insns*) ", RSP instructions " (udec *rsp-insns*)
          ", frames " (udec *frames*) ", pc " (hex (mips-pc *cpu*) 8))
     (say-run-times virtual real-us *frames* *insns*)
+    (when (> *idle-insns* 0)
+      (say 1 "run: idle loops ended " (udec *idle-skips*) " batches early, " (udec *idle-insns*)
+           " instructions counted without running (--no-idle-skip: run)"))
     (n64-rec-summary)
     (n64-gfx-summary)
     (n64-pair-summary)

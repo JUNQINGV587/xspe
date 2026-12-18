@@ -209,9 +209,31 @@
 (defparameter *cpu-counted* 0 "1 when CPU-INTERP-STEPS already ran VR4300-COUNT after an MTC0 Count")
 (defparameter *cpu-rsp-one* 0 "1 when an in-step batch unhalted the RSP on its final instruction")
 
+;; An idle loop: a branch to itself whose delay slot is the canonical nop (the word 0, SLL R0, R0, 0). Two turns
+;; in a row at the same pc make it one whose turns change nothing but time: a branch that links (JALR, BGEZAL...)
+;; writes in its first turn what it writes in every one after (the address past the slot), so from the second turn
+;; on its registers are the same each turn, and a branch the first link turned away (JALR R1, R1) never makes a
+;; second. What changes it then comes from outside: an event, Count's match with Compare, the RSP. N64-BUDGET stops
+;; a batch before each of those, so the turns left of the batch run at once: the instructions counted (and retired,
+;; which Random follows) and their time passed, as if each had run. Found by the loop's shape at any pc, no address
+;; of a game's.
+(declaim (type u8 *idle-skip*) (type u64 *idle-skips* *idle-insns*))
+(defparameter *idle-skip* 1 "1: an idle loop's turns up to the budget run at once (--no-idle-skip: 0)")
+(defparameter *idle-skips* 0 "the batches an idle loop ended early")
+(defparameter *idle-insns* 0 "the instructions they counted without running")
+
+(defun idle-delay-nop-p (cpu va)
+  "1 when the word at the CPU's virtual address VA is the canonical nop (0), read from RDRAM without an
+   exception or a device's read; else 0"
+  (declare (type mips cpu) (type u32 va))
+  (let ((p (vr4300-vtop cpu (wrap 64 (sext 32 va)))))
+    (declare (type (unsigned-byte 64) p))
+    (if (and (< p #x00800000) (= (mips-bus-read32 (wrap 32 p)) 0)) 1 0)))
+
 (defun cpu-interp-steps (cpu cpi)
   "batched interpreter: step up to (N64-BUDGET cpu CPI) instructions, keeping mips-cycles exact for
-   MFC0 Count and stopping on any exception, MTC0 Count, COP0/interrupt/event/SP change, or libultra site"
+   MFC0 Count and stopping on any exception, MTC0 Count, COP0/interrupt/event/SP change, or libultra site;
+   an idle loop's turns left of the batch counted at once (*IDLE-SKIP*)"
   (declare (type mips cpu) (type u32 cpi))
   (let* ((limit (n64-budget cpu cpi))
          (cop0 (mips-cop0 cpu))
@@ -222,12 +244,19 @@
          (cur-cyc start-cyc)
          (ev *next-event*)
          (spst *sp-status*)
-         (ran 0))
-    (declare (type u32 limit sr cause cmp spst ran) (type u64 start-cyc cur-cyc ev))
+         (ran 0)
+         ;; the pcs the last two steps began at (1: none, no pc is odd)
+         (pc-before 1)
+         (pc-this 1)
+         ;; an idle loop's last turn: its branch's pc (1: none) and the step it ended at
+         (idle-pc 1)
+         (idle-at 0))
+    (declare (type u32 limit sr cause cmp spst ran pc-before pc-this idle-pc idle-at) (type u64 start-cyc cur-cyc ev))
     ;; When the RSP runs in step on the CPU's thread and is active, keep 1-step granularity.
     (when (and (not (rsp-threaded-p)) (= (logand spst sp-halt) 0))
       (setq limit 1))
     (loop
+      (setq pc-before pc-this pc-this (mips-pc cpu))
       (vr4300-step cpu)
       (setq ran (+ ran 1))
       (when (/= (mips-exc cpu) 0)
@@ -253,7 +282,25 @@
                    (= (logand *sp-status* sp-halt) 0))
           (setq *cpu-rsp-one* 1))
         (setf (mips-cycles cpu) start-cyc)
-        (return ran)))))
+        (return ran))
+      ;; an idle loop's turn just ended: the branch began at PC-BEFORE, its delay slot at PC-THIS, and the pc is
+      ;; back at the branch (no stop above came first). The second turn in a row at that pc: its whole turns left of
+      ;; the batch counted at once, the batch ended; the first: noted
+      (when (and (= *idle-skip* 1) (< ran limit) (= (mips-pc cpu) pc-before)
+                 (= pc-this (wrap 32 (+ pc-before 4))) (= (mips-jmp cpu) 0)
+                 (= (idle-delay-nop-p cpu pc-this) 1))
+        (if (and (= idle-pc pc-before) (= ran (+ idle-at 2)))
+            (let ((k (logand (- limit ran) (lognot 1))))
+              (declare (type u32 k))
+              (when (> k 0)
+                (setq ran (+ ran k)
+                      *idle-skips* (wrap 64 (+ *idle-skips* 1))
+                      *idle-insns* (wrap 64 (+ *idle-insns* k)))
+                ;; Random follows the instructions retired (cop0r4k.lisp): they are, as if each had run
+                (setf (mips-retired cpu) (wrap 64 (+ (mips-retired cpu) k))
+                      (mips-cycles cpu) start-cyc)
+                (return ran)))
+            (setq idle-pc pc-before idle-at ran))))))
 
 ;; The instructions at the pc: at most (N64-BUDGET cpu CPI) of them, each
 ;; exception taken -> how many ran. The interpreter batches via CPU-INTERP-STEPS;

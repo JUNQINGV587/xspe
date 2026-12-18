@@ -4,7 +4,8 @@
 # hardware on hand-made cases (n64_dev; in an lle build n64_dev_lle, whose
 # LLE-only cases differ), and the machine as a program, evaluated and
 # lowered (n64_low, lower_n64_low); the run's stop at a refusal of the
-# CPU's description (n64_refuse); in an hle build, the graphics microcode
+# CPU's description (n64_refuse); an idle loop's turns counted at once
+# against each one run (n64_idle); in an hle build, the graphics microcode
 # in HLE on hand-made display lists (n64_gfx); with host threads, the RSP
 # on its own thread against the RSP in step (n64_rspthr, lower_n64_rspthr).
 if(XSPE_MACHINE STREQUAL "n64")
@@ -30,6 +31,8 @@ if(XSPE_MACHINE STREQUAL "n64")
         # an HLE build's refusal: an LLE build's pc is 64 bits
         xspe_eval_test(n64_refuse ${n64_lisp} ${n64_t}/refuse.lisp)
     endif()
+    # an idle loop's turns counted at once against each one run (src/sys/n64/loop.lisp, *IDLE-SKIP*): the same end
+    xspe_eval_test(n64_idle ${n64_lisp} ${n64_t}/idle.lisp)
     if(XSPE_HLE AND XSPE_N64_GFX_HLE)
         # the graphics microcode in HLE (src/sys/n64/gfx) on hand-made display lists
         xspe_eval_test(n64_gfx ${n64_lisp} ${XSPE_GFX} ${n64_t}/gfx.lisp)
