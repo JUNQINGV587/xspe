@@ -134,6 +134,16 @@
       (format t "port test expression (an overflow test of two registers): searched=T cost=~A plan=~A~%"
               c (not (null p))))))
 
+;; A register file is one synthesis input only when the samples hold its full width.
+(let* ((*uwidth-leaf* (guest-uwidth-leaf-for 'isa.ppc::ppu))
+       (src '(:rf fpr isa.ppc::frb))
+       (expr `(logand ,src #x7FFFFFFFFFFFFFFF)))
+  (unless (and (equal (port-pure-int-leaves expr nil nil) (list src))
+               (equal (port-collect-subterms expr) (list expr))
+               (not (port-pure-int-leaves '(:rf vr isa.ppc::vb) nil nil))
+               (let ((*uwidth-leaf* nil)) (not (port-pure-int-leaves expr nil nil))))
+    (error "unexpected register-file leaves in integer synthesis")))
+
 ;; What the snippet search and STOKE may evaluate is an integer expression of its leaves alone.
 ;; A field in a byte specifier ((byte 4 (- 28 (* 4 bf))), a CR field's place) and a float form
 ;; (its format is an operand) were passed as such, and STOKE ran the first with the field

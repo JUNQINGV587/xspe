@@ -305,7 +305,7 @@
                         ((and (constantp x) (boundp x)))
                         (t (setq ok nil))))
                      ((not (consp x)) (setq ok nil))
-                     ((member (car x) '(:reg :slot :fpr))
+                     ((synth-leaf-p x)
                       (if cover-leaves
                           (setq ok nil)
                           (pushnew x leaves :test #'equal)))
@@ -329,7 +329,7 @@
   (defun port-collect-subterms (expr)
     (let ((out nil))
       (labels ((walk (x)
-                 (when (and (consp x) (not (member (car x) '(:reg :slot :fpr quote byte))))
+                 (when (and (consp x) (not (synth-leaf-p x)) (not (member (car x) '(quote byte))))
                    (dolist (a (cdr x)) (walk a))
                    (pushnew x out :test #'equal))))
         (walk expr))
