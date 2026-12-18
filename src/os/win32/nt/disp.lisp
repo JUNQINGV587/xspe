@@ -296,22 +296,37 @@
 
 ;; [WINESRC] dlls/win32u/sysparams.c, monitor_from_rect (get_monitor_from_rect: an empty rectangle is 1x1; the intersecting
 ;; monitor; else the primary with MONITOR_DEFAULTTOPRIMARY (1), the nearest with MONITOR_DEFAULTTONEAREST (2); else 0)
+(defun disp-monitor-of (l tp r b flags)
+  "the monitor's handle for the rectangle L TP R B and FLAGS, 0 for none"
+  (declare (type s32 l tp r b) (type u32 flags))
+  (let* ((empty (or (<= r l) (<= b tp)))
+         (rr (if empty (+ l 1) r))
+         (rb (if empty (+ tp 1) b)))
+    (declare (type s32 rr rb))
+    (disp-dpi-note)
+    (cond ((/= (disp-hits l tp rr rb) 0) +disp-monitor+)
+          ((/= (logand flags 1) 0) +disp-monitor+)
+          ((/= (logand flags 2) 0) +disp-monitor+)
+          (t 0))))
+
 (defun disp-monitor-from-rect (rect flags)
   "MonitorFromRect(rect, flags): the monitor's handle, 0 for none"
   (declare (type u64 rect) (type u32 flags))
   (if (= rect 0)
       0
-      (let* ((l (disp-rect-field rect 0)) (tp (disp-rect-field rect 4))
-             (r (disp-rect-field rect 8)) (b (disp-rect-field rect 12))
-             (empty (or (<= r l) (<= b tp)))
-             (rr (if empty (+ l 1) r))
-             (rb (if empty (+ tp 1) b)))
-        (declare (type s32 l tp r b rr rb))
-        (disp-dpi-note)
-        (cond ((/= (disp-hits l tp rr rb) 0) +disp-monitor+)
-              ((/= (logand flags 1) 0) +disp-monitor+)
-              ((/= (logand flags 2) 0) +disp-monitor+)
-              (t 0)))))
+      (disp-monitor-of (disp-rect-field rect 0) (disp-rect-field rect 4) (disp-rect-field rect 8)
+                       (disp-rect-field rect 12) flags)))
+
+;; [WINE1123] dlls/win32u/sysparams.c, monitor_from_window: the window's rectangle (as GetWindowRect gives it,
+;; wnd-rect-of); no window: the primary for MONITOR_DEFAULTTOPRIMARY (1) or MONITOR_DEFAULTTONEAREST (2), else 0. A
+;; minimised window's normal position is not kept (no minimised state: nt/wnd.lisp)
+(defun disp-monitor-from-window (hwnd flags)
+  (declare (type u64 hwnd) (type u32 flags))
+  (let ((s (wnd-slot hwnd)))
+    (declare (type u32 s))
+    (if (= s +wnd-max+)
+        (if (/= (logand flags 3) 0) (disp-monitor-of 0 0 1 1 flags) 0)
+        (disp-monitor-of (aref *wn-left* s) (aref *wn-top* s) (aref *wn-right* s) (aref *wn-bottom* s) flags))))
 
 ;;; ---- the work area and the SPI answers (NtUserSystemParametersInfo) ------------------------------------------
 
@@ -525,7 +540,8 @@
        1)                                                                ; NtUserCallNoParam_DisplayModeChanged: TRUE
     (t (disp-unserved 0 "NtUserCallNoParam" code "not in the enumeration"))))
 
-;; [WINESRC] dlls/win32u/sysparams.c, NtUserCallOneParam (the NtUserCallOneParam_* codes of include/ntuser.h, in order)
+;; [WINESRC] dlls/win32u/sysparams.c, NtUserCallOneParam (the NtUserCallOneParam_* codes of [WINE1123] include/ntuser.h,
+;; in order: the DLLs run are 11.23's, which have no UnregisterTouchWindow)
 (defun disp-call-oneparam (arg code)
   "NtUserCallOneParam(arg, code): 5 GetPrimaryMonitorRect (the raw rectangle into arg; TRUE), 9 GetSystemMetrics (index arg)"
   (declare (type u64 arg) (type u32 code))
@@ -550,25 +566,59 @@
     (12 (disp-unserved 1 "NtUserCallOneParam" 12 "SetThreadDpiAwarenessContext"))
     (13 (disp-unserved 1 "NtUserCallOneParam" 13 "D3DKMTOpenAdapterFromGdiDisplayName"))
     (14 (disp-unserved 1 "NtUserCallOneParam" 14 "GetAsyncKeyboardState"))
-    (15 (disp-unserved 1 "NtUserCallOneParam" 15 "UnregisterTouchWindow"))
     (t (disp-unserved 1 "NtUserCallOneParam" code "not in the enumeration"))))
 
-;; [WINESRC] dlls/win32u/sysparams.c, NtUserCallTwoParam (the NtUserCallTwoParam_* codes of include/ntuser.h, in order)
+;; [WINE1123] dlls/win32u/defwnd.c, adjust_window_rect: the window rectangle of the client RECT at R for STYLE, EX-STYLE, a
+;; menu and DPI, from the NONCLIENTMETRICS entries' defaults (BORDER -15, PADDEDBORDERWIDTH 0, CAPTIONHEIGHT -270,
+;; SMCAPTIONHEIGHT -225, MENUHEIGHT -270 twips: sysparams.c; the registry is not read) and SM_CXEDGE/SM_CYEDGE 2
+(defun disp-adjust-rect (r style ex-style menu dpi)
+  (declare (type u64 r) (type u32 style ex-style menu dpi))
+  (if (= r 0)
+      0
+      (let ((adj 0)
+            (l (sext 32 (mem-read 32 r :le))) (tp (sext 32 (mem-read 32 (+ r 4) :le)))
+            (rt (sext 32 (mem-read 32 (+ r 8) :le))) (b (sext 32 (mem-read 32 (+ r 12) :le))))
+        (declare (type s32 adj l tp rt b))
+        ;; WS_EX_STATICEDGE 20000h, WS_EX_DLGMODALFRAME 1h ([WINESRC] include/winuser.h)
+        (cond ((= (logand ex-style #x20001) #x20000) (setq adj 1))
+              ((or (/= (logand ex-style 1) 0)
+                   (/= (logand style (logior +wnd-ws-thickframe+ +wnd-ws-dlgframe+)) 0))
+               (setq adj 2)))
+        (when (/= (logand style +wnd-ws-thickframe+) 0)
+          (setq adj (+ adj (disp-twips -15 dpi) (disp-twips 0 dpi))))
+        (when (or (/= (logand style (logior +wnd-ws-border+ +wnd-ws-dlgframe+)) 0) (/= (logand ex-style 1) 0))
+          (setq adj (+ adj 1)))
+        (setq l (- l adj) tp (- tp adj) rt (+ rt adj) b (+ b adj))
+        (when (= (logand style +wnd-ws-caption+) +wnd-ws-caption+)
+          ;; WS_EX_TOOLWINDOW 80h: the small caption
+          (setq tp (- tp (+ (if (/= (logand ex-style #x80) 0) (disp-twips -225 dpi) (disp-twips -270 dpi)) 1))))
+        (when (/= menu 0) (setq tp (- tp (+ (disp-twips -270 dpi) 1))))
+        ;; WS_EX_CLIENTEDGE 200h: SM_CXEDGE and SM_CYEDGE (2)
+        (when (/= (logand ex-style #x200) 0) (setq l (- l 2) tp (- tp 2) rt (+ rt 2) b (+ b 2)))
+        (wnd-put-rect r l tp rt b)
+        1)))
+
+;; [WINESRC] dlls/win32u/sysparams.c, NtUserCallTwoParam (the NtUserCallTwoParam_* codes of [WINE1123] include/ntuser.h,
+;; in order: the DLLs run are 11.23's, which have no RegisterTouchWindow)
 (defun disp-call-twoparam (arg1 arg2 code)
-  "NtUserCallTwoParam(arg1, arg2, code): 2 GetMonitorInfo, 3 GetSystemMetricsForDpi, 4 MonitorFromRect, 7 SetIMECompositionRect (FALSE)"
+  "NtUserCallTwoParam(arg1, arg2, code): 2 GetMonitorInfo, 3 GetSystemMetricsForDpi, 4 MonitorFromRect,
+   6 SetIMECompositionRect (FALSE), 7 AdjustWindowRect (arg2: struct adjust_window_rect_params, style 0, ex_style 4,
+   menu 8, dpi 12, [WINE1123] include/ntuser.h)"
   (declare (type u64 arg1 arg2) (type u32 code))
   (case code
     (2 (disp-monitor-info arg1 arg2))
     (3 (disp-metric (sext 32 (wrap 32 arg1)) (wrap 32 arg2)))
     (4 (disp-monitor-from-rect arg1 (wrap 32 arg2)))
-    (7 (disp-once +disp-g-ime+ "win32: NtUserCallTwoParam: SetIMECompositionRect: no IME: the null driver's FALSE")
+    (6 (disp-once +disp-g-ime+ "win32: NtUserCallTwoParam: SetIMECompositionRect: no IME: the null driver's FALSE")
        0)
+    (7 (if (= arg2 0)
+           0
+           (disp-adjust-rect arg1 (mem-read 32 arg2 :le) (mem-read 32 (+ arg2 4) :le) (mem-read 32 (+ arg2 8) :le)
+                             (mem-read 32 (+ arg2 12) :le))))
     (0 (disp-unserved 2 "NtUserCallTwoParam" 0 "GetDialogProc"))
     (1 (disp-unserved 2 "NtUserCallTwoParam" 1 "GetMenuInfo"))
-    (5 (disp-unserved 2 "NtUserCallTwoParam" 5 "RegisterTouchWindow"))
-    (6 (disp-unserved 2 "NtUserCallTwoParam" 6 "SetIconParam"))
-    (8 (disp-unserved 2 "NtUserCallTwoParam" 8 "AdjustWindowRect"))
-    (9 (disp-unserved 2 "NtUserCallTwoParam" 9 "GetVirtualScreenRect"))
+    (5 (disp-unserved 2 "NtUserCallTwoParam" 5 "SetIconParam"))
+    (8 (disp-unserved 2 "NtUserCallTwoParam" 8 "GetVirtualScreenRect"))
     (t (disp-unserved 2 "NtUserCallTwoParam" code "not in the enumeration"))))
 
 ;;; ---- the window dispatchers (NtUserCallHwnd, NtUserCallHwndParam) -------------------------------------------
@@ -589,7 +639,7 @@
 
 ;; [WINESRC] dlls/win32u/window.c, NtUserCallHwnd (the NtUserCallHwnd_* codes of include/ntuser.h, in order)
 (defun disp-call-hwnd (hwnd code)
-  "NtUserCallHwnd(hwnd, code): 10 IsWindow, 13 IsWindowVisible"
+  "NtUserCallHwnd(hwnd, code): 10 IsWindow, 13 IsWindowVisible, 15 GetFullWindowHandle, 16 IsCurrentProcessWindow"
   (declare (type u64 hwnd) (type u32 code))
   (case code
     (10 (if (= (wnd-slot hwnd) +wnd-max+) 0 1))                          ; NtUserCallHwnd_IsWindow
@@ -607,6 +657,12 @@
     (11 (disp-unserved 3 "NtUserCallHwnd" 11 "IsWindowEnabled"))
     (12 (disp-unserved 3 "NtUserCallHwnd" 12 "IsWindowUnicode"))
     (14 (disp-unserved 3 "NtUserCallHwnd" 14 "SetForegroundWindowInternal"))
+    ;; [WINE1123] include/ntuser.h, the "temporary exports" after the enumeration, and dlls/win32u/window.c,
+    ;; get_full_window_handle and is_current_process_window: a handle here has no generation (wnd-handle), so the
+    ;; full handle is the handle; every window is this process's
+    (15 (if (= (wnd-slot hwnd) +wnd-max+) (wrap 32 hwnd) (wrap 32 (wnd-handle (wnd-slot hwnd)))))
+    (16 (if (= (wnd-slot hwnd) +wnd-max+) 0 (wrap 32 (wnd-handle (wnd-slot hwnd)))))
+    (17 (disp-unserved 3 "NtUserCallHwnd" 17 "IsCurrentThreadWindow (a window's thread is not kept)"))
     (t (disp-unserved 3 "NtUserCallHwnd" code "not in the enumeration"))))
 
 ;; [WINESRC] dlls/win32u/class.c, get_class_long_size (the class's fields by the GCL_*/GCLP_* offset, shm for GCW_ATOM,
@@ -627,7 +683,7 @@
                 ((= offset -14) (aref *wc-icon* c))                     ; GCLP_HICON
                 ((= offset -12) (aref *wc-cursor* c))                   ; GCLP_HCURSOR
                 ((= offset -10) (aref *wc-bg* c))                       ; GCLP_HBRBACKGROUND
-                ((= offset -8) (aref *wc-menu-a* c))                    ; GCLP_MENUNAME (the ANSI name)
+                ((= offset -8) (aref *wc-menu* c))                      ; GCLP_MENUNAME ([WINE1123] class.c: the pointer)
                 ((= offset -16) (aref *wc-instance* c))                 ; GCLP_HMODULE
                 ((= offset -32) (aref *wc-atom* c))                     ; GCW_ATOM
                 ((= offset -26) (aref *wc-style* c))                    ; GCL_STYLE
@@ -666,7 +722,7 @@
     (19 (disp-unserved 4 "NtUserCallHwndParam" 19 "IsChild"))
     (20 (disp-unserved 4 "NtUserCallHwndParam" 20 "MapWindowPoints"))
     (21 (disp-unserved 4 "NtUserCallHwndParam" 21 "MirrorRgn"))
-    (22 (disp-unserved 4 "NtUserCallHwndParam" 22 "MonitorFromWindow"))
+    (22 (disp-monitor-from-window hwnd (wrap 32 param)))                ; MonitorFromWindow (param: the flags)
     (23 (disp-unserved 4 "NtUserCallHwndParam" 23 "ScreenToClient"))
     (24 (disp-unserved 4 "NtUserCallHwndParam" 24 "SetDialogInfo"))
     (25 (disp-unserved 4 "NtUserCallHwndParam" 25 "SetMDIClientInfo"))

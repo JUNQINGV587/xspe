@@ -5082,6 +5082,10 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   (2026-11-19), LGPL-2.1-or-later: its `dlls/<dll>/<dll>.spec` files, read for facts only (export
   names, ordinals, calling conventions, argument kinds, forwards, API sets), and winebuild's spec
   format (`tools/winebuild/winebuild.man.in`); no code is taken (tools/winspec, src/sys/win32).
+- **[WINE1123]** The Wine project. *Wine* source tree, tag wine-11.23
+  (https://gitlab.winehq.org/wine/wine.git), commit 6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987,
+  LGPL-2.1-or-later: the system calls' arguments where they differ from [WINESRC]'s, for the DLLs a
+  run loads from a Wine 11.23 install (`--dll-dir`); behaviour read, no code taken (src/os/win32).
 - **[SB16HW]** Creative Technology Ltd. *Sound Blaster Series Hardware
   Programming Guide*, document no. 4105-00, 1996 (the SB16's DSP commands
   41h set output rate, B6h 16-bit and C6h 8-bit auto-initialised output, the

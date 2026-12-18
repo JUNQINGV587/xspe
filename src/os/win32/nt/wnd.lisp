@@ -142,12 +142,13 @@
 
 ;; the classes: each in use (USED), its atom, its name (NAME-LEN units, NAME-OFFSET units of its version prefix),
 ;; its style, its extra bytes, its instance, its window procedure, its icons, cursor, background, menu names
-;; (client_menu_name: nameA, nameW, nameUS), whether it is local, and the windows made of it (REFS)
+;; (one client_menu_name pointer: user32's block of the wide name and the ANSI name, [WINE1123] dlls/user32/class.c,
+;; alloc_menu_nameW), whether it is local, and the windows made of it (REFS)
 (declaim (type (simple-array u8 (#.+wnd-class-max+)) *wc-used* *wc-local*)
          (type (simple-array u32 (#.+wnd-class-max+)) *wc-atom* *wc-name-len* *wc-name-offset* *wc-style*
                *wc-cls-extra* *wc-win-extra* *wc-refs*)
          (type (simple-array u64 (#.+wnd-class-max+)) *wc-instance* *wc-proc* *wc-icon* *wc-icon-sm* *wc-cursor*
-               *wc-bg* *wc-menu-a* *wc-menu-w* *wc-menu-us*)
+               *wc-bg* *wc-menu*)
          (type (simple-array u16 (#.(* +wnd-class-max+ +wnd-name-max+))) *wc-name*))
 (defparameter *wc-used* (make-array +wnd-class-max+ :element-type 'u8 :initial-element 0))
 (defparameter *wc-local* (make-array +wnd-class-max+ :element-type 'u8 :initial-element 0))
@@ -164,9 +165,7 @@
 (defparameter *wc-icon-sm* (make-array +wnd-class-max+ :element-type 'u64 :initial-element 0))
 (defparameter *wc-cursor* (make-array +wnd-class-max+ :element-type 'u64 :initial-element 0))
 (defparameter *wc-bg* (make-array +wnd-class-max+ :element-type 'u64 :initial-element 0))
-(defparameter *wc-menu-a* (make-array +wnd-class-max+ :element-type 'u64 :initial-element 0))
-(defparameter *wc-menu-w* (make-array +wnd-class-max+ :element-type 'u64 :initial-element 0))
-(defparameter *wc-menu-us* (make-array +wnd-class-max+ :element-type 'u64 :initial-element 0))
+(defparameter *wc-menu* (make-array +wnd-class-max+ :element-type 'u64 :initial-element 0))
 (defparameter *wc-name* (make-array (* +wnd-class-max+ +wnd-name-max+) :element-type 'u16 :initial-element 0))
 
 ;; the windows: each in use (USED), host window 0 (HOST), its class slot, style (without WS_VISIBLE, which is the
@@ -625,16 +624,14 @@
                 (setf (aref *wc-name-len* slot) 0)
                 (wnd-gap +wnd-g-class-integral+ "win32: NtUserRegisterClassExWOW: an integral atom's class name is not kept"))
               (wnd-class-copy-name slot buf units))
-          (if (= menu 0)
-              (setf (aref *wc-menu-a* slot) 0 (aref *wc-menu-w* slot) 0 (aref *wc-menu-us* slot) 0)
-              (setf (aref *wc-menu-a* slot) (wnd-get-u64 menu)
-                    (aref *wc-menu-w* slot) (wnd-get-u64 (+ menu 8))
-                    (aref *wc-menu-us* slot) (wnd-get-u64 (+ menu 16))))
+          ;; the client_menu_name pointer itself ([WINE1123] dlls/win32u/class.c, NtUserRegisterClassExWOW)
+          (setf (aref *wc-menu* slot) menu)
           (when (/= icon 0)
             (wnd-gap +wnd-g-class-small-icon+ "win32: NtUserRegisterClassExWOW: the small icon copy (CopyImage) is not made"))
           (wrap 32 (+ +wnd-atom-base+ slot))))))))
 
-;; [WINESRC] dlls/win32u/class.c, NtUserUnregisterClass (the server's destroy_class: a class with windows is refused)
+;; [WINE1123] dlls/win32u/class.c, NtUserUnregisterClass (the server's destroy_class: a class with windows is refused;
+;; *MENU, a struct client_menu_name **, the class's one pointer)
 (defun wnd-unregister (name instance menu)
   (declare (type u64 name instance menu))
   (let ((c (if (= name 0) +wnd-class-max+ (wnd-class-find instance name))))
@@ -642,16 +639,16 @@
     (cond ((= c +wnd-class-max+) (wnd-err +wnd-err-class-does-not-exist+) 0)
           ((> (aref *wc-refs* c) 0) (wnd-err +wnd-err-class-has-windows+) 0)
           (t (when (/= menu 0)
-               (put-u64 menu (aref *wc-menu-a* c))
-               (put-u64 (+ menu 8) (aref *wc-menu-w* c))
-               (put-u64 (+ menu 16) (aref *wc-menu-us* c)))
+               (put-u64 menu (aref *wc-menu* c)))
              (setf (aref *wc-used* c) 0)
              1))))
 
-;; [WINESRC] dlls/win32u/class.c, NtUserGetClassInfoEx: the WNDCLASSEXW's fields as the class has them (hInstance 0 for
-;; user32's, the menu name A or W by ANSI); the small icon's copy (CopyImage) is not made: the class's own is given
+;; [WINE1123] dlls/win32u/class.c, NtUserGetClassInfoEx: the WNDCLASSEXW's fields as the class has them (hInstance 0
+;; for user32's); lpszMenuName and *MENU (a struct client_menu_name **: one pointer, 8 bytes) the class's
+;; client_menu_name pointer, for ANSI and wide alike (user32 reads the name it wants from that block). The small
+;; icon's copy (CopyImage) is not made: the class's own is given
 (defun wnd-class-info (instance name wc menu ansi)
-  (declare (type u64 instance name wc menu) (type u32 ansi))
+  (declare (type u64 instance name wc menu) (type u32 ansi) (ignorable ansi))
   (let ((c (if (= name 0) +wnd-class-max+ (wnd-class-find instance name))))
     (declare (type u32 c))
     (if (= c +wnd-class-max+)
@@ -666,13 +663,11 @@
             (put-u64 (+ wc 32) (aref *wc-icon* c))
             (put-u64 (+ wc 40) (aref *wc-cursor* c))
             (put-u64 (+ wc 48) (aref *wc-bg* c))
-            (put-u64 (+ wc 56) (if (/= ansi 0) (aref *wc-menu-a* c) (aref *wc-menu-w* c)))
+            (put-u64 (+ wc 56) (aref *wc-menu* c))
             (put-u64 (+ wc 64) (ustr-buf name))
             (put-u64 (+ wc 72) (aref *wc-icon-sm* c)))
           (when (/= menu 0)
-            (put-u64 menu (aref *wc-menu-a* c))
-            (put-u64 (+ menu 8) (aref *wc-menu-w* c))
-            (put-u64 (+ menu 16) (aref *wc-menu-us* c)))
+            (put-u64 menu (aref *wc-menu* c)))
           (wrap 32 (aref *wc-atom* c))))))
 
 ;; [WINESRC] dlls/win32u/class.c, NtUserGetClassName: the class name after its version prefix, at most MaximumLength - 2
@@ -826,12 +821,16 @@
        (wnd-err +wnd-err-call-not-implemented+)
        0)
       ((and (/= parent 0) (= pslot +wnd-max+))
+       (say 2 "win32: NtUserCreateWindowEx: the parent " (hex parent 16) " is not a window: ERROR_INVALID_WINDOW_HANDLE")
        (wnd-err +wnd-err-invalid-window-handle+)
        0)
       ((and (= parent 0) child)
+       (say 2 "win32: NtUserCreateWindowEx: style " (hex style 8) " is a child with no parent: ERROR_TLW_WITH_WSCHILD")
        (wnd-err +wnd-err-tlw-with-wschild+)
        0)
       ((= cls +wnd-class-max+)
+       (say 2 "win32: NtUserCreateWindowEx: no class of the name at " (hex class-name 16) " for instance "
+            (hex class-instance 16) ": ERROR_CANNOT_FIND_WND_CLASS")
        (wnd-err +wnd-err-cannot-find-class+)
        0)
       ((= cls 0)
@@ -839,6 +838,7 @@
        (wnd-err +wnd-err-access-denied+)
        0)
       ((= (setq w (wnd-free-slot)) +wnd-max+)
+       (say 2 "win32: NtUserCreateWindowEx: the window table is full: ERROR_NOT_ENOUGH_MEMORY")
        (wnd-err +wnd-err-not-enough-memory+)
        0)
       (t (wnd-make w cls ex-style style window-name x y cx cy parent menu class-instance instance ansi)))))
