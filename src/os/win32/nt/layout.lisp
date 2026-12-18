@@ -47,3 +47,6 @@
 (defconstant +unixcall-thunk+ (- +exit-thunk+ 32) "the thunk __wine_unix_call_dispatcher names (syscall.lisp)")
 (defconstant +apiset-base+ (+ +kdata-base+ #x200000))
 (defconstant +apiset-max+ #x100000)
+;; GDI's shared handle table and its DC_ATTR blocks (nt/gdi.lisp), read by gdi32 in the process: after the API-set map
+(defconstant +gdi-table-base+ (+ +apiset-base+ +apiset-max+))
+(defconstant +gdi-area-max+ #x190000 "the table (65536 entries of 24 bytes) and the DC_ATTR pool, to 64 KiB")

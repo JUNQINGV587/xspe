@@ -20,4 +20,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/start.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wnd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/msg.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/disp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gdi.lisp
     ${CMAKE_CURRENT_LIST_DIR}/except.lisp)

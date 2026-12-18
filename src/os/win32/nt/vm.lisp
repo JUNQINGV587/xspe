@@ -25,7 +25,7 @@
 ;;; ---- constants -------------------------------------------------------------------------------------
 ;;; [WINESRC] include/winnt.h, include/winternl.h, include/ntstatus.h (facts)
 
-(defconstant +vm-lo+ (+ +apiset-base+ +apiset-max+)
+(defconstant +vm-lo+ (+ +gdi-table-base+ +gdi-area-max+)
   "the lowest address the allocator gives out: above the fixed areas of layout.lisp, packed low as the PS4's
    are (the images, the stacks, the TEBs and PEB, the kernel data, the API-set map). The staging area and
    KUSER_SHARED_DATA are fixed entries of the table, so the gap search steps over them")
@@ -154,6 +154,7 @@
   (vm-add-fixed +kdata-base+ #x200000 4)
   (vm-add-fixed stage-base +stage-limit+ 4)
   (vm-add-fixed +apiset-base+ +apiset-max+ 2)
+  (vm-add-fixed +gdi-table-base+ +gdi-area-max+ 4)
   (vm-add-fixed +kuser-base+ #x2000 2)
   nil)
 

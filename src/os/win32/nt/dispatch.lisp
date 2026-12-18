@@ -17,6 +17,7 @@
   (pipe-reset)
   (wnd-reset)
   (msg-reset)
+  (disp-reset)
   (d3-reset)
   nil)
 

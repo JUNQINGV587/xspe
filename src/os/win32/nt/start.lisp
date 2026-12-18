@@ -137,6 +137,7 @@
     (syscall-data-set m "__wine_unix_call_dispatcher" +unixcall-thunk+)
     (syscall-data-set m "__wine_unixlib_handle" +ntdll-unixlib+)
     (when (/= *apiset-size* 0) (mem-write 64 (+ +peb-base+ #x68) +apiset-base+ :le))
+    (gdi-reset)
     (let ((ctx (start-context (- +stack-end+ #x28) (aref *mod-entry* 0) +peb-base+)))
       (setf (gpr 1) ctx)
       (setf (gpr 4) (- ctx 8))
