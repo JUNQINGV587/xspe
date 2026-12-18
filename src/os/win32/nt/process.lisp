@@ -242,6 +242,8 @@
       (ustr-set (+ p #x70) (pstr-widen c k) (* 2 k)))
     ;; an empty environment: two NULs
     (mem-write 64 (+ p #x80) (pstr-widen tmp 0) :le)
+    ;; the standard handles: the kit's console (file.lisp)
+    (file-std-handles p)
     nil))
 
 (defun thread-env (teb stack-top stack-size tid)

@@ -26,6 +26,7 @@
 (defconstant +file-max+ 512)
 (defconstant +fixed-filetime+ #x01D0000000000000)   ; gap: the host has no file times
 (defconstant +fo-none+ #xFFFFFFFF)                  ; no host file (a directory)
+(defconstant +fo-console+ #xFFFFFFFE)               ; the kit's console (a standard handle's)
 (defconstant +fo-chunk+ #x100000)                   ; a region of the path pool
 
 ;; the scratch: offsets from +FILE-SCRATCH+ (the buffer area of layout.lisp, 40000h to 5FFFFh)
@@ -134,7 +135,7 @@
   "the last handle of the file object PAYLOAD ended: its host file closed, a pending delete done"
   (declare (type u32 payload))
   (when (and (< payload +file-max+) (= (aref *fo-used* payload) 1))
-    (when (/= (aref *fo-host* payload) +fo-none+)
+    (when (and (/= (aref *fo-host* payload) +fo-none+) (/= (aref *fo-host* payload) +fo-console+))
       (host-file-close (aref *fo-host* payload)))
     (when (and (= (aref *fo-delete* payload) 1) (= (aref *fo-dir* payload) 0))
       (let* ((top *stage-top*)
@@ -615,9 +616,9 @@
 ;;; ---- the file object's information (NtQueryInformationFile, NtSetInformationFile) --------------
 
 (defun file-size-of (slot)
-  "the size of the file object SLOT: 0 for a directory"
+  "the size of the file object SLOT: 0 for a directory or the console"
   (declare (type u32 slot))
-  (if (or (= (aref *fo-dir* slot) 1) (= (aref *fo-host* slot) +fo-none+))
+  (if (or (= (aref *fo-dir* slot) 1) (= (aref *fo-host* slot) +fo-none+) (= (aref *fo-host* slot) +fo-console+))
       0
       (let ((n (host-file-size (aref *fo-host* slot))))
         (declare (type s64 n))
@@ -869,6 +870,39 @@
 
 ;;; ---- the data of a file object (NtReadFile, NtWriteFile) --------------------------------------
 
+;; [WINESRC] dlls/ntdll/unix/file.c, NtWriteFile and NtReadFile on a standard handle: Wine gives a program the terminal's
+;; descriptors 0, 1 and 2. Here they are the kit's console: a write's LEN bytes at BUF are written there, a piece at a time
+;; through the scratch (below 4 GiB, as HOST-WRITE-BYTES takes; BUF may be above), and a read is the end of the file
+;; (gap: the kit gives the program no input) -> the status; *FS-INFO* the bytes moved
+(defun file-console-transfer (buf len write)
+  (declare (type u64 buf) (type u32 len write))
+  (if (= write 1)
+      (let ((done 0))
+        (declare (type u32 done))
+        (loop while (< done len) do
+          (let ((n (min (- len done) #x4000)))
+            (declare (type u32 n))
+            (guest-move +fs-u8+ (+ buf done) n)
+            (host-write-bytes +fs-u8+ n)
+            (setq done (+ done n))))
+        (setq *fs-info* len)
+        +status-success+)
+      +status-end-of-file+))
+
+;; [WINESRC] include/winternl.h, RTL_USER_PROCESS_PARAMETERS: StandardInput (20h), StandardOutput (28h) and StandardError
+;; (30h) of the parameters at P: each a file object on the console (FILE-CONSOLE-TRANSFER), the input read only
+(defun file-std-handles (p)
+  (declare (type u64 p))
+  (dotimes (k 3)
+    (let ((slot (file-new)))
+      (declare (type u32 slot))
+      (when (< slot +file-max+)
+        (setf (aref *fo-host* slot) +fo-console+ (aref *fo-dir* slot) 0 (aref *fo-ro* slot) (if (= k 0) 1 0)
+              (aref *fo-delete* slot) 0 (aref *fo-pos* slot) 0 (aref *fo-plen* slot) 0
+              (aref *fo-access* slot) (if (= k 0) #x80000000 #x40000000))
+        (mem-write 64 (+ p #x20 (* 8 k)) (obj-new +obj-file+ slot (if (= k 0) #x80000000 #x40000000)) :le))))
+  nil)
+
 (defun file-transfer (slot buf len offset write)
   "the bytes of the file object SLOT at its position (or OFFSET's, a LARGE_INTEGER address, 0 none):
    LEN bytes at BUF read or written -> the status; *FS-INFO* the bytes moved"
@@ -876,24 +910,27 @@
   (let* ((h (aref *fo-host* slot)) (off (aref *fo-pos* slot)) (st 0))
     (declare (type u32 h st) (type u64 off))
     (setq *fs-info* 0)
-    (when (and (/= offset 0) (/= (mem-read 64 offset :le) #xFFFFFFFFFFFFFFFE))
+    (when (and (/= h +fo-console+) (/= offset 0) (/= (mem-read 64 offset :le) #xFFFFFFFFFFFFFFFE))
       (setq off (mem-read 64 offset :le)))
-    (if (= write 1)
-        (let ((n (file-write-guest h off buf len)))
-          (declare (type s64 n))
-          (cond ((/= n len) (setq st +status-unsuccessful+))
-                (t (setf (aref *fo-pos* slot) (+ off len))
-                   (setq *fs-info* len st +status-success+))))
-        (let ((size (host-file-size h)))
-          (declare (type s64 size))
-          (cond ((= len 0) (setq st +status-success+))
-                ((>= off size) (setq st +status-end-of-file+))
-                (t
-                 (let ((r (file-read-guest h off buf (min len (- size off)))))
-                   (declare (type s64 r))
-                   (cond ((< r 0) (setq st +status-unsuccessful+))
-                         (t (setf (aref *fo-pos* slot) (+ off r))
-                            (setq *fs-info* r st +status-success+))))))))
+    (cond
+      ((= h +fo-console+) (setq st (file-console-transfer buf len write)))
+      ((= write 1)
+       (let ((n (file-write-guest h off buf len)))
+         (declare (type s64 n))
+         (cond ((/= n len) (setq st +status-unsuccessful+))
+               (t (setf (aref *fo-pos* slot) (+ off len))
+                  (setq *fs-info* len st +status-success+)))))
+      (t
+       (let ((size (host-file-size h)))
+         (declare (type s64 size))
+         (cond ((= len 0) (setq st +status-success+))
+               ((>= off size) (setq st +status-end-of-file+))
+               (t
+                (let ((r (file-read-guest h off buf (min len (- size off)))))
+                  (declare (type s64 r))
+                  (cond ((< r 0) (setq st +status-unsuccessful+))
+                        (t (setf (aref *fo-pos* slot) (+ off r))
+                           (setq *fs-info* r st +status-success+)))))))))
     st))
 
 (defun file-signal (event)

@@ -62,3 +62,13 @@ add_test(NAME win32_thrctx COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win3
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/context.lisp ${CMAKE_CURRENT_LIST_DIR}/thrctx.lisp)
 set_tests_properties(win32_thrctx PROPERTIES PASS_REGULAR_EXPRESSION "PASS: thread contexts" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_stdhand: the standard handles on the kit's console (nt/file.lisp, FILE-STD-HANDLES): a write reaches it
+add_test(NAME win32_stdhand COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${XSPE_CORE} ${XSPE_X86} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+         ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/cpu.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/object.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/context.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vm.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sync.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/file.lisp ${CMAKE_CURRENT_LIST_DIR}/stdhand.lisp)
+set_tests_properties(win32_stdhand PROPERTIES PASS_REGULAR_EXPRESSION "console line from the guest.*PASS: standard handles"
+                     FAIL_REGULAR_EXPRESSION "FAIL:")
