@@ -71,7 +71,9 @@ foreach(c
         "-march=x86-64-v9|-march=x86-64-v9: xcc does not know this CPU. It takes native, x86-64"
         "-march=x86-64-v9|cores of the cost models (src/isa/x86/cost): core2, glc (goldencove)"
         "-t mipsel-o32 -march=x86-64|xcc knows the CPUs of the x86 targets only, and the target is mipsel-o32"
-        "-t mipsel-o32 -mtune=znver4|xcc knows the cost models of the x86 and AArch64 targets only"
+        "-t mipsel-o32 -mtune=znver4|xcc knows cost models for x86, a64, ppc, rv64, spu targets only"
+        "-t riscv64-lp64d -mtune=bogus|-mtune=bogus: no cost model's core of that name. xcc takes native, generic"
+        "-t ppc64-elf -mtune=bogus|-mtune=bogus: no cost model's core of that name. xcc takes native, generic, cell-ppu"
         "-mtune=x86-64-v3|-mtune=x86-64-v3: no cost model's core of that name"
         "-mtune=bogus|-mtune=bogus: no cost model's core of that name. xcc takes native, generic, core2"
         "-t aarch64-aapcs -mtune=cortex-a99|-mtune=cortex-a99: no cost model's core of that name. xcc takes native, generic, a64-a53 (cortex-a53)"
@@ -93,7 +95,9 @@ foreach(c
         "-mtune=haswell|generic-cpu" "-mtune=generic|generic-cpu" "-mtune=skl|skl" "-march=znver3|znver3"
         "-march=x86-64-v3|generic-cpu" "-march=znver3 -mtune=raptorlake|rpl" "-m32 -mtune=pentium3|generic-cpu"
         "-t aarch64-aapcs -mcpu=cortex-a53|a64-a53" "-t aarch64-aapcs -mtune=cortex-a73|a64-a73"
-        "-t aarch64-aapcs -mcpu=a64-oryon-prime|a64-oryon-prime")
+        "-t aarch64-aapcs -mcpu=a64-oryon-prime|a64-oryon-prime"
+        "-t ppc64-elf -mtune=cell-ppu|cell-ppu" "-t ppc64-elf -mcpu=cell-ppu|cell-ppu"
+        "-t ppc32-eabi -mtune=generic|generic-cpu" "-t riscv64-lp64d -mtune=generic|generic-cpu")
     string(REPLACE "|" ";" c "${c}")
     list(GET c 0 flags)
     list(GET c 1 want)
@@ -163,6 +167,43 @@ execute_process(COMMAND ${XCC} --cbcaot ${STUB} -m32 -march=pentium3 ${t}/hello.
 if(rc EQUAL 0 OR NOT e MATCHES "the link of a program for i386-sysv: cbcaot writes executables for x86-64 and AArch64 only")
     string(APPEND bad "the link with -m32 gave ${rc}:\n${e}\n")
 endif()
+
+# derived targets from src/core/abi.lisp + src/isa/*: verify data model, endianness, char signedness, and predefs
+file(WRITE ${OUT}/derived.c
+    "int bo = __BYTE_ORDER__;\n"
+    "int sp = __SIZEOF_POINTER__;\n"
+    "int sl = __SIZEOF_LONG__;\n"
+    "int ld = sizeof(long double);\n"
+    "#ifdef __CHAR_UNSIGNED__\nint cu = 1;\n#else\nint cu = 0;\n#endif\n"
+    "#ifdef __LP64__\nint lp = 1;\n#else\nint lp = 0;\n#endif\n"
+    "#ifdef __linux__\nint lx = 1;\n#else\nint lx = 0;\n#endif\n"
+    "#ifdef __riscv\nint rv = __riscv_xlen;\n#endif\n"
+    "#ifdef __powerpc64__\nint p64 = 1;\n#endif\n"
+    "#ifdef __m68k__\nint m68 = 1;\n#endif\n"
+    "#ifdef __sh__\nint sh4 = __SH4__;\n#endif\n"
+    "#ifdef _WIN64\nint w64 = 1;\n#endif\n")
+foreach(c
+        "riscv64-lp64d|bo = 1234|sp = 8|sl = 8|cu = 1|lp = 1|rv = 64"
+        "ppc64-elf|bo = 4321|sp = 8|sl = 8|cu = 1|lp = 1|p64 = 1"
+        "ppc32-eabi|bo = 4321|sp = 4|sl = 4|cu = 1|lp = 0"
+        "m68k-sysv|bo = 4321|sp = 4|sl = 4|cu = 0|lp = 0|m68 = 1"
+        "sh-elf|bo = 1234|sp = 4|sl = 4|cu = 0|lp = 0|sh4 = 1"
+        "x86_64-win64|bo = 1234|sp = 8|sl = 4|cu = 0|lp = 0|lx = 0|w64 = 1")
+    string(REPLACE "|" ";" parts "${c}")
+    list(GET parts 0 tgt)
+    list(REMOVE_AT parts 0)
+    execute_process(COMMAND ${XCC} -t ${tgt} -E ${OUT}/derived.c OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        string(APPEND bad "derived target ${tgt} -E gave ${rc}:\n${e}\n")
+    else()
+        foreach(want IN LISTS parts)
+            string(FIND "${o}" "${want}" at)
+            if(at EQUAL -1)
+                string(APPEND bad "derived target ${tgt} missing '${want}':\n${o}\n")
+            endif()
+        endforeach()
+    endif()
+endforeach()
 
 if(bad)
     message(FATAL_ERROR "${bad}")

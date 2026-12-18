@@ -7,7 +7,7 @@
 ;;;; tools/xcc/cpumodel.cmake writes from the tree's models). The macros are GCC 16.2.1's ([GCC16]). Each name,
 ;;;; mask and list the tables give is made as the build reads them; the run compares bytes and ORs masks.
 ;;;;
-;;;; A model is its index in *cc-models*; an ISA of the models is 1 (x86), 2 (a64) or 0 (none).
+;;;; A model is its index in *cc-models*; an ISA of the models is its 1-based index in *cc-model-isas* (0: none).
 
 (in-package :xcc)
 
@@ -85,14 +85,21 @@
       ("GenuineIntel" 6 #xbe #xbf nil "alderlake") ("GenuineIntel" 6 #x8f #x8f nil "sapphirerapids")
       ("GenuineIntel" 6 #xcf #xcf nil "sapphirerapids")))
 
-  (defun isa-name (isa) (case isa (1 "x86") (2 "a64") (t nil)))
+  (defun isa-id (name)
+    (if name
+        (let ((p (position name *cc-model-isas* :test #'string=)))
+          (if p (+ p 1) 0))
+        0))
+
+  (defun isa-name (isa)
+    (and (> isa 0) (<= isa (length *cc-model-isas*)) (nth (- isa 1) *cc-model-isas*)))
 
   (defun model-find-ct (name isa)
     "cpu.c's model_find on names the build knows -> the model's index, or nil"
     (or (position-if (lambda (m) (and (or (string= (first m) (isa-name isa)) (string= (first m) "generic"))
                                       (or (string= (second m) name) (and (third m) (string= (third m) name)))))
                      *cc-models*)
-        (when (= isa 1)
+        (when (and (isa-name isa) (string= (isa-name isa) "x86"))
           (let ((g (find name *cc-gccnames* :key #'first :test #'string=)))
             (when g (model-find-ct (second g) isa))))))
 
@@ -104,7 +111,7 @@
           (setq s (concatenate 'string s (if (string= s "") "" ", ") (second m)))
           (when (and (third m) (string/= (third m) (second m)))
             (setq s (concatenate 'string s " (" (third m) ")")))))
-      (when (and tune (= isa 1))
+      (when (and tune (isa-name isa) (string= (isa-name isa) "x86"))
         (dolist (g *cc-gccnames*)
           (let ((m (nth (model-find-ct (second g) isa) *cc-models*)))
             (when (and (string/= (second m) (first g)) (or (null (third m)) (string/= (third m) (first g))))
@@ -139,14 +146,12 @@
   `(progn ,@(loop for w in (words list) collect `(cd-lit ,(format nil "#define ~A 1~%" w)))))
 
 (defun model-isa (tg)
-  "cpu.c's cc_model_isa: the ISA of the cost models of target TG"
+  "cpu.c's cc_model_isa: the ISA id (in *cc-model-isas*) of the cost models of target TG, 0 for none"
   (declare (type (unsigned-byte 32) tg))
   (macrolet ((each ()
                `(case tg
                   ,@(loop for e in *targets* for i from 0
-                          collect `((,i) ,(cond ((/= (nth 10 e) 0) 1)
-                                                ((and (>= (length (first e)) 7) (string= (subseq (first e) 0 7) "aarch64")) 2)
-                                                (t 0))))
+                          collect `((,i) ,(isa-id (nth 12 e))))
                   (t 0))))
     (each)))
 
@@ -173,13 +178,12 @@
                  `(progn
                     ,@(loop for m in *cc-models* for i from 0
                             collect `(when (and (= r 0)
-                                                ,(cond ((string= (first m) "generic") t)
-                                                       (t `(= isa ,(if (string= (first m) "x86") 1 2))))
+                                                ,(if (string= (first m) "generic") t `(= isa ,(isa-id (first m))))
                                                 (or (st-is h ,(second m)) ,(if (third m) `(st-is h ,(third m)) nil)))
                                        (setq r ,(+ i 1))))
                     ,@(loop for g in *cc-gccnames*
-                            collect `(when (and (= r 0) (= isa 1) (st-is h ,(first g)))
-                                       (setq r ,(+ 1 (model-find-ct (second g) 1))))))))
+                            collect `(when (and (= r 0) (= isa ,(isa-id "x86")) (st-is h ,(first g)))
+                                       (setq r ,(+ 1 (model-find-ct (second g) (isa-id "x86")))))))))
       (tries))
     r))
 
@@ -187,7 +191,7 @@
   "cpu.c's model_names of ISA after the message's"
   (declare (type (unsigned-byte 32) isa tune))
   (macrolet ((each ()
-               `(cond ,@(loop for i in '(1 2) append
+               `(cond ,@(loop for i from 1 to (length *cc-model-isas*) append
                               (loop for tn in '(0 1) collect `((and (= isa ,i) (= tune ,tn))
                                                                (msg-lit ,(model-names-ct i (= tn 1)))))))))
     (each)))
@@ -339,7 +343,7 @@
         (setf (cpu feat) (logior (level-feat (- k 1)) (if (= (tg-x86 tg) 32) #.(feat-mask "sahf") 0)))
         (return-from resolve 1)))
     ;; a core: the features its cost model lists, over the x86-64 baseline, where the model is named for it
-    (let ((m (model-find march 1)))
+    (let ((m (model-find march #.(isa-id "x86"))))
       (declare (type (unsigned-byte 32) m))
       (when (and (/= m 0) (model-alias-is (- m 1) march) (model-isa-x86 (- m 1)))
         (when (= (tg-x86 tg) 32)
@@ -358,11 +362,11 @@
       (when (/= m 0)
         (msg-lit "-march=") (msg-st march) (msg-lit ": its cost model is ") (msg-model-name (- m 1))
         (msg-lit " (cmake/costauto.cmake), which does not give this core's features: give -march a level or the core of a model (")
-        (msg-model-names 1 0) (msg-lit "), and -mtune=") (msg-st march)
+        (msg-model-names #.(isa-id "x86") 0) (msg-lit "), and -mtune=") (msg-st march)
         (return-from resolve 0)))
     (msg-lit "-march=") (msg-st march)
     (msg-lit ": xcc does not know this CPU. It takes native, x86-64, x86-64-v2, x86-64-v3, x86-64-v4, i386, i486, pentium, pentium-mmx, pentiumpro, pentium2, pentium3, k8-sse3 and the cores of the cost models (src/isa/x86/cost): ")
-    (msg-model-names 1 0)
+    (msg-model-names #.(isa-id "x86") 0)
     0))
 
 (defun tune-resolve (mtune)
@@ -398,13 +402,15 @@
         (setq m (model-find core isa))
         (when (/= m 0) (return-from tune m)))
       (when (or (= mtune 0) (st-is mtune "native")) (return-from tune #.(+ 1 (model-find-ct "generic-cpu" 0))))
-      (when (and (= isa 1) (/= (level-find mtune) 0) (not (st-starts mtune "x86-64")))
+      (when (and (= isa #.(isa-id "x86")) (/= (level-find mtune) 0) (not (st-starts mtune "x86-64")))
         (return-from tune #.(+ 1 (model-find-ct "generic-cpu" 0))))
       (cond ((= isa 0)
-             (msg-lit "-mtune=") (msg-st mtune) (msg-lit ": xcc knows the cost models of the x86 and AArch64 targets only"))
+             (msg-lit "-mtune=") (msg-st mtune)
+             (macrolet ((isas-msg () `(msg-lit ,(format nil ": xcc knows cost models for ~A targets only" *cc-model-isas-text*))))
+               (isas-msg)))
             (t (msg-lit "-mtune=") (msg-st mtune) (msg-lit ": no cost model's core of that name. xcc takes native, ")
                (msg-model-names isa 1)
-               (when (= isa 1) (msg-lit " and an IA-32 name"))))
+               (when (= isa #.(isa-id "x86")) (msg-lit " and an IA-32 name"))))
       0)))
 
 (defun cd-core-macros (h)

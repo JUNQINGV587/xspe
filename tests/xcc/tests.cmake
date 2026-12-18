@@ -441,7 +441,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # xcc in Lisp so far (its preprocessor, CPU, command line, parser and lowering): -E of each file for each
     # target, and the command lines of lispopt.txt
     if(TARGET xccl)
-        set(cc_lisp_targets "-DTARGETS=x86_64-sysv;aarch64-aapcs;mipsel-o32;arm-aapcs;i386-sysv")
+        set(cc_lisp_targets "-DTARGETS=x86_64-sysv;aarch64-aapcs;mipsel-o32;arm-aapcs;i386-sysv;m68k-sysv;ppc32-eabi;ppc64-elf;riscv64-lp64d;sh-elf;x86_64-win64")
         add_test(NAME xcc_lisp_pp
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl> -DDIRS=${cc_t}
                 -DMODE=-E -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispcmp "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)

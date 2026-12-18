@@ -68,6 +68,10 @@ struct cc_target {
 	const char *const *predef;
 	/* an x86 target: its width, 64 or 32 (the CPUs of -march, cpu.c); 0 for another */
 	uint8_t x86;
+	/* 1 for Unix/ELF targets (eligible for Linux host predefines); 0 for PE/COFF etc. */
+	uint8_t elf;
+	/* ISA name for CPU cost models (cpumodel.h), NULL when the target ISA has none */
+	const char *model_isa;
 };
 
 /* ---- the CPU of -march and -mtune (cpu.c) ---- */
@@ -110,6 +114,7 @@ const char *cc_tune_model(const char *mtune, const struct cc_cpu *c, const char 
 extern const struct cc_target *cc_target;
 const struct cc_target *cc_target_find(const char *name);
 const struct cc_target *cc_target_nth(int i);
+const struct cc_target *cc_target_default(void);
 
 /* ---- tokens (after preprocessing) ---- */
 enum {

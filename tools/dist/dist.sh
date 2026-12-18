@@ -461,14 +461,15 @@ xcc_flags=${XCC_CFLAGS:--O2}
 xcc_host_flags=''
 [ "$os" = linux ] && xcc_host_flags=-DXCC_HOST_LINUX
 xcc_stamp=$work/xcc.stamp
-# cpu.c's cpumodel.h: the tree's CPU cost models (tools/xcc/cpumodel.cmake)
+# cpu.c's cpumodel.h and util.c's targets.h (tools/xcc/cpumodel.cmake, tools/xcc/targets.cmake)
 cmake -DSRC="$tree" -DOUT="$work/xccgen/cpumodel.h" -P "$tree/tools/xcc/cpumodel.cmake"
+cmake -DSRC="$tree" -DOUT="$work/xccgen/targets.h" -P "$tree/tools/xcc/targets.cmake"
 {
 	echo "target $target"
 	echo "cc $cc $xcc_flags $xcc_extra_flags $xcc_host_flags"
 	$cc --version 2>/dev/null | head -n 1
 	(cd "$tree/tools/xcc" && cmake -E sha256sum $xcc_srcs *.h)
-	(cd "$work/xccgen" && cmake -E sha256sum cpumodel.h)
+	(cd "$work/xccgen" && cmake -E sha256sum cpumodel.h targets.h)
 } >"$xcc_stamp"
 if [ -n "$xccdir" ] && [ -f "$xccdir/$xcc_name" ] && cmp -s "$xcc_stamp" "$xccdir/xcc.stamp"; then
 	echo "dist.sh: xcc: the same sources, compiler and flags as $xccdir/$xcc_name: not built again"

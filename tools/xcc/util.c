@@ -220,42 +220,8 @@ int_norm(ty_t t, int64_t v)
 	return v;
 }
 
-/* ---- targets ---- */
-
-static const char *const x86_64_predef[] = {
-	"__x86_64__", "1", "__x86_64", "1", "__amd64__", "1", NULL
-};
-static const char *const aarch64_predef[] = {
-	"__aarch64__", "1", NULL
-};
-static const char *const mipsel_predef[] = {
-	"__mips__", "1", "__mips", "1", "_MIPSEL", "1", "__MIPSEL__", "1", NULL
-};
-static const char *const i386_predef[] = {
-	"__i386__", "1", "__i386", "1", NULL
-};
-static const char *const arm_predef[] = {
-	"__arm__", "1", "__ARMEL__", "1", NULL
-};
-/* short, int, long, long long, pointer, long double, the greatest
- * alignment, char signed, big-endian */
-static const struct cc_target targets[] = {
-	/* [SYSV-AMD64] figure 3.1: LP64, char signed, long double the x87
-	 * extended format in 16 bytes */
-	{"x86_64-sysv", 2, 4, 8, 8, 8, 16, 16, 1, 0, x86_64_predef, 64},
-	/* [AAPCS64] 10.1: LP64, plain char unsigned, long double binary128 */
-	{"aarch64-aapcs", 2, 4, 8, 8, 8, 16, 16, 0, 0, aarch64_predef},
-	/* [MIPS-O32] the o32 ABI, little-endian: ILP32, long long and
-	 * double aligned to 8, char signed, long double the double */
-	{"mipsel-o32", 2, 4, 4, 8, 4, 8, 8, 1, 0, mipsel_predef},
-	/* [AAPCS32] 7.1: ILP32, plain char unsigned, long long and double
-	 * aligned to 8, long double the double */
-	{"arm-aapcs", 2, 4, 4, 8, 4, 8, 8, 0, 0, arm_predef},
-	/* -m32: the i386 System V ABI, as GCC 16.2.1 -m32 gives it ([GCC16]):
-	 * ILP32, each type aligned to 4 at most, char signed, long double the
-	 * x87 extended format in 12 bytes */
-	{"i386-sysv", 2, 4, 4, 8, 4, 12, 4, 1, 0, i386_predef, 32},
-};
+/* ---- targets (derived by tools/xcc/targets.cmake from src/core/abi.lisp + src/isa/<isa>) ---- */
+#include "targets.h"
 
 const struct cc_target *
 cc_target_nth(int i)
@@ -273,6 +239,14 @@ cc_target_find(const char *name)
 		if (strcmp(targets[i].name, name) == 0)
 			return &targets[i];
 	return NULL;
+}
+
+const struct cc_target *
+cc_target_default(void)
+{
+	const struct cc_target *t = cc_target_find(XCC_DEFAULT_TARGET_NAME);
+
+	return t ? t : &targets[0];
 }
 
 char *

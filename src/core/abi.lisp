@@ -43,6 +43,8 @@
 ;;;;     :host T                 the convention the recompiler's blocks keep on a CPU host of its ISA (the
 ;;;;                             recompiler's host key is the ISA's name: :x86-64, :i386, :a64, :ppc; ABI-OF-HOST)
 ;;;;
+;;;;     :c-model PLIST          C data model facts read by tools/xcc (:char-signed T|NIL, :ldouble N,
+;;;;                             :max-align N, optional :long N when LLP64 differs from :word-bits / 8)
 ;;;;     :object-model PLIST     the C++ object model (below), nil when the ABI's programs have none known
 ;;;;
 ;;;; The C++ object model is the ABI's too: where an object keeps its
@@ -182,6 +184,22 @@
     "the fact KEY of ABI NAME's object model (VARIANT's where it gives one)"
     (getf (abi-object-model name variant) key))
 
+  (defun abi-c-model (name)
+    "the C data model of ABI NAME as a plist (:short :int :long :llong :ptr :ldouble :max-align :char-signed),
+     derived from :word-bits, :align and :c-model"
+    (let* ((wb (abi name :word-bits))
+           (cm (abi name :c-model))
+           (ptr (if wb (ash wb -3) 0)))
+      (when (and wb (> ptr 0))
+        (list :short 2
+              :int 4
+              :long (or (getf cm :long) ptr)
+              :llong 8
+              :ptr ptr
+              :ldouble (or (getf cm :ldouble) (if (= wb 64) 16 8))
+              :max-align (or (getf cm :max-align) (abi name :align) ptr)
+              :char-signed (if (getf cm :char-signed) 1 0)))))
+
   (defun abi-of-build ()
     "the guest ABI the build's machine names (its machine.cmake's XSPE_MACHINE_ABI), none when it names none"
     (or (getf (find-model 'build nil) :abi) 'none))
@@ -293,6 +311,7 @@
          :float ("XMM0" "XMM1" "XMM2" "XMM3" "XMM4" "XMM5" "XMM6" "XMM7"))
   :results (:int ("RAX" "RDX") :float ("XMM0" "XMM1"))
   :callee-saved ("RBX" "RBP" "R12" "R13" "R14" "R15")
+  :c-model (:char-signed t :ldouble 16 :max-align 16)
 ;; the C++ object model: Itanium's, as clang and GCC give it on x86-64 (the PS4's and the PS5's programs too:
 ;; no difference is known there *(unverified: from memory)*)
   :object-model
@@ -328,6 +347,7 @@
   :results (:int ("RAX") :float ("XMM0"))
   :callee-saved ("RBX" "RBP" "RDI" "RSI" "R12" "R13" "R14" "R15")
   :callee-saved-bits ((xmm 6 15 0 128))
+  :c-model (:char-signed t :ldouble 8 :max-align 8 :long 4)
   ;; MSVC's object model on x64: the vfptr at 0, the vftable's slot -1 the Complete Object Locator's address;
   ;; the locator, TypeDescriptor, ClassHierarchyDescriptor and BaseClassDescriptors refer to each other by
   ;; 32-bit offsets from the image base, which the locator gives itself (pSelf) ([MSVCRTTI]: clang's
@@ -358,6 +378,7 @@
   :args (:int ())
   :results (:int ("EAX" "EDX") :float ("ST0"))
   :callee-saved ("EBX" "EBP" "ESI" "EDI")
+  :c-model (:char-signed t :ldouble 12 :max-align 4)
 ;; Itanium with 4-byte pointers ([ITANIUMCXX]; __offset_flags is a long: 4 bytes)
   :object-model
   (:kind :itanium :ref "[ITANIUMCXX] 2.3.2, 2.5, 2.9.4; [LIBCXXRT] typeinfo.h"
@@ -391,6 +412,7 @@
   ;; no DEFREGS file)
   :callee-saved-bits ((cr 0 0 12 12) (fpr 14 31 0 64))
   :reserved ((:sda2 "R2") (:sda "R13"))
+  :c-model (:char-signed nil :ldouble 8 :max-align 8)
   :object-model nil)
 
 ;; SuperH ELF (GCC / Renesas): Saturn (SH-2), Dreamcast (SH-4). R15 is SP, R14 optional FP, PR the link
@@ -405,6 +427,7 @@
          :float ("FR4" "FR5" "FR6" "FR7" "FR8" "FR9" "FR10" "FR11"))
   :results (:int ("R0" "R1") :float ("FR0" "FR1"))
   :callee-saved ("R8" "R9" "R10" "R11" "R12" "R13" "R14")
+  :c-model (:char-signed t :ldouble 8 :max-align 4)
   :object-model nil)
 
 ;; AAPCS64: the Switch (horizon) guest and the A64 host. X29 is the frame record's, X30 the link (both the
@@ -421,6 +444,7 @@
   ;; of V8-V15 only the low 64 bits (D8-D15): [AAPCS64] 6.1.2
   :callee-saved-bits ((vreg 8 15 0 64))
   :reserved ((:veneer "X16") (:veneer "X17") (:platform "X18"))
+  :c-model (:char-signed nil :ldouble 16 :max-align 16)
 ;; Itanium with the Arm 64-bit C++ ABI's pointer to member function: the virtual flag in adj's low bit, as code
 ;; addresses use every bit of ptr ([CPPABI64] 4.2.1; clang's GenericAArch64, [CLANG19] ItaniumCXXABI.cpp). The
 ;; Switch's programs (clang) take it as is
@@ -457,6 +481,7 @@
   :results (:int ("R2" "R3") :float ("F0" "F1" "F2" "F3"))
   :callee-saved ("R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R30")
   :reserved ((:zero "R0") (:assembler "R1") (:kernel "R26") (:kernel "R27") (:gp "R28"))
+  :c-model (:char-signed t :ldouble 8 :max-align 8)
   ;; no C++ object model: the PS1's and the N64's programs are C (PsyQ, libultra), and the C++ of the MIPS
   ;; consoles' older SDKs (g++ 2.x: the vptr after the first class's members, thunk or {delta, index, pfn}
   ;; vtable entries) is not described from a source yet (docs/todo.md, "Shared hooks")
@@ -475,6 +500,7 @@
   :results (:int ("R2" "R3") :float ("F0" "F1"))
   :callee-saved ("R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R30")
   :reserved ((:zero "R0") (:assembler "R1") (:kernel "R26") (:kernel "R27") (:gp "R28"))
+  :c-model (:char-signed t :ldouble 8 :max-align 8)
   :object-model nil)
 
 ;; the MIPS EABI64 convention: the PS2's EE (R5900, ps2sdk / ee-gcc) programs: 64-bit GPRs, eight integer
@@ -490,6 +516,7 @@
   :results (:int ("R2" "R3") :float ("F0" "F1"))
   :callee-saved ("R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R30")
   :reserved ((:zero "R0") (:assembler "R1") (:kernel "R26") (:kernel "R27") (:gp "R28"))
+  :c-model (:char-signed t :ldouble 16 :max-align 16)
   :object-model nil)
 
 ;; the 64-bit PowerPC ELF ABI as the PS3's PPU programs and a PPC64 host use it (src/sys/ps3/lv2/abi.lisp);
@@ -509,6 +536,7 @@
   ;; registers' roles)
   :callee-saved-bits ((cr 0 0 12 12) (fpr 14 31 0 64) (vr 20 31 0 128) (vrsave 0 0 0 32))
   :reserved ((:toc "R2") (:tls "R13"))
+  :c-model (:char-signed nil :ldouble 16 :max-align 16)
 ;; Itanium as the PS3's PPU programs have it: 4-byte pointers (the lv2 ABI's 32-bit addresses), and a
 ;; function pointer (a vtable's slot too) the address of an 8-byte OPD, the entry then the TOC, two words
 ;; ([PPC64ELF] 3.2.5 "Function Descriptors" for the descriptor; its 32-bit form on the PS3 *(unverified: from
@@ -548,6 +576,7 @@
   :results (:int ("R0" "R1") :float ("S0" "S1" "S2" "S3"))
   :callee-saved ("R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11")
   :reserved ((:platform "R9"))
+  :c-model (:char-signed nil :ldouble 8 :max-align 8)
 ;; Itanium with the Arm C++ ABI's deltas ([CPPABI32]): the pointer to member function's virtual flag in adj's
 ;; low bit (4.2.1), as a T32 function's address has bit 0 set (a function pointer's bit 0 selects T32: [AAPCS32]
 ;; 5.6, interworking *(unverified: from memory)*); the key function, guard variables and __aeabi_atexit differ
@@ -581,4 +610,5 @@
          :float ("F10" "F11" "F12" "F13" "F14" "F15" "F16" "F17"))
   :results (:int ("X10" "X11") :float ("F10" "F11"))
   :callee-saved ("X8" "X9" "X18" "X19" "X20" "X21" "X22" "X23" "X24" "X25" "X26" "X27")
-  :reserved ((:zero "X0") (:gp "X3") (:tls "X4")))
+  :reserved ((:zero "X0") (:gp "X3") (:tls "X4"))
+  :c-model (:char-signed nil :ldouble 16 :max-align 16))

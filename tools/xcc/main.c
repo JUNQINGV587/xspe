@@ -1064,7 +1064,7 @@ cc_libc_dir(void)
 static int
 cc_link_target(const struct cc_target *tg)
 {
-	return tg->x86 == 64 || strcmp(tg->name, "aarch64-aapcs") == 0;
+	return strcmp(tg->name, "x86_64-sysv") == 0 || strcmp(tg->name, "aarch64-aapcs") == 0;
 }
 
 /* the image IMAGE to the executable OUT: cbcaot --march=NAME
@@ -1446,13 +1446,8 @@ cc_print_steps(int argc, char **argv)
 int
 main(int argc, char **argv)
 {
-	/* the host's target, as a C compiler's default is: an xcc built for AArch64 (the dist of
-	 * tools/cbcaot, xcc-a64/) writes AArch64 programs */
-#if defined(__aarch64__)
-	const struct cc_target *tg = cc_target_find("aarch64-aapcs");
-#else
-	const struct cc_target *tg = cc_target_nth(0);
-#endif
+	/* the host's default target, derived in targets.h from src/isa/<isa>/cabi.cmake */
+	const struct cc_target *tg = cc_target_default();
 	const char *to = NULL, **path, **incdir;
 	struct cf_unit **u;
 	struct sbuf out = {0}, defs = {0}, includes = {0}, cpudefs = {0};
@@ -1746,7 +1741,7 @@ main(int argc, char **argv)
 	/* a C compiler's command line on Linux (C3; XCC_HOST_LINUX: tools/xcc/CMakeLists.txt, tools/dist/dist.sh):
 	 * the link writes a Linux executable, whose system the program may ask for by GCC's macros ([GCC16]); not
 	 * __gnu_linux__, as xcc's library is not glibc */
-	if ((link_mode || want_c || want_e) && (tg->x86 || cc_link_target(tg)))
+	if ((link_mode || want_c || want_e) && tg->elf && (tg->x86 || cc_link_target(tg)))
 		sb_puts(&cpudefs, "#define __linux__ 1\n#define __linux 1\n#define __unix__ 1\n#define __unix 1\n"
 		    "#define __ELF__ 1\n");
 #endif

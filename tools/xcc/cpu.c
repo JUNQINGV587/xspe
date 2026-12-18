@@ -237,15 +237,11 @@ model_names(struct sbuf *b, const char *isa, int tune)
 		}
 }
 
-/* the ISA of the cost models of a target: x86, a64, or NULL for none */
+/* the ISA of the cost models of a target (derived in targets.h), NULL for none */
 const char *
 cc_model_isa(const struct cc_target *tg)
 {
-	if (tg->x86)
-		return "x86";
-	if (strncmp(tg->name, "aarch64", 7) == 0)
-		return "a64";
-	return NULL;
+	return tg->model_isa;
 }
 
 /* ---- CPUID: only where the compiler that built xcc has it ---- */
@@ -472,7 +468,8 @@ cc_tune_model(const char *mtune, const struct cc_cpu *c, const char *isa, struct
 		struct sbuf names = {0};
 
 		if (isa == NULL) {
-			sb_printf(err, "-mtune=%s: xcc knows the cost models of the x86 and AArch64 targets only", mtune);
+			sb_printf(err, "-mtune=%s: xcc knows cost models for %s targets only", mtune,
+			    CC_MODEL_ISAS_TEXT);
 			return NULL;
 		}
 		model_names(&names, isa, 1);

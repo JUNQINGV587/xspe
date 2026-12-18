@@ -2,13 +2,20 @@
 # xcc: C source to the C bitcode of src/isa/cbc (tools/xcc/README.md). Built only
 # with -DXSPE_BUILD_XCC=ON: tests use it to build a program without a toolchain.
 set(xcc_srcs main.c pp.c parse.c lower.c util.c cpu.c ar.c)
-# cpumodel.h: the tree's CPU cost models, which -march, -mtune and -mcpu name (cpumodel.cmake, #1895)
+# cpumodel.h/lisp: the tree's CPU cost models, which -march, -mtune and -mcpu name (cpumodel.cmake, #1895)
 set(SRC ${PROJECT_SOURCE_DIR})
 set(OUT ${CMAKE_CURRENT_BINARY_DIR}/gen/cpumodel.h)
 set(OUT_LISP ${CMAKE_CURRENT_BINARY_DIR}/gen/cpumodel.lisp)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cpumodel.cmake)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${XCC_CPUMODEL_INPUTS}
-    ${CMAKE_CURRENT_SOURCE_DIR}/cpumodel.cmake ${PROJECT_SOURCE_DIR}/src/isa/x86/cost)
+set(XCC_CPUMODEL_LISP ${OUT_LISP})
+# targets.h/lisp: C targets derived from src/core/abi.lisp + src/isa/* (targets.cmake)
+set(OUT ${CMAKE_CURRENT_BINARY_DIR}/gen/targets.h)
+set(OUT_LISP ${CMAKE_CURRENT_BINARY_DIR}/gen/targets.lisp)
+include(${CMAKE_CURRENT_SOURCE_DIR}/targets.cmake)
+set(XCC_TARGETS_LISP ${OUT_LISP})
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${XCC_CPUMODEL_INPUTS} ${XCC_TARGETS_INPUTS}
+    ${CMAKE_CURRENT_SOURCE_DIR}/cpumodel.cmake ${CMAKE_CURRENT_SOURCE_DIR}/targets.cmake
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/cost)
 # XSPE_TOOLS_CC=xcc (cmake/kitcc.cmake): the build's C compiler makes xcc_cc, and xcc_cc the xcc every other
 # step runs (cmake/toolscc.cmake), the bootstrap's second stage
 if(XSPE_TOOLS_CC STREQUAL "xcc")
@@ -41,27 +48,26 @@ endif()
 # replaces part by part; tests/xcc/lispcmp.cmake wants the same bytes of both
 set(xccl_lisp)
 foreach(f src/core/package.lisp src/core/types.lisp src/core/bits.lisp src/core/host.lisp src/core/console.lisp
-        src/core/mem.lisp src/core/float.lisp src/lib/package.lisp src/lib/hosts.lisp src/run/package.lisp src/run/hosts.lisp
+        src/core/setting.lisp src/core/mem.lisp src/core/float.lisp src/lib/package.lisp src/lib/hosts.lisp src/run/package.lisp src/run/hosts.lisp
         tools/xcc/ebnf/package.lisp tools/xcc/ebnf/read.lisp tools/xcc/ebnf/first.lisp tools/xcc/ebnf/emit.lisp
-        tools/xcc/src/package.lisp tools/xcc/src/text.lisp tools/xcc/src/str.lisp tools/xcc/src/target.lisp
-        gen tools/xcc/src/cpu.lisp tools/xcc/src/ppdata.lisp tools/xcc/src/pp.lisp tools/xcc/src/ppexpr.lisp
+        tools/xcc/src/package.lisp tools/xcc/src/text.lisp tools/xcc/src/str.lisp gen_targets tools/xcc/src/target.lisp
+        gen_cpumodel tools/xcc/src/cpu.lisp tools/xcc/src/ppdata.lisp tools/xcc/src/pp.lisp tools/xcc/src/ppexpr.lisp
         tools/xcc/src/ppdir.lisp tools/xcc/src/ar.lisp tools/xcc/src/ctype.lisp tools/xcc/src/ast.lisp
         tools/xcc/src/parse.lisp tools/xcc/src/pdecl.lisp tools/xcc/src/pwarn.lisp tools/xcc/src/lower.lisp
         tools/xcc/src/lobj.lisp tools/xcc/src/lreg.lisp tools/xcc/src/lexpr.lisp tools/xcc/src/linl.lisp
         tools/xcc/src/lstmt.lisp tools/xcc/src/lout.lisp tools/xcc/src/main.lisp)
-    if(f STREQUAL "gen")
-        list(APPEND xccl_lisp ${OUT_LISP})
+    if(f STREQUAL "gen_targets")
+        list(APPEND xccl_lisp ${XCC_TARGETS_LISP})
+    elseif(f STREQUAL "gen_cpumodel")
+        list(APPEND xccl_lisp ${XCC_CPUMODEL_LISP})
     else()
         list(APPEND xccl_lisp ${PROJECT_SOURCE_DIR}/${f})
     endif()
 endforeach()
-# the host, as the C xcc's XCC_HOST_LINUX and __aarch64__ give it: build constants (main.lisp)
-set(xccl_set)
+# the host OS and default target index, derived from src/isa/*/cpuhost.cmake + cabi.cmake (targets.cmake)
+set(xccl_set --set xcc-host-target=${XCC_HOST_TARGET_INDEX})
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND xccl_set --set xcc-host-linux=1)
-endif()
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-    list(APPEND xccl_set --set xcc-host-aarch64=1)
 endif()
 set(xccl_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/xccl.c

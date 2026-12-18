@@ -1,23 +1,20 @@
 ;;;; target.lisp - the targets: what the C standard leaves to an implementation (util.c's struct cc_target)
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; util.c's table, in its order (the first is the default): the sizes of short, int, long, long long, a
-;;;; pointer and long double, the greatest alignment, whether char is signed and the byte order, the macros
-;;;; the target defines, and its x86 width (0 for another). The sources are util.c's: [X8664ABI],
-;;;; [AAPCS64], [SYSVMIPS], [AAPCS32] and [GCC16]. A target is its index here.
+;;;; *TARGETS* is generated into gen/targets.lisp by tools/xcc/targets.cmake from src/core/abi.lisp,
+;;;; src/isa/*/abi.lisp, src/isa/*/(defisa ...), src/isa/*/cpuhost.cmake and src/isa/*/cabi.cmake
+;;;; (same entries and order as gen/targets.h for the C xcc). A target is its index here.
 
 (in-package :xcc)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *targets*
-    ;; name short int long llong ptr ldouble max-align char-signed big-endian x86 (predef ...)
-    '(("x86_64-sysv" 2 4 8 8 8 16 16 1 0 64 ("__x86_64__" "1" "__x86_64" "1" "__amd64__" "1"))
-      ("aarch64-aapcs" 2 4 8 8 8 16 16 0 0 0 ("__aarch64__" "1"))
-      ("mipsel-o32" 2 4 4 8 4 8 8 1 0 0 ("__mips__" "1" "__mips" "1" "_MIPSEL" "1" "__MIPSEL__" "1"))
-      ("arm-aapcs" 2 4 4 8 4 8 8 0 0 0 ("__arm__" "1" "__ARMEL__" "1"))
-      ("i386-sysv" 2 4 4 8 4 12 4 1 0 32 ("__i386__" "1" "__i386" "1")))))
+  (defun target-index-by-name (name)
+    (or (position name *targets* :key #'first :test #'string=) 0)))
 
 (defconstant +ntargets+ #.(length *targets*))
+(defconstant +tg-x86-64+ #.(target-index-by-name "x86_64-sysv"))
+(defconstant +tg-aarch64+ #.(target-index-by-name "aarch64-aapcs"))
+(defconstant +tg-i386+ #.(target-index-by-name "i386-sysv"))
 
 (macrolet ((field (fn k doc)
              `(defun ,fn (tg)
@@ -35,7 +32,8 @@
   (field tg-max-align 7 "the greatest alignment: each type's is its size, up to this")
   (field tg-char-signed 8 "1: plain char is signed")
   (field tg-big-endian 9 "1: big-endian")
-  (field tg-x86 10 "an x86 target's width, 64 or 32; 0 for another"))
+  (field tg-x86 10 "an x86 target's width, 64 or 32; 0 for another")
+  (field tg-elf 13 "1: Unix/ELF target"))
 
 (defmacro tg-name-to (tg emit)
   "the target's name, a byte at a time, each by (EMIT byte)"

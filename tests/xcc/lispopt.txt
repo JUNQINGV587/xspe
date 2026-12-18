@@ -20,6 +20,14 @@
 -E -t aarch64-aapcs -march=haswell c.c
 -E -t mipsel-o32 -mtune=cortex-a53 c.c
 -E -t arm-aapcs -mtune=haswell c.c
+-E -t riscv64-lp64d -mtune=generic c.c
+-E -t ppc64-elf -mcpu=cell-ppu c.c
+-E -t ppc32-eabi c.c
+-E -t m68k-sysv c.c
+-E -t sh-elf c.c
+-E -t x86_64-win64 c.c
+-Q --help=target -t ppc64-elf -mtune=cell-ppu
+-Q --help=target -t riscv64-lp64d -mtune=generic
 -Q --help=target
 -Q --help=target -march=haswell
 -Q --help=target -mtune=skylake

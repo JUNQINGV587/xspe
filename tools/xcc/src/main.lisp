@@ -14,9 +14,8 @@
 (defconstant +list-cap+ 4096 "the files, directories and libraries of each kind")
 (defconstant +host-linux+ (cap "host-linux" 0)
   "1 where xcc runs on Linux (main.c's XCC_HOST_LINUX): the build's --set xcc-host-linux=1")
-(defconstant +host-target+ (if (= (cap "host-aarch64" 0) 1) 1 0)
-  "the host's target, as a C compiler's default is: aarch64-aapcs for an xcc built for AArch64 (the build's
-   --set xcc-host-aarch64=1, the dist of tools/cbcaot, xcc-a64/), else the first")
+(defconstant +host-target+ (cap "host-target" 0)
+  "the host's default target index in *TARGETS*, derived by tools/xcc/targets.cmake from src/isa/*/cpuhost.cmake")
 
 (defstore ag *ag*
   (n) (h +args-cap+)
@@ -99,6 +98,7 @@
        xcc [-t TARGET] [-D NAME[=VALUE]] [-U NAME] [-I DIR] [-std=VERSION] [--native]
            -c|-E [-o OUT] [-MD|-MMD] [-MF FILE] [-MT TARGET] FILE.c...
        xcc [-t TARGET] [-D NAME[=VALUE]] [-U NAME] [-I DIR] [-nostdlib] [-o OUT] FILE.c|FILE.o...
+           [--cbcaot PATH] [--cbcaot-a64 PATH] [--libc-dir DIR]
            (the link: the program and xcc's library, then cbcaot --exec)
        xcc --targets | --version
 ")
@@ -864,7 +864,7 @@
 (defun link-target-p (tg)
   "is TG a target whose executables the link writes (main.c's cc_link_target): x86-64 or aarch64-aapcs"
   (declare (type (unsigned-byte 32) tg))
-  (or (= (tg-x86 tg) 64) (= tg 1)))
+  (or (= tg +tg-x86-64+) (= tg +tg-aarch64+)))
 
 (defun incdir-add (h)
   "string H as a directory of #include \"...\" (pp.lisp)"
@@ -962,7 +962,7 @@
                      ((and (st-starts h "-mtune=") (> (st-length h) 7)) (setf (mn mtune-given) (rest 7)))
                      ((or (st-is h "-m32") (st-is h "-m64"))
                       ;; the target of that width: an x86 one (README.md, "Targets")
-                      (setf (mn tg) (if (= (st-at h 2) 51) 4 0)))
+                      (setf (mn tg) (if (= (st-at h 2) 51) +tg-i386+ +tg-x86-64+)))
                      ((st-is h "-###") (setf (mn dry-run) 1))
                      ((st-is h "-Q") (setf (mn want-q) 1))
                      ((st-is h "--help=target") (setf (mn want-help-target) 1))
@@ -1076,6 +1076,7 @@
     ;; may ask for by GCC's macros ([GCC16]); not __gnu_linux__, as xcc's library is not glibc
     (when (and (= +host-linux+ 1)
                (or (= (mn link-mode) 1) (= (mn want-c) 1) (= (mn want-e) 1))
+               (= (tg-elf (mn tg)) 1)
                (or (/= (tg-x86 (mn tg)) 0) (link-target-p (mn tg))))
       (cd-lit "#define __linux__ 1
 #define __linux 1
@@ -1268,6 +1269,9 @@
     (when (= r #xFFFFFFFF) (setq r (main-units)))
     r))
 
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (setq core::*own-command-line* t))
 
 (define-entry main "main" ()
   (run:host-exit-status (xcc-main)))
