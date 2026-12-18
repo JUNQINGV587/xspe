@@ -27,6 +27,45 @@
                       (d3-addref *d3-adapter*)
                       0)))))
 
+;; [WINESRC] dlls/dxgi/factory.c, dxgi_factory_EnumAdapterByGpuPreference (and EnumWarpAdapter, EnumAdapterByLuid): the
+;; adapter IDX of EnumAdapters1, given as the interface RIID; a null out pointer is DXGI_ERROR_INVALID_CALL
+(defun d3-f-enum-as (this idx riid pp)
+  (declare (type u64 this riid pp) (type u32 idx))
+  (if (= pp 0)
+      +hr-dxgi-invalid-call+
+      (let ((r (d3-f-enum this idx pp)))
+        (declare (type u64 r))
+        (if (/= r 0)
+            r
+            (progn (d3-release *d3-adapter*)
+                   (d3-qi *d3-adapter* riid pp))))))
+
+;; [WINESRC] dlls/dxgi/factory.c, dxgi_factory_EnumAdapterByLuid: the adapter whose LUID (LowPart in the low 32 bits of
+;; the value, HighPart above) is LUID, else DXGI_ERROR_NOT_FOUND
+(defun d3-f-by-luid (this luid riid pp)
+  (declare (type u64 this luid riid pp))
+  (cond ((= pp 0) +hr-dxgi-invalid-call+)
+        ((and (= (logand luid #xFFFFFFFF) (isa.dx12::dx12-state-adapter-luid-lo *d3-dx12*))
+              (= (ash luid -32) (isa.dx12::dx12-state-adapter-luid-hi *d3-dx12*)))
+         (d3-f-enum-as this 0 riid pp))
+        (t +hr-dxgi-not-found+)))
+
+;; [WINESRC] dlls/dxgi/factory.c, dxgi_factory_EnumAdapterByGpuPreference: the preference is not read, as Wine's (one
+;; adapter here: named once when it is not DXGI_GPU_PREFERENCE_UNSPECIFIED)
+(defun d3-f-by-pref (this idx pref riid pp)
+  (declare (type u64 this riid pp) (type u32 idx pref))
+  (when (/= pref 0)
+    (d3-note +d3-i-gpupref+ "dxgi: EnumAdapterByGpuPreference: the preference is not read (one adapter)"))
+  (d3-f-enum-as this idx riid pp))
+
+;; [WINESRC] dlls/dxgi/factory.c, dxgi_factory_CheckFeatureSupport: DXGI_FEATURE_PRESENT_ALLOW_TEARING (0) is TRUE when
+;; the size is a BOOL's; any other size or feature is DXGI_ERROR_INVALID_CALL
+(defun d3-f-feature (feature data size)
+  (declare (type u32 feature size) (type u64 data))
+  (cond ((/= feature 0) +hr-dxgi-invalid-call+)
+        ((/= size 4) +hr-dxgi-invalid-call+)
+        (t (mem-write 32 data 1 :le) 0)))
+
 ;; [WINESRC] dlls/dxgi/adapter.c, dxgi_adapter_EnumOutputs: no output is described; the call is refused (E_NOTIMPL, named)
 (defun d3-ad-outputs (this idx pp)
   (declare (type u64 this pp) (type u32 idx) (ignore this idx))
@@ -47,6 +86,44 @@
   (mem-write 32 (+ desc 296) (isa.dx12::dx12-state-adapter-luid-lo *d3-dx12*) :le)
   (mem-write 32 (+ desc 300) (isa.dx12::dx12-state-adapter-luid-hi *d3-dx12*) :le)
   nil)
+
+(defconstant +d3-video-memory+ 0 "the adapter's dedicated video memory in bytes: none, as its descriptor's DedicatedVideoMemory (d3-ad-fill, zero)")
+
+;; [WINESRC] dlls/dxgi/adapter.c, dxgi_adapter_GetDesc2 and GetDesc3: DXGI_ADAPTER_DESC2 and DESC3 (320 bytes: DESC1's,
+;; then the two preemption granularities, zero as Wine's)
+(defun d3-ad-desc3 (this desc)
+  (declare (type u64 this desc))
+  (cond ((/= (d3-kind-of this) +d3-k-adapter+) +hr-e-invalidarg+)
+        ((= desc 0) +hr-e-invalidarg+)
+        (t (d3-ad-fill desc 320) 0)))
+
+;; [WINESRC] dlls/dxgi/adapter.c, dxgi_adapter_QueryVideoMemoryInfo; dlls/wined3d/directx.c,
+;; wined3d_adapter_get_video_memory_info, its answer when D3DKMTQueryVideoMemoryInfo fails (no kernel graphics driver
+;; is described here): DXGI_QUERY_VIDEO_MEMORY_INFO {Budget, CurrentUsage, AvailableForReservation,
+;; CurrentReservation}; the local group's budget the adapter's memory, half of it for reservation, no use counted; the
+;; non-local group all zero; a group above 1 E_INVALIDARG. A null INFO is E_INVALIDARG here (Wine writes through it)
+(defun d3-ad-meminfo (group info)
+  (declare (type u32 group) (type u64 info))
+  (cond ((> group 1) +hr-e-invalidarg+)
+        ((= info 0) +hr-e-invalidarg+)
+        (t (dotimes (i 4) (mem-write 64 (+ info (* 8 i)) 0 :le))
+           (when (= group 0)
+             (mem-write 64 info +d3-video-memory+ :le)
+             (mem-write 64 (+ info 16) (floor +d3-video-memory+ 2) :le))
+           0)))
+
+;; [WINESRC] dlls/dxgi/adapter.c, dxgi_adapter_RegisterVideoMemoryBudgetChangeNotificationEvent: a null event or cookie
+;; is DXGI_ERROR_INVALID_CALL; else the event is kept by wined3d to be set at a change. The budget here never changes, so
+;; the event is never set: the cookie is a count of the registrations
+(defparameter *d3-budget-cookie* 0)
+(declaim (type u32 *d3-budget-cookie*))
+(defun d3-ad-budget-event (event cookie)
+  (declare (type u64 event cookie))
+  (if (or (= event 0) (= cookie 0))
+      +hr-dxgi-invalid-call+
+      (progn (setq *d3-budget-cookie* (wrap 32 (+ *d3-budget-cookie* 1)))
+             (mem-write 32 cookie *d3-budget-cookie* :le)
+             0)))
 
 ;; [WINESRC] dlls/dxgi/adapter.c, dxgi_adapter_GetDesc: DXGI_ADAPTER_DESC (304 bytes)
 (defun d3-ad-desc (this desc)

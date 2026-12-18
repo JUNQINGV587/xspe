@@ -30,3 +30,9 @@ add_test(NAME win32_vdll COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_
          ${PROJECT_SOURCE_DIR}/src/sys/x64/pe.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/dlls.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vdll.lisp ${CMAKE_CURRENT_LIST_DIR}/vdll.lisp)
 set_tests_properties(win32_vdll PROPERTIES PASS_REGULAR_EXPRESSION "PASS: virtual DLL images" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_vtable: the DXGI factory's and adapter's vtables (d3d/d3dvt.lisp) in the order of Wine's, IDXGIFactory7 and
+#   IDXGIAdapter4, each slot a dxgi.dll export
+add_test(NAME win32_vtable COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${win32_decls_in} ${CMAKE_CURRENT_LIST_DIR}/vtpre.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/d3d/d3dvt.lisp
+         ${CMAKE_CURRENT_LIST_DIR}/vtable.lisp)
+set_tests_properties(win32_vtable PROPERTIES PASS_REGULAR_EXPRESSION "PASS: DXGI vtables" FAIL_REGULAR_EXPRESSION "FAIL:")

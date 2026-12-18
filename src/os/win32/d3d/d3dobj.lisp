@@ -97,6 +97,9 @@
 (defconstant +d3-i-rslot+ 515)               ; ResizeBuffers: the old buffers' resource slots are not reused
 (defconstant +d3-i-heaptype+ 516)            ; GetDescriptorHandleIncrementSize: a heap type out of range
 (defconstant +d3-i-kind+ 517)                ; CreateCommandAllocator or CreateCommittedResource: a heap type out of range
+(defconstant +d3-i-gpupref+ 518)             ; EnumAdapterByGpuPreference: the preference is not read (one adapter)
+(defconstant +d3-i-adchg+ 519)               ; RegisterAdaptersChangedEvent and Unregister: no adapter change is described
+(defconstant +d3-i-protect+ 520)             ; RegisterHardwareContentProtectionTeardownStatusEvent: no content protection
 
 (declaim (type (simple-array u32 (528)) *d3-refused*)
          (type (simple-array u8 (528)) *d3-said*)
@@ -273,11 +276,21 @@
          (or (d3-guid-is riid "aec22fb8-76f3-4639-9be0-28eb43a67a2e")
              (d3-guid-is riid "7b7166ec-21c7-44ae-b21a-c9ae321ae369")
              (d3-guid-is riid "50c83a1c-e072-4c48-87b0-3630fa36a6d0")
+             ;; IDXGIFactory3 to IDXGIFactory7 ([WINESRC] include/dxgi1_3.idl to dxgi1_6.idl)
+             (d3-guid-is riid "25483823-cd46-4c7d-86ca-47aa95b837bd")
+             (d3-guid-is riid "1bc6ea02-ef36-464f-bf0c-21ca39e5168a")
+             (d3-guid-is riid "7632e1f5-ee65-4dca-87fd-84cd75f8838d")
+             (d3-guid-is riid "c1b6694f-ff09-44a9-b03c-77900a0a1d17")
+             (d3-guid-is riid "a4966eed-76db-44da-84c1-ee9a7afb20a8")
              (and (/= payload 0) (d3-guid-is riid "770aae78-f26f-4dba-a829-253c83d1b387"))))
         ((= kind +d3-k-adapter+)
          (or (d3-guid-is riid "aec22fb8-76f3-4639-9be0-28eb43a67a2e")
              (d3-guid-is riid "2411e7e1-12ac-4ccf-bd14-9798e8534dc0")
-             (d3-guid-is riid "29038f61-3839-4626-91fd-086879011a05")))
+             (d3-guid-is riid "29038f61-3839-4626-91fd-086879011a05")
+             ;; IDXGIAdapter2 to IDXGIAdapter4 ([WINESRC] include/dxgi1_2.idl, dxgi1_4.idl, dxgi1_6.idl)
+             (d3-guid-is riid "0aa1ae0a-fa0e-4b84-8644-e05ff8e5acb5")
+             (d3-guid-is riid "645967a4-1392-4310-a798-8053ce3e93fd")
+             (d3-guid-is riid "3c8d99d1-4fbf-4181-a82c-af66bf7bd24e")))
         ((= kind +d3-k-swapchain+)
          (or (d3-guid-is riid "aec22fb8-76f3-4639-9be0-28eb43a67a2e")
              (d3-guid-is riid "3d3e0379-f9de-4d58-bb6c-18d62992f1a6")

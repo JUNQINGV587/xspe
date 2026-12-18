@@ -239,10 +239,10 @@
       nil)
     v))
 
-;; the factory vtable: 25 slots
+;; the factory vtable: 32 slots, IDXGIFactory7's
 (defun d3-vt-factory ()
   "the factory vtable made -> its address, 0 when the heap has none"
-  (let ((v (d3-alloc 200)))
+  (let ((v (d3-alloc 256)))
     (declare (type u64 v))
     (when (/= v 0)
       (d3-slot v 0 (d3-thunk "dxgi.dll" "$dxgi$QueryInterface"))
@@ -270,13 +270,21 @@
       (d3-slot v 22 (d3-thunk "dxgi.dll" "$dxgi$Factory$RegisterOcclusionStatusEvent"))
       (d3-slot v 23 (d3-thunk "dxgi.dll" "$dxgi$Factory$UnregisterOcclusionStatus"))
       (d3-slot v 24 (d3-thunk "dxgi.dll" "$dxgi$Factory$CreateSwapChainForComposition"))
+      ;; IDXGIFactory3 (dxgi1_3.idl) to IDXGIFactory7 (dxgi1_6.idl)
+      (d3-slot v 25 (d3-thunk "dxgi.dll" "$dxgi$Factory$GetCreationFlags"))
+      (d3-slot v 26 (d3-thunk "dxgi.dll" "$dxgi$Factory$EnumAdapterByLuid"))
+      (d3-slot v 27 (d3-thunk "dxgi.dll" "$dxgi$Factory$EnumWarpAdapter"))
+      (d3-slot v 28 (d3-thunk "dxgi.dll" "$dxgi$Factory$CheckFeatureSupport"))
+      (d3-slot v 29 (d3-thunk "dxgi.dll" "$dxgi$Factory$EnumAdapterByGpuPreference"))
+      (d3-slot v 30 (d3-thunk "dxgi.dll" "$dxgi$Factory$RegisterAdaptersChangedEvent"))
+      (d3-slot v 31 (d3-thunk "dxgi.dll" "$dxgi$Factory$UnregisterAdaptersChangedEvent"))
       nil)
     v))
 
-;; the adapter vtable: 11 slots
+;; the adapter vtable: 19 slots, IDXGIAdapter4's
 (defun d3-vt-adapter ()
   "the adapter vtable made -> its address, 0 when the heap has none"
-  (let ((v (d3-alloc 88)))
+  (let ((v (d3-alloc 152)))
     (declare (type u64 v))
     (when (/= v 0)
       (d3-slot v 0 (d3-thunk "dxgi.dll" "$dxgi$QueryInterface"))
@@ -290,6 +298,15 @@
       (d3-slot v 8 (d3-thunk "dxgi.dll" "$dxgi$Adapter$GetDesc"))
       (d3-slot v 9 (d3-thunk "dxgi.dll" "$dxgi$Adapter$CheckInterfaceSupport"))
       (d3-slot v 10 (d3-thunk "dxgi.dll" "$dxgi$Adapter$GetDesc1"))
+      ;; IDXGIAdapter2 (dxgi1_2.idl) to IDXGIAdapter4 (dxgi1_6.idl)
+      (d3-slot v 11 (d3-thunk "dxgi.dll" "$dxgi$Adapter$GetDesc2"))
+      (d3-slot v 12 (d3-thunk "dxgi.dll" "$dxgi$Adapter$RegisterHardwareContentProtectionTeardownStatusEvent"))
+      (d3-slot v 13 (d3-thunk "dxgi.dll" "$dxgi$Adapter$UnregisterHardwareContentProtectionTeardownStatus"))
+      (d3-slot v 14 (d3-thunk "dxgi.dll" "$dxgi$Adapter$QueryVideoMemoryInfo"))
+      (d3-slot v 15 (d3-thunk "dxgi.dll" "$dxgi$Adapter$SetVideoMemoryReservation"))
+      (d3-slot v 16 (d3-thunk "dxgi.dll" "$dxgi$Adapter$RegisterVideoMemoryBudgetChangeNotificationEvent"))
+      (d3-slot v 17 (d3-thunk "dxgi.dll" "$dxgi$Adapter$UnregisterVideoMemoryBudgetChangeNotification"))
+      (d3-slot v 18 (d3-thunk "dxgi.dll" "$dxgi$Adapter$GetDesc3"))
       nil)
     v))
 

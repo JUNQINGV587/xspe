@@ -98,6 +98,27 @@
 ;; [WINESRC] include/dxgi.idl, IDXGIFactory::CreateSwapChainForComposition (vtable slot 24)
 (defwin32-stdcall "$dxgi$Factory$CreateSwapChainForComposition" :ret :u64 :args ()
   (d3-refuse 98 "dxgi: IDXGIFactory::CreateSwapChainForComposition refused (E_NOTIMPL): windows, output, and composition are not described for this layer" +hr-e-notimpl+))
+;; [WINESRC] include/dxgi1_3.idl, IDXGIFactory3::GetCreationFlags (vtable slot 25); dlls/dxgi/factory.c: 0 (Wine's stub)
+(defwin32-stdcall "$dxgi$Factory$GetCreationFlags" :ret :u64 :args ()
+  0)
+;; [WINESRC] include/dxgi1_4.idl, IDXGIFactory4::EnumAdapterByLuid (vtable slot 26)
+(defwin32-stdcall "$dxgi$Factory$EnumAdapterByLuid" :ret :u64 :args ((this :addr) (luid :u64) (riid :addr) (pp :addr))
+  (d3-f-by-luid this luid riid pp))
+;; [WINESRC] include/dxgi1_4.idl, IDXGIFactory4::EnumWarpAdapter (vtable slot 27); dlls/dxgi/factory.c: adapter 0, as Wine's
+(defwin32-stdcall "$dxgi$Factory$EnumWarpAdapter" :ret :u64 :args ((this :addr) (riid :addr) (pp :addr))
+  (d3-f-enum-as this 0 riid pp))
+;; [WINESRC] include/dxgi1_5.idl, IDXGIFactory5::CheckFeatureSupport (vtable slot 28)
+(defwin32-stdcall "$dxgi$Factory$CheckFeatureSupport" :ret :u64 :args ((this :addr) (feature :u32) (data :addr) (size :u32))
+  (d3-f-feature feature data size))
+;; [WINESRC] include/dxgi1_6.idl, IDXGIFactory6::EnumAdapterByGpuPreference (vtable slot 29)
+(defwin32-stdcall "$dxgi$Factory$EnumAdapterByGpuPreference" :ret :u64 :args ((this :addr) (idx :u32) (pref :u32) (riid :addr) (pp :addr))
+  (d3-f-by-pref this idx pref riid pp))
+;; [WINESRC] include/dxgi1_6.idl, IDXGIFactory7::RegisterAdaptersChangedEvent (vtable slot 30); E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Factory$RegisterAdaptersChangedEvent" :ret :u64 :args ()
+  (d3-refuse +d3-i-adchg+ "dxgi: (Un)RegisterAdaptersChangedEvent refused (E_NOTIMPL, as Wine): no adapter change is described" +hr-e-notimpl+))
+;; [WINESRC] include/dxgi1_6.idl, IDXGIFactory7::UnregisterAdaptersChangedEvent (vtable slot 31); E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Factory$UnregisterAdaptersChangedEvent" :ret :u64 :args ()
+  (d3-refuse +d3-i-adchg+ "dxgi: (Un)RegisterAdaptersChangedEvent refused (E_NOTIMPL, as Wine): no adapter change is described" +hr-e-notimpl+))
 ;; [WINESRC] include/dxgi.idl, IDXGIAdapter::EnumOutputs (vtable slot 7)
 (defwin32-stdcall "$dxgi$Adapter$EnumOutputs" :ret :u64 :args ((this :addr) (idx :u32) (pp :addr))
   (d3-ad-outputs this idx pp))
@@ -110,6 +131,33 @@
 ;; [WINESRC] include/dxgi.idl, IDXGIAdapter::GetDesc1 (vtable slot 10)
 (defwin32-stdcall "$dxgi$Adapter$GetDesc1" :ret :u64 :args ((this :addr) (desc :addr))
   (d3-ad-desc1 this desc))
+;; [WINESRC] include/dxgi1_2.idl, IDXGIAdapter2::GetDesc2 (vtable slot 11)
+(defwin32-stdcall "$dxgi$Adapter$GetDesc2" :ret :u64 :args ((this :addr) (desc :addr))
+  (d3-ad-desc3 this desc))
+;; [WINESRC] include/dxgi1_4.idl, IDXGIAdapter3::RegisterHardwareContentProtectionTeardownStatusEvent (vtable slot 12);
+;; E_NOTIMPL, as Wine's stub
+(defwin32-stdcall "$dxgi$Adapter$RegisterHardwareContentProtectionTeardownStatusEvent" :ret :u64 :args ()
+  (d3-refuse +d3-i-protect+ "dxgi: RegisterHardwareContentProtectionTeardownStatusEvent refused (E_NOTIMPL, as Wine): no content protection is described" +hr-e-notimpl+))
+;; [WINESRC] include/dxgi1_4.idl, IDXGIAdapter3::UnregisterHardwareContentProtectionTeardownStatus (vtable slot 13);
+;; nothing, as Wine's stub
+(defwin32-stdcall "$dxgi$Adapter$UnregisterHardwareContentProtectionTeardownStatus" :ret :void :args ()
+  nil)
+;; [WINESRC] include/dxgi1_4.idl, IDXGIAdapter3::QueryVideoMemoryInfo (vtable slot 14)
+(defwin32-stdcall "$dxgi$Adapter$QueryVideoMemoryInfo" :ret :u64 :args ((this :addr) (node :u32) (group :u32) (info :addr))
+  (d3-ad-meminfo group info))
+;; [WINESRC] include/dxgi1_4.idl, IDXGIAdapter3::SetVideoMemoryReservation (vtable slot 15); S_OK, as Wine's stub
+(defwin32-stdcall "$dxgi$Adapter$SetVideoMemoryReservation" :ret :u64 :args ()
+  0)
+;; [WINESRC] include/dxgi1_4.idl, IDXGIAdapter3::RegisterVideoMemoryBudgetChangeNotificationEvent (vtable slot 16)
+(defwin32-stdcall "$dxgi$Adapter$RegisterVideoMemoryBudgetChangeNotificationEvent" :ret :u64 :args ((this :addr) (event :addr) (cookie :addr))
+  (d3-ad-budget-event event cookie))
+;; [WINESRC] include/dxgi1_4.idl, IDXGIAdapter3::UnregisterVideoMemoryBudgetChangeNotification (vtable slot 17): no
+;; event is ever set, so nothing is kept to remove
+(defwin32-stdcall "$dxgi$Adapter$UnregisterVideoMemoryBudgetChangeNotification" :ret :void :args ()
+  nil)
+;; [WINESRC] include/dxgi1_6.idl, IDXGIAdapter4::GetDesc3 (vtable slot 18)
+(defwin32-stdcall "$dxgi$Adapter$GetDesc3" :ret :u64 :args ((this :addr) (desc :addr))
+  (d3-ad-desc3 this desc))
 ;; [WINESRC] include/dxgi.idl, IDXGIDeviceSubObject::GetDevice (vtable slot 7)
 (defwin32-stdcall "$dxgi$DeviceSubObject$GetDevice" :ret :u64 :args ()
   (d3-refuse 100 "dxgi: IDXGIDeviceSubObject::GetDevice refused (E_NOTIMPL): the DXGI path for this call is not served yet" +hr-e-notimpl+))
