@@ -568,7 +568,7 @@
                  ;; a GPR a plan writes by a constant number, not a field (the C bitcode's call: r254), sampled
                  ;; too, its value from the sample's index and not the random draws: theirs stay as they were
                  (regs (append regs (loop for n in fixed-gprs
-                                          unless (assoc n regs)
+                                          unless (or (assoc n regs) (and (null zero) (zerop n)))
                                             collect (cons n (ldb (byte gw 0)
                                                                  (* (+ s 1) (+ n 1) #x9E3779B97F4A7C15))))))
                  (addr-regs (remove 0 (mapcar field-reg address-fields)))

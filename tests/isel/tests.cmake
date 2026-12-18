@@ -966,6 +966,10 @@ xspe_eval_test(isel_jvmtiles ${XSPE_CORE} ${isel_jvm_l} ${XSPE_ISEL_CORE} ${XSPE
     ${CMAKE_CURRENT_LIST_DIR}/jvmtiles.lisp)
 xspe_eval_test(isel_jvm ${XSPE_CORE} ${isel_jvm_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_JVM}
     ${CMAKE_CURRENT_LIST_DIR}/jvm.lisp)
+# Fixed-depth stack results and stack pointer updates on register hosts.
+xspe_eval_test(isel_wasm_stack ${XSPE_CORE} ${XSPE_WASM} ${XSPE_A64_EL0} ${isel_ppc_cell} ${XSPE_X86}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${isel_x86_tiles}
+    ${CMAKE_CURRENT_LIST_DIR}/wasm.lisp)
 # Erlang BEAM -> BEAM: otp27 as its own host and as otp24's (src/isel/beam.lisp, pair.lisp)
 xspe_beam_files(isel_beam_l "otp24;otp27")
 xspe_eval_test(isel_beamtiles ${XSPE_CORE} ${isel_beam_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_BEAM}
