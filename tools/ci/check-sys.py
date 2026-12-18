@@ -41,9 +41,7 @@ LEGACY_BACKEND_FILES = frozenset({
 })
 
 
-LEGACY_CMAKE_BRANCHES = frozenset({
-    'src/sys/nx/files.cmake',
-})
+LEGACY_CMAKE_BRANCHES = frozenset()
 
 LEGACY_FRAME_LOOP_FILES = frozenset()
 
