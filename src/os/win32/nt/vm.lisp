@@ -113,6 +113,19 @@
 (defparameter *sec-prot* (make-array +sec-max+ :element-type 'u32 :initial-element 0))
 (defparameter *sec-views* (make-array +sec-max+ :element-type 'u32 :initial-element 0))
 
+;; the rights of the pages last asked (vmpage.lisp, VM-PAGE-RIGHTS), by the page number's low bits; every change of the
+;; table above empties them (VM-PR-FLUSH)
+(defconstant +vm-pr-n+ 64 "the pages whose rights are kept")
+(declaim (type (simple-array u64 (#.+vm-pr-n+)) *vm-pr-tag*)
+         (type (simple-array u8 (#.+vm-pr-n+)) *vm-pr-rights*))
+(defparameter *vm-pr-tag* (make-array +vm-pr-n+ :element-type 'u64 :initial-element 0))     ; page number + 1, 0 none
+(defparameter *vm-pr-rights* (make-array +vm-pr-n+ :element-type 'u8 :initial-element 0))
+
+(defun vm-pr-flush ()
+  "the rights kept emptied: the region table changed"
+  (dotimes (i +vm-pr-n+) (setf (aref *vm-pr-tag* i) 0))
+  nil)
+
 ;; (vm-say-once k item...): the SAY the first time the call site K runs (K below 64, unique per site)
 (defmacro vm-say-once (k &rest items)
   `(when (= (aref *vm-said* ,k) 0)
@@ -138,6 +151,7 @@
 
 (defun vm-reset ()
   "the region table and the sections empty, the fixed areas of layout.lisp noted (w32-state-reset calls it)"
+  (vm-pr-flush)
   (setq *vm-n* 0)
   (dotimes (s +sec-max+) (setf (aref *sec-kind* s) 0))
   (dotimes (k 64) (setf (aref *vm-said* k) 0))
@@ -192,6 +206,7 @@
 (defun vm-set-entry (i base size alloc state prot aprot type src sec)
   "table entry I: its range, AllocationBase, state, Protect, AllocationProtect, type, source, section"
   (declare (type u32 i state prot aprot type src sec) (type u64 base size alloc))
+  (vm-pr-flush)
   (setf (aref *vm-base* i) base (aref *vm-size* i) size (aref *vm-alloc* i) alloc
         (aref *vm-state* i) state (aref *vm-prot* i) prot (aref *vm-aprot* i) aprot
         (aref *vm-type* i) type (aref *vm-src* i) src (aref *vm-sec* i) sec)
@@ -200,6 +215,7 @@
 (defun vm-copy-entry (to from)
   "table entry TO becomes entry FROM"
   (declare (type u32 to from))
+  (vm-pr-flush)
   (setf (aref *vm-base* to) (aref *vm-base* from) (aref *vm-size* to) (aref *vm-size* from)
         (aref *vm-alloc* to) (aref *vm-alloc* from) (aref *vm-state* to) (aref *vm-state* from)
         (aref *vm-prot* to) (aref *vm-prot* from) (aref *vm-aprot* to) (aref *vm-aprot* from)
@@ -210,6 +226,7 @@
 (defun vm-open-slot (p)
   "the entries from P up move one up and the count grows (the caller checks the table has room)"
   (declare (type u32 p))
+  (vm-pr-flush)
   (let ((k *vm-n*))
     (declare (type u32 k))
     (loop while (> k p) do
@@ -221,6 +238,7 @@
 (defun vm-close-slot (p)
   "the entry P removed: the ones after it move one down"
   (declare (type u32 p))
+  (vm-pr-flush)
   (let ((k p))
     (declare (type u32 k))
     (loop while (< (+ k 1) *vm-n*) do
@@ -245,6 +263,7 @@
 (defun vm-split (a)
   "an entry starts at the address A (the entry holding it is cut there) -> 1, 0 when the table is full"
   (declare (type u64 a))
+  (vm-pr-flush)
   (let ((i (vm-find a)))
     (declare (type (signed-byte 32) i))
     (cond ((< i 0) 1)
@@ -273,6 +292,7 @@
 
 (defun vm-coalesce ()
   "adjacent entries with the same attributes made one: a query reports the whole region"
+  (vm-pr-flush)
   (let ((i 0))
     (declare (type u32 i))
     (loop while (< (+ i 1) *vm-n*) do
@@ -285,6 +305,7 @@
 (defun vm-set-range (a n state prot)
   "the pages of [A, A+N) get STATE (0: kept) and PROT -> 1, 0 when the table is full"
   (declare (type u64 a n) (type u32 state prot))
+  (vm-pr-flush)
   (if (= (vm-cut a n) 0)
       0
       (progn
@@ -442,8 +463,48 @@
           ((/= (vm-overlap-end base size) 0)
            (vm-say-once 1 "win32: an image at " (hex base 8) " overlaps a region"))
           (t (vm-insert base size base +vm-committed+ 2 #x80 +vm-image+ 0 +vm-none+)
+             (vm-image-protect base size)
              nil)))
   nil)
+
+;; [WINE1123] dlls/ntdll/unix/virtual.c, map_image_into_view: the headers READONLY (SizeOfHeaders rounded to the page),
+;; each section from its characteristics (IMAGE_SCN_MEM_READ 40000000h a read, MEM_WRITE 80000000h a write copy,
+;; MEM_EXECUTE 20000000h an execute; its VirtualSize, else SizeOfRawData, rounded to the page); VIRTUAL_Win32Flags gives
+;; the Protect of those bits (READ 1, EXEC 4, WRITECOPY 8): none NOACCESS, READ READONLY, EXEC EXECUTE, READ|EXEC
+;; EXECUTE_READ, a write copy WRITECOPY, with EXEC EXECUTE_WRITECOPY. The PE layout: [PECOFF] (e_lfanew at 3Ch, the file
+;; header's NumberOfSections at +6 and SizeOfOptionalHeader at +20, SizeOfHeaders at the optional header's +60, a
+;; section header of 40 bytes: VirtualSize +8, VirtualAddress +12, SizeOfRawData +16, Characteristics +36)
+(defun vm-image-prot (ch)
+  "the Protect of a section of characteristics CH"
+  (declare (type u32 ch))
+  (let ((r (ldb (byte 1 30) ch)) (w (ldb (byte 1 31) ch)) (x (ldb (byte 1 29) ch)))
+    (declare (type u32 r w x))
+    (cond ((and (= w 1) (= x 1)) #x80)
+          ((= w 1) 8)
+          ((and (= r 1) (= x 1)) #x20)
+          ((= x 1) #x10)
+          ((= r 1) 2)
+          (t 1))))
+
+(defun vm-image-protect (base size)
+  "the image at BASE (SIZE bytes): its headers and sections get their own Protect"
+  (declare (type u64 base size))
+  (let* ((nt (+ base (mem-read 32 (+ base #x3C) :le)))
+         (nsec (mem-read 16 (+ nt 6) :le))
+         (opt (+ nt 24))
+         (sec (+ opt (mem-read 16 (+ nt 20) :le)))
+         (hdr (vm-up (mem-read 32 (+ opt 60) :le) +vm-page+)))
+    (declare (type u64 nt opt sec hdr) (type u32 nsec))
+    (when (and (> hdr 0) (<= hdr size)) (vm-set-range base hdr 0 2))
+    (dotimes (i nsec)
+      (let* ((h (+ sec (* 40 i)))
+             (va (wrap 64 (mem-read 32 (+ h 12) :le)))
+             (vs (mem-read 32 (+ h 8) :le))
+             (n (vm-up (wrap 64 (if (/= vs 0) vs (mem-read 32 (+ h 16) :le))) +vm-page+)))
+        (declare (type u64 h va n) (type u32 vs))
+        (when (and (> n 0) (<= (+ va n) size))
+          (vm-set-range (+ base va) n 0 (vm-image-prot (mem-read 32 (+ h 36) :le))))))
+    nil))
 
 (defun vm-alloc-low (alloc)
   "the least base of the entries of the allocation ALLOC"
@@ -1019,6 +1080,7 @@
 (defun vm-set-view (base sec p)
   "the entry at BASE becomes a view of section SEC, Protect P"
   (declare (type u64 base) (type u32 sec p))
+  (vm-pr-flush)
   (let ((i (vm-find base)))
     (declare (type (signed-byte 32) i))
     (setf (aref *vm-type* i) +vm-mapped+

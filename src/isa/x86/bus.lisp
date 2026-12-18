@@ -20,8 +20,15 @@
 
 (in-package :isa.x86)
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (setq *x86-bus-on* t))
+
 (declaim (notinline x86-bus-read8 x86-bus-read16 x86-bus-read32 x86-bus-read64
-                    x86-bus-write8 x86-bus-write16 x86-bus-write32 x86-bus-write64))
+                    x86-bus-write8 x86-bus-write16 x86-bus-write32 x86-bus-write64 x86-bus-fetch-ok))
+
+;; the N bytes of the instruction at A may run -> 1; else 0, the fault (X86-FAULT) set by the machine: the flat
+;; memory runs everything (a machine whose fetch faults in its reads, the Q35 PC's, has its fault from those)
+(defun x86-bus-fetch-ok (a n) (declare (type u64 a n) (ignore a n)) 1)
 
 (defun x86-bus-read8 (a) (declare (type u64 a)) (mem-read 8 a :le))
 (defun x86-bus-read16 (a) (declare (type u64 a)) (mem-read 16 a :le))

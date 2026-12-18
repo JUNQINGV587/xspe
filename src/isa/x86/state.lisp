@@ -147,6 +147,11 @@
   "V is a canonical address of 48 bits: bits 63:47 all equal"
   `(let ((top (ash (wrap 64 ,v) -47))) (or (= top 0) (= top #x1FFFF))))
 
+;; T when the machine's bus (bus.lisp, XSPE_X86_BUS) is loaded: its functions may fault an access, and the forms and
+;; the step check for it (defx86.lisp, guest.lisp); a constant of the build's file list
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *x86-bus-on* nil))
+
 (defmacro define-x86-mem ()
   (if (mem-wide-p)
       `(defmem x86 :order :le :addr-width 64 :space ,+mem-wide-bits+)

@@ -370,12 +370,21 @@
                                (and (>= (x86e opc ,e) #x6C) (<= (x86e opc ,e) #x6F)))))
 (defmacro x86-zf-string-p (e) `(or (= (x86e opc ,e) #xA6) (= (x86e opc ,e) #xA7) (= (x86e opc ,e) #xAE) (= (x86e opc ,e) #xAF)))
 
+;; (x86-fetch-check cpu pc n): under the x86 bus, the machine's check that the N bytes at PC may run (bus.lisp,
+;; X86-BUS-FETCH-OK) -> 1, else 0 with the fault set; a fault the decoder's reads set first is not the instruction's
+;; (they read past its end). Without the bus, 1: the flat memory runs everything
+(defmacro x86-fetch-check (cpu pc n)
+  (if *x86-bus-on*
+      `(progn (setf (x86-fault ,cpu) 0) (x86-bus-fetch-ok ,pc ,n))
+      1))
+
 (defun x86-step (cpu)
   "run the instruction at RIP -> +X86-OK+ or a stop code (RIP stays at the instruction)"
   (declare (type x86 cpu))
   (let* ((pc (x86-rip cpu)) (i (x86-fetch pc)) (form (aref *xc-form* i)))
     (setq *x86-last-form* form)
-    (cond ((< form 0) +x86-undecoded+)
+    (cond ((= (x86-fetch-check cpu pc (if (< form 0) 1 (aref *xc-len* i))) 0) +x86-fault+)
+          ((< form 0) +x86-undecoded+)
           (t
            (setf (x86-nrip cpu) (wrap 64 (+ pc (aref *xc-len* i))) (x86-fault cpu) 0)
            (let* ((memp (aref *xc-mem* i)) (ea (if (= memp 1) (x86-ea cpu i) 0)) (e (aref *x86-enc* form))

@@ -29,6 +29,8 @@ set(XSPE_X64_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
 # a Windows x64 process's space is 128 TiB, and a program reserves past 4 GiB (a Unity player's heaps are 512 MiB
 # blocks): the guest memory is the wide one, 39 bits (cmake/switch.cmake, XSPE_MEM_WIDE; src/os/win32/nt/vm.lisp)
 set(XSPE_MEM_WIDE ON)
+# every guest load, store and fetch through the page rights of the process's regions (src/os/win32/nt/vmpage.lisp)
+set(XSPE_X86_BUS ON)
 set(XSPE_MACHINE_MODES hle)
 set(XSPE_MACHINE_AREAS os/win32 os/win32/d3d os/win32/nt sys/win32/w32gfx)
 set(XSPE_MACHINE_HLE_AREAS os/win32 os/win32/d3d os/win32/nt sys/win32/w32gfx)

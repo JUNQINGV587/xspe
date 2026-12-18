@@ -150,3 +150,17 @@ add_test(NAME win32_lastthr COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/object.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${CMAKE_CURRENT_LIST_DIR}/lastthr.lisp)
 set_tests_properties(win32_lastthr PROPERTIES PASS_REGULAR_EXPRESSION "PASS: last thread" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_vmpage: each load, store and fetch checked against the region table's rights (nt/vmpage.lisp) through the x86
+#   bus (src/isa/x86/bus.lisp, after state.lisp as the machine loads it): a #PF, its address and access, no write-back
+set(win32_x86_bus ${XSPE_X86})
+list(FIND win32_x86_bus ${PROJECT_SOURCE_DIR}/src/isa/x86/state.lisp win32_state_at)
+math(EXPR win32_state_at "${win32_state_at} + 1")
+list(INSERT win32_x86_bus ${win32_state_at} ${PROJECT_SOURCE_DIR}/src/isa/x86/bus.lisp)
+add_test(NAME win32_vmpage COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${XSPE_CORE} ${win32_x86_bus} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+         ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/cpu.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/object.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/context.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vm.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vmpage.lisp
+         ${CMAKE_CURRENT_LIST_DIR}/vmpage.lisp)
+set_tests_properties(win32_vmpage PROPERTIES PASS_REGULAR_EXPRESSION "PASS: page rights" FAIL_REGULAR_EXPRESSION "FAIL:")

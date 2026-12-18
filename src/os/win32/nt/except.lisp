@@ -29,6 +29,7 @@
 
 ;; [WINESRC] include/ntstatus.h
 (defconstant +exc-access-violation+ #xC0000005)
+(defconstant +exc-guard-page+ #x80000001)          ; STATUS_GUARD_PAGE_VIOLATION ([WINESRC] include/ntstatus.h)
 (defconstant +exc-illegal-instruction+ #xC000001D)
 (defconstant +exc-int-divide-by-zero+ #xC0000094)
 (defconstant +exc-int-overflow+ #xC0000095)
@@ -119,6 +120,17 @@
       ;; #GP: no error code is kept, so the address is unknown (ExceptionInformation[1] all ones, as for an
       ;; error code of no LDT selector); is_privileged_instr's check of a privileged instruction is not made (gap)
       ((12 14) (exc-raise-cpu +exc-access-violation+ 2 0 #xFFFFFFFFFFFFFFFF))
+      ;; #PF (vmpage.lisp): the access (0 read, 1 write, 8 execute) and the address; a guard page's first access
+      ;; is STATUS_GUARD_PAGE_VIOLATION, the guard taken off its page ([WINESRC] dlls/ntdll/unix/virtual.c,
+      ;; virtual_handle_fault; the thread stack's growth is not made: the stacks are committed whole)
+      (15 (let ((i (vm-find *vm-pf-addr*)))
+            (declare (type (signed-byte 32) i))
+            (if (and (>= i 0) (= (aref *vm-state* i) +vm-committed+) (/= (logand (aref *vm-prot* i) #x100) 0))
+                (progn (vm-set-range (logand *vm-pf-addr* (lognot #xFFF)) #x1000 0
+                                     (logand (aref *vm-prot* i) (lognot #x100)))
+                       (exc-raise-cpu +exc-guard-page+ 2 *vm-pf-kind* *vm-pf-addr*))
+                (progn (say 2 "win32: access violation (" (udec *vm-pf-kind*) ") at " (hex *vm-pf-addr* 8))
+                       (exc-raise-cpu +exc-access-violation+ 2 *vm-pf-kind* *vm-pf-addr*)))))
       (18 (exc-raise-cpu +exc-misalignment+ 0 0 0))
       ;; #MF: the x87's unmasked exception (its control word masks)
       (17 (exc-raise-cpu (exc-flt-code (isa.x86:x86-fsw c) (isa.x86:x86-fcw c)) 0 0 0))

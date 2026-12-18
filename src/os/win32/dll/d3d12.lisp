@@ -333,7 +333,7 @@
   (d3-c-rtargets this num handles single dsv))
 ;; [WINESRC] include/d3d12.idl, ID3D12GraphicsCommandList::ClearDepthStencilView (vtable slot 47)
 (defwin32-stdcall "$d3d$GraphicsCommandList$ClearDepthStencilView" :ret :void :args ((this :addr) (dsv :u64) (flags :u32) (depth :f32) (stencil :u32) (num :u32) (rects :addr))
-  (d3-c-clear-dsv this dsv flags depth stencil num rects))
+  (d3-c-clear-dsv this dsv flags (bits-f32 depth) stencil num rects))
 ;; [WINESRC] include/d3d12.idl, ID3D12GraphicsCommandList::ClearRenderTargetView (vtable slot 48)
 (defwin32-stdcall "$d3d$GraphicsCommandList$ClearRenderTargetView" :ret :void :args ((this :addr) (rtv :u64) (rgba :addr) (num :u32) (prects :addr))
   (d3-l-clear this rtv rgba num prects))

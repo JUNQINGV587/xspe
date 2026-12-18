@@ -8,6 +8,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/thread.lisp
     ${CMAKE_CURRENT_LIST_DIR}/context.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vmpage.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sync.lisp
     ${CMAKE_CURRENT_LIST_DIR}/file.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pipe.lisp
