@@ -26,15 +26,7 @@
 (defun machine-size () (msx1-size))
 (define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
 
-(defun machine-peek (address)
-  "little-endian 32-bit peek at ADDRESS in 64 KiB MSX1 Main RAM"
-  (declare (type u32 address))
-  (let ((a (logand address #xFFFF)))
-    (declare (type u16 a))
-    (logior (mem-read 8 (+ +ram+ a))
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 1) #xFFFF))) 8)
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 2) #xFFFF))) 16)
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 3) #xFFFF))) 24))))
+(define-machine-ram-peek +ram+ #xFFFF)
 
 (defun machine-boot ()
   (apply-options)

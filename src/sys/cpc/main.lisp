@@ -28,15 +28,7 @@
 (defun machine-size () (cpc-size))
 (define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
 
-(defun machine-peek (address)
-  "little-endian 32-bit peek at ADDRESS in 128 KiB CPC RAM"
-  (declare (type u32 address))
-  (let ((a (logand address #x1FFFF)))
-    (declare (type u32 a))
-    (logior (mem-read 8 (+ +ram+ a))
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 1) #x1FFFF))) 8)
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 2) #x1FFFF))) 16)
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 3) #x1FFFF))) 24))))
+(define-machine-ram-peek +ram+ #x1FFFF)
 
 (defun machine-boot ()
   (apply-options)

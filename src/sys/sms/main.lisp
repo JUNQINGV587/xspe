@@ -23,15 +23,7 @@
 (defun machine-size () (sms-size))
 (define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
 
-(defun machine-peek (address)
-  "little-endian 32-bit peek at ADDRESS in 8 KiB SMS Work RAM"
-  (declare (type u32 address))
-  (let ((a (logand address #x1FFF)))
-    (declare (type u16 a))
-    (logior (mem-read 8 (+ +ram+ a))
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 1) #x1FFF))) 8)
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 2) #x1FFF))) 16)
-            (ash (mem-read 8 (+ +ram+ (logand (+ a 3) #x1FFF))) 24))))
+(define-machine-ram-peek +ram+ #x1FFF)
 
 (defun machine-boot ()
   (apply-options)

@@ -679,6 +679,17 @@
      ,@(when clock-p `((defun machine-clock () ,clock)))
      ,@(when loaded-p `((defun machine-loaded () ,@loaded nil)))))
 
+(defmacro define-machine-ram-peek (base mask)
+  "Read a little-endian word for --peek, wrapping each byte inside the RAM window."
+  `(defun machine-peek (address)
+     (declare (type u32 address))
+     (let ((a (logand address ,mask)))
+       (declare (type u32 a))
+       (logior (mem-read 8 (+ ,base a))
+               (ash (mem-read 8 (+ ,base (logand (+ a 1) ,mask))) 8)
+               (ash (mem-read 8 (+ ,base (logand (+ a 2) ,mask))) 16)
+               (ash (mem-read 8 (+ ,base (logand (+ a 3) ,mask))) 24)))))
+
 (defmacro define-machine-frame (run stop frame-limit insn-limit &key exit-code)
   "Run to the next frame or instruction limit. Stop 1 is a limit, 2 a fault
 unless the machine has an exit code, in which case 2 exits and 3 faults."
