@@ -767,7 +767,7 @@
 (defmacro define-rec-block-exit (result skip)
   `(progn
     ;; an ahead-of-time block's end, its pc stored (and after a native branch in the register rec-copy-npc-to-pc
-    ;; loads it into): the host's part of aot.lisp (aota64.lisp) redefines it; here, a return. Every host that
+    ;; loads it into): host-neutral aot.lisp redefines it; here, a return. Every host that
     ;; takes this exit has it; x86-64's and IA-32's rec-emit-end and default are emitx86.lisp's
     (declaim (notinline rec-aot-end))
     (defun rec-aot-end (pc n)

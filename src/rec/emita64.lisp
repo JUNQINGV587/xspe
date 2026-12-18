@@ -1053,3 +1053,205 @@
   (rec-a64-base-mem 4 0 10 19 tpc-off)
   (rec-a64-base-mem 4 0 11 19 npc-off)
   nil)
+
+;;; ---- ahead-of-time host hooks (aot.lisp) --------------------------------------------------------
+
+(defun rec-a64-aot-addr (r sym)
+  "register R = the address of symbol SYM: ADRP (noted as kind 4) + ADD"
+  (declare (type u8 r) (type u32 sym))
+  (rec-a64 (a64w adrp :rd r :immlo 0 :immhi 0))
+  (rec-aot-note sym 4)
+  (rec-a64 (a64w add-addsub-imm-64 :rd r :rn r :sh 0 :imm12 0))
+  nil)
+
+(defun rec-aot-patch-branch (w at target)
+  "patch A64 B (imm26, 128 MiB) or B.cond/CBZ/CBNZ (imm19, 1 MiB) word W at AT to TARGET -> u64 (bit 32 set if out of range)"
+  (declare (type u64 w) (type u32 at target))
+  (let* ((b (= (ldb (byte 6 26) w) 5))
+         (far (if (>= target at) (- target at) (- at target)))
+         (room (if b #x8000000 #x100000))
+         (d (wrap 64 (- target at))))
+    (declare (type u64 far room d))
+    (if (or (> far room) (and (= far room) (>= target at)))
+        (ash 1 32)
+        (if b
+            (logior (logand w #xFC000000) (ldb (byte 26 2) d))
+            (logior (logand w #xFF00001F) (ash (ldb (byte 19 2) d) 5))))))
+
+(defun rec-aot-emit-jump (pc kind)
+  "emit an unconditional A64 branch to PC noted as KIND"
+  (declare (type u64 pc) (type u8 kind))
+  (rec-a64 (a64w b-uncond :imm26 0))
+  (rec-aot-note pc kind)
+  nil)
+
+(defun rec-aot-cmp-npc-jne (pc)
+  "compare stored next pc (X17) with PC and emit a skip branch if not equal -> patch pos"
+  (declare (type u64 pc))
+  (rec-mov-imm +a64-ip0+ pc)
+  (a64-branch-if :eq 64 +a64-ip1+ +a64-ip0+ t))
+
+(defun rec-aot-emit-branch-z (reg nz target kind)
+  "branch directly to TARGET (noted as KIND) when REG /= 0 (NZ = 1) or REG = 0 (NZ = 0)"
+  (declare (type u8 reg nz kind) (type u64 target))
+  (rec-a64 (if (= nz 1) (a64w cbnz-64 :rt reg :imm19 0) (a64w cbz-64 :rt reg :imm19 0)))
+  (rec-aot-note target kind)
+  nil)
+
+(defun rec-aot-emit-branch-z-skip (reg nz)
+  "emit a skip branch when REG /= 0 (NZ = 1) or REG = 0 (NZ = 0) -> patch pos"
+  (declare (type u8 reg nz))
+  (rec-a64 (if (= nz 1) (a64w cbnz-64 :rt reg :imm19 0) (a64w cbz-64 :rt reg :imm19 0)))
+  *rec-pos*)
+
+(defun rec-aot-emit-indirect-link (base ncode table-sym text-sym ctx-arg mem-arg)
+  "emit inline dense-table tail-jump on the stored next pc (X17)"
+  (declare (type u64 base ncode) (type u32 table-sym text-sym) (type u8 ctx-arg mem-arg))
+  (rec-mov-imm +a64-ip0+ base)
+  (rec-a64 (a64w sub-addsub-shift-64 :rd +a64-ip0+ :rn +a64-ip1+ :rm +a64-ip0+ :shift 0 :imm6 0))
+  (rec-mov-imm 9 (* 8 ncode))
+  (rec-a64 (a64w subs-addsub-shift-64 :rd +a64-zr+ :rn +a64-ip0+ :rm 9 :shift 0 :imm6 0))
+  (let ((past (rec-a64-bcond 2)) (none 0))
+    (declare (type u32 past none))
+    (rec-a64 (a64w ubfm-64 :rd +a64-ip0+ :rn +a64-ip0+ :n 1 :immr 3 :imms 63))
+    (rec-a64-aot-addr 9 table-sym)
+    (rec-a64 (a64w ldr-32-reg :rt 9 :rn 9 :rm +a64-ip0+ :option 3 :s 1))
+    (rec-a64 (a64w cbz-32 :rt 9 :imm19 0))
+    (setq none *rec-pos*)
+    (rec-a64-aot-addr 10 text-sym)
+    (rec-a64 (a64w add-addsub-shift-64 :rd 10 :rn 10 :rm 9 :shift 0 :imm6 0))
+    (rec-a64 (a64w sub-addsub-imm-64 :rd 10 :rn 10 :sh 0 :imm12 1))
+    (rec-mov ctx-arg (rec-reg :context))
+    (rec-mov mem-arg (rec-reg :membase))
+    (rec-emit-pops)
+    (rec-a64 (a64w br :rn 10))
+    (rec-patch-rel32 past)
+    (rec-patch-rel32 none))
+  nil)
+
+(defun rec-a64-aot-ldaxr (wc rt rn)
+  (declare (type u8 wc rt rn))
+  (rec-a64 (case wc
+             (0 (a64w ldaxrb :rt rt :rn rn))
+             (1 (a64w ldaxrh :rt rt :rn rn))
+             (2 (a64w ldaxr-32 :rt rt :rn rn))
+             (t (a64w ldaxr-64 :rt rt :rn rn))))
+  nil)
+
+(defun rec-a64-aot-stlxr (wc rs rt rn)
+  (declare (type u8 wc rs rt rn))
+  (rec-a64 (case wc
+             (0 (a64w stlxrb :rs rs :rt rt :rn rn))
+             (1 (a64w stlxrh :rs rs :rt rt :rn rn))
+             (2 (a64w stlxr-32 :rs rs :rt rt :rn rn))
+             (t (a64w stlxr-64 :rs rs :rt rt :rn rn))))
+  nil)
+
+(defun rec-a64-aot-again (loop)
+  (declare (type u32 loop))
+  (rec-a64 (a64w cbnz-32 :rt 12 :imm19 (ash (wrap 21 (- loop *rec-pos*)) -2)))
+  nil)
+
+(defun rec-aot-emit-atomic (op wc rd ra rb)
+  "emit ARMv8.0 LDAXR/STLXR atomic or DMB ISH fence with state already flushed"
+  (declare (type u8 op wc rd ra rb))
+  (if (= op #x2A)
+      (rec-a64 (a64w dmb :crm 11))
+      (progn
+        (rec-load-gpr +a64-ip0+ ra)
+        (rec-a64 (a64w add-addsub-shift-64 :rd +a64-ip0+ :rn (rec-reg :membase) :rm +a64-ip0+ :shift 0 :imm6 0))
+        (rec-load-gpr 9 rb)
+        (let ((loop 0))
+          (declare (type u32 loop))
+          (cond ((= op #x24)
+                 (rec-load-gpr 10 rd)
+                 (case wc
+                   (0 (rec-a64 (a64w ubfm-32 :rd 10 :rn 10 :n 0 :immr 0 :imms 7)))
+                   (1 (rec-a64 (a64w ubfm-32 :rd 10 :rn 10 :n 0 :immr 0 :imms 15)))
+                   (2 (rec-a64 (a64w orr-log-shift-32 :rd 10 :rn +a64-zr+ :rm 10 :shift 0 :imm6 0))))
+                 (setq loop *rec-pos*)
+                 (rec-a64-aot-ldaxr wc +a64-ip1+ +a64-ip0+)
+                 (rec-a64 (a64w subs-addsub-shift-64 :rd +a64-zr+ :rn +a64-ip1+ :rm 10 :shift 0 :imm6 0))
+                 (let ((differ (rec-a64-bcond 1)) (done 0))
+                   (declare (type u32 differ done))
+                   (rec-a64-aot-stlxr wc 12 9 +a64-ip0+)
+                   (rec-a64-aot-again loop)
+                   (rec-a64 (a64w b-uncond :imm26 0))
+                   (setq done *rec-pos*)
+                   (rec-patch-rel32 differ)
+                   (rec-a64 (a64w clrex :crm 15))
+                   (rec-patch-rel32 done)))
+                ((= op #x29)
+                 (setq loop *rec-pos*)
+                 (rec-a64-aot-ldaxr wc +a64-ip1+ +a64-ip0+)
+                 (rec-a64-aot-stlxr wc 12 9 +a64-ip0+)
+                 (rec-a64-aot-again loop))
+                (t
+                 (setq loop *rec-pos*)
+                 (rec-a64-aot-ldaxr wc +a64-ip1+ +a64-ip0+)
+                 (rec-a64 (case op
+                            (#x25 (a64w add-addsub-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
+                            (#x26 (a64w and-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
+                            (#x27 (a64w orr-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
+                            (t (a64w eor-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))))
+                 (rec-a64-aot-stlxr wc 12 11 +a64-ip0+)
+                 (rec-a64-aot-again loop))))
+        (rec-store-gpr rd +a64-ip1+)))
+  nil)
+
+(defun rec-a64-aot-fp-ctx (load double v g)
+  "LDR or STR of D<V> (DOUBLE 1) or S<V> at guest register G's slot in the state"
+  (declare (type u8 load double v) (type u16 g))
+  (let ((off (rec-gpr-off g)) (c (rec-reg :context)))
+    (declare (type u32 off) (type u8 c))
+    (rec-a64 (if (= load 1)
+                 (if (= double 1)
+                     (a64w ldr-v-bhsd-uimm :size 3 :rt v :rn c :imm12 (ash off -3))
+                     (a64w ldr-v-bhsd-uimm :size 2 :rt v :rn c :imm12 (ash off -2)))
+                 (a64w str-v-bhsd-uimm :size 3 :rt v :rn c :imm12 (ash off -3)))))
+  nil)
+
+(defun rec-aot-hcall-fp-arg (double v g)
+  "load float (DOUBLE 0) or double (DOUBLE 1) argument V from guest register G's slot"
+  (declare (type u8 double v) (type u16 g))
+  (rec-a64-aot-fp-ctx 1 double v g))
+
+(defun rec-aot-hcall-ret-fp (double g)
+  "store float (DOUBLE 0) or double (DOUBLE 1) return value into guest register G"
+  (declare (type u8 double) (type u16 g))
+  (if (= double 1)
+      (rec-a64-aot-fp-ctx 0 1 0 g)
+      (progn (rec-a64 (a64w fmov-float-gen-s2w :ftype 0 :rd 0 :rn 0))
+             (rec-store-gpr g 0)))
+  nil)
+
+(defun rec-aot-extend-ret (kind)
+  "extend narrow integer return in x0 to 64 bits: KIND 0=s8 1=u8 2=s16 3=u16 4=s32 5=u32"
+  (declare (type u8 kind))
+  (case kind
+    (0 (rec-a64 (a64w sbfm-64 :rd 0 :rn 0 :n 1 :immr 0 :imms 7)))
+    (1 (rec-a64 (a64w ubfm-32 :rd 0 :rn 0 :n 0 :immr 0 :imms 7)))
+    (2 (rec-a64 (a64w sbfm-64 :rd 0 :rn 0 :n 1 :immr 0 :imms 15)))
+    (3 (rec-a64 (a64w ubfm-32 :rd 0 :rn 0 :n 0 :immr 0 :imms 15)))
+    (4 (rec-a64 (a64w sbfm-64 :rd 0 :rn 0 :n 1 :immr 0 :imms 31)))
+    (5 (rec-a64 (a64w orr-log-shift-32 :rd 0 :rn +a64-zr+ :rm 0 :shift 0 :imm6 0))))
+  nil)
+
+(defun rec-aot-emit-thunk ()
+  "emit the A64 C-to-CBC thunk into *rec-code* (saves x0..x5 and d0..d7, calls cbc_aot_call)"
+  (setq *rec-pos* 0 *rec-aot-nrel* 0)
+  (rec-a64 (a64w stp-64-pre :rt 29 :rt2 30 :rn +a64-zr+ :imm7 (wrap 7 -16)))
+  (dotimes (k 3) (rec-a64 (a64w stp-64-off :rt (* 2 k) :rt2 (+ (* 2 k) 1) :rn +a64-zr+ :imm7 (+ 2 (* 2 k)))))
+  (dotimes (k 4)
+    (rec-a64 (a64w stp-fpsimd-simdfp-offset :opc 1 :rt (* 2 k) :rt2 (+ (* 2 k) 1) :rn +a64-zr+
+                   :imm7 (+ 8 (* 2 k)))))
+  (rec-a64 (a64w adrp :rd 0 :immlo 0 :immhi 0))
+  (rec-aot-note 0 4)
+  (rec-a64 (a64w add-addsub-imm-64 :rd 0 :rn 0 :sh 0 :imm12 0))
+  (rec-a64 (a64w add-addsub-imm-64 :rd 1 :rn +a64-zr+ :sh 0 :imm12 16))
+  (rec-a64 (a64w bl :imm26 0))
+  (rec-aot-note 0 0)
+  (rec-a64 (a64w fmov-float-gen-x2d :ftype 1 :rd 0 :rn 0))
+  (rec-a64 (a64w ldp-64-post :rt 29 :rt2 30 :rn +a64-zr+ :imm7 16))
+  (rec-a64 (a64w ret :rn 30))
+  nil)

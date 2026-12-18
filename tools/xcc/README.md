@@ -656,8 +656,9 @@ host's recompiler in the x86 one's place.
   host's plans (`src/rec/guest.lisp`, `rec-host-tilings`), with its A64
   layer (`src/rec/emita64.lisp`, `gena64.lisp`) and its auto glue; no pair
   file and no instruction written by hand.
-- The object's own words (`src/rec/aota64.lisp`, beside `aotx86.lisp`;
-  `aot.lisp` is the part they share): a block's end goes on to the next
+- The object's own words (host-neutral `src/rec/aot.lisp`, deriving ABI
+  registers and ELF64 relocations from `src/core/abi.lisp` and `elfout.lisp`,
+  calling thin instruction hooks on `src/rec/emit<family>.lisp`): a block's end goes on to the next
   block with `B` (its frame undone, the state in `x0`, the memory in `x1`),
   a stored next pc in `x17` is compared with each known target, a
   return's is looked up in `cbc_aot_table` (`ADRP`, `ADD`, `LDR`, `BR`);

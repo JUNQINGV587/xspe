@@ -84,7 +84,7 @@ GENERIC_SOLVER_STEMS = frozenset({
     'tile', 'vec', 'verify', 'writeplan', 'zeroreg',
 })
 
-REC_HOST_FAMILY_RE = re.compile(r'^(?:aot|emit|gen|space|vec)[a-z0-9]+$')
+REC_HOST_FAMILY_RE = re.compile(r'^(?:emit|gen|space|vec)[a-z0-9]+$')
 # Legacy-named x86 host layers loaded under xspe_rec_family == "x86" (src/rec/files.cmake).
 REC_LEGACY_HOST_LAYERS = frozenset({'vec', 'space'})
 

@@ -1,4 +1,4 @@
-;;;; aot.lisp - the C bitcode ahead of time: every block of an image translated by the cbcx86 pair into an ELF object.
+;;;; aot.lisp - the C bitcode ahead of time: every block of an image translated by the host recompiler into an ELF object.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Liz's C1 to C5 on #214. An image xcc wrote with --native (CBCEXE04, flag
@@ -126,6 +126,118 @@
 
 ;; a character's code, as a constant
 (defmacro aot-ch (c) (char-code c))
+
+;;; ---- host ELF and ABI facts (derived from src/core/abi.lisp + elfout.lisp) ------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun aot-host-key ()
+    "the recompiler's host key when regmap.lisp is loaded, else :x86-64 (standalone aotopt tests)"
+    (if (fboundp 'rec-host-key) (rec-host-key) :x86-64))
+
+  (defun aot-host-abi ()
+    "the host ABI (src/core/abi.lisp), safe when aot.lisp is loaded standalone without regmap.lisp"
+    (if (fboundp 'host-abi) (host-abi) (abi-of-host (aot-host-key))))
+
+  (defun aot-ctx-caller-saved-p ()
+    "true when :context or :membase is not callee-saved in the host ABI"
+    (if (and (fboundp 'regmap) (boundp '*rec-regmap*) *rec-regmap*)
+        (let ((cs (abi (aot-host-abi) :callee-saved)))
+          (not (every (lambda (r) (member (symbol-name r) cs :test #'string-equal))
+                      (append (regmap :context) (regmap-opt :membase)))))
+        nil)))
+
+(defmacro aot-elf-machine ()
+  "the object's and the executable's e_machine (derived from elfout's host table)"
+  (elfout:elf-arch-fact (aot-host-key) :machine))
+
+(defmacro aot-abs64 ()
+  "the relocation of an address in 8 bytes (derived from elfout's host table)"
+  (elfout:elf-arch-fact (aot-host-key) :abs64))
+
+(defmacro aot-pad-byte ()
+  "the .text alignment padding byte for the current host"
+  (elfout:elf-arch-fact (aot-host-key) :pad-byte))
+
+(defmacro aot-ctx-arg-reg ()
+  "the host ABI's first integer argument register (receives cpu state)"
+  (abi-reg-number (aot-host-abi) (first (abi-args (aot-host-abi) :int))))
+
+(defmacro aot-mem-arg-reg ()
+  "the host ABI's second integer argument register (receives membase)"
+  (abi-reg-number (aot-host-abi) (second (abi-args (aot-host-abi) :int))))
+
+(defmacro aot-ret-reg ()
+  "the host ABI's first integer return register"
+  (abi-reg-number (aot-host-abi) (first (abi-results (aot-host-abi) :int))))
+
+(defmacro aot-thunk-max-int-args ()
+  "maximum integer register arguments a thunk passes to cbc_aot_call (at most 6)"
+  (min 6 (length (abi-args (aot-host-abi) :int))))
+
+(defmacro define-aot-int-reg ()
+  (let* ((a (aot-host-abi))
+         (regs (mapcar (lambda (r) (abi-reg-number a r)) (abi-args a :int)))
+         (last-r (car (last regs))))
+    `(defun aot-int-reg (k)
+       "host ABI integer argument register K (derived from src/core/abi.lisp)"
+       (declare (type u8 k))
+       (case k
+         ,@(loop for r in (butlast regs) for i from 0 collect `(,i ,r))
+         (t ,last-r)))))
+(define-aot-int-reg)
+
+(defmacro aot-with-saved-ctx (&body body)
+  "save and restore :context/:membase around BODY when the host ABI marks either caller-saved"
+  (if (aot-ctx-caller-saved-p)
+      `(progn (rec-aot-hcall-save) ,@body (rec-aot-hcall-restore))
+      `(progn ,@body)))
+
+(defmacro aot-emit-reloc (place kind sym addend)
+  "emit ELF64 relocation(s) at PLACE of .text for KIND (4 = address, else call) to SYM with ADDEND"
+  (let* ((h (aot-host-key))
+         (cr (elfout:elf-arch-fact h :call-reloc))
+         (ca (elfout:elf-arch-fact h :call-addend))
+         (ar (elfout:elf-arch-fact h :addr-reloc))
+         (aa (elfout:elf-arch-fact h :addr-addend))
+         (alo (elfout:elf-arch-fact h :addr-lo-reloc))
+         (vp (gensym "P")) (vk (gensym "K")) (vs (gensym "S")) (va (gensym "A")))
+    `(let ((,vp ,place) (,vk ,kind) (,vs ,sym) (,va ,addend))
+       (declare (type u32 ,vp ,vs) (type u8 ,vk) (type u64 ,va))
+       ,(if alo
+            `(if (= ,vk 4)
+                 (progn (elfout:elf-reloc elfout:+elf-text+ ,vp ,vs ,ar (ldb (byte 64 0) (+ ,va ,aa)))
+                        (elfout:elf-reloc elfout:+elf-text+ (+ ,vp 4) ,vs ,alo (ldb (byte 64 0) (+ ,va ,aa))))
+                 (elfout:elf-reloc elfout:+elf-text+ ,vp ,vs ,cr (ldb (byte 64 0) (+ ,va ,ca))))
+            `(elfout:elf-reloc elfout:+elf-text+ ,vp ,vs (if (= ,vk 4) ,ar ,cr)
+                               (ldb (byte 64 0) (+ ,va (if (= ,vk 4) ,aa ,ca)))))
+       nil)))
+
+(defun aot-text-align (n)
+  "pad .text with the host's pad byte to the next multiple of N"
+  (declare (type u32 n))
+  (loop while (/= (logand elfout:*elf-ntext* (- n 1)) 0) do (elfout:elf-text-byte (aot-pad-byte)))
+  nil)
+
+(defun aot-reloc (place kind sym)
+  "emit ELF64 relocation(s) at PLACE of .text for KIND (0 call, 4 address) to SYM"
+  (declare (type u32 place sym) (type u8 kind))
+  (aot-emit-reloc place kind sym 0)
+  nil)
+
+(defun aot-jump-write (at target)
+  "patch the branch word at AT of .text to TARGET (an offset in .text)"
+  (declare (type u32 at target))
+  (let* ((w (logior (mem-read 8 (+ +aot-text+ at)) (ash (mem-read 8 (+ +aot-text+ at 1)) 8)
+                    (ash (mem-read 8 (+ +aot-text+ at 2)) 16) (ash (mem-read 8 (+ +aot-text+ at 3)) 24)))
+         (r (rec-aot-patch-branch w at target)))
+    (declare (type u64 w r))
+    (if (/= (ash r -32) 0)
+        (progn (aot-refuse-start) (host-write-string "the branch at .text+") (host-write-hex at 8)
+               (host-write-string " to .text+") (host-write-hex target 8) (host-write-string " is ")
+               (host-write-udec (if (>= target at) (- target at) (- at target)))
+               (host-write-string " bytes away, past the branch's reach") (host-newline))
+        (dotimes (i 4) (mem-write 8 (+ +aot-text+ at i) (ldb (byte 8 (* 8 i)) r)))))
+  nil)
 
 ;; A call effect of the bitcode (a DEFCALL of its state: sys's cbc-sys, src/isa/cbc/sys.lisp) is a plan's
 ;; call of the call's entry (gen.lisp, rec-emit-call), which the runtime defines under its prefix, aot, as it
@@ -297,7 +409,7 @@
   (let ((at elfout:*elf-ntext*))
     (declare (type u32 at))
     (dotimes (i *rec-pos*) (elfout:elf-text-byte (aref *rec-code* i)))
-    ;; each noted place (the host's: aotx86.lisp, aota64.lisp, aot-reloc): a call of the step (kind 0), of a
+    ;; each noted place (aot-reloc, derived from elfout's host table): a call of the step (kind 0), of a
     ;; call effect's entry (1, its address noted: the runtime's aot_ name of it) or of a host function (2, its
     ;; symbol noted), a relocation; a jump to another block (3, its pc noted; 5 within the function's frame),
     ;; written once every block has its place (aot-link-all); the address of cbc_aot_table or cbc_aot_text
@@ -395,6 +507,140 @@
       (rec-flush-dirty)))
   nil)
 
+(defun aot-link (pc)
+  "the jump to the block at PC: within the function's frame past its prologue, the aliases kept; else to its
+   entry, which takes the state and memory in the host ABI's first two argument registers"
+  (declare (type u64 pc))
+  (when (aot-frame-p pc)
+    (rec-aot-emit-jump pc 5)
+    (return-from aot-link nil))
+  (aot-frame-store)
+  (rec-mov (aot-ctx-arg-reg) (rec-reg :context))
+  (rec-mov (aot-mem-arg-reg) (rec-reg :membase))
+  (rec-emit-pops)
+  (rec-aot-emit-jump pc 3)
+  nil)
+
+(defun aot-link-if (pc)
+  "the jump to the block at PC when the stored next pc matches PC"
+  (declare (type u64 pc))
+  (let ((skip (rec-aot-cmp-npc-jne pc)))
+    (declare (type u32 skip))
+    (aot-link pc)
+    (rec-patch-rel32 skip))
+  nil)
+
+(defun rec-aot-end (pc n)
+  (declare (type u64 pc) (type u32 n))
+  (if (= *rec-npc-set* 0)
+      (if (aot-code-p pc)
+          (aot-link pc)
+          (progn (aot-frame-store) (rec-mov-imm (aot-ret-reg) n) (rec-emit-epilogue)))
+      (let* ((w *rec-insn-word*) (at *rec-insn-pc*) (op (ldb (byte 8 56) w))
+             (target (wrap 64 (+ at (sext 32 (ldb (byte 32 0) w))))))
+        (declare (type u64 w at target) (type u8 op))
+        ;; br bnz bz call: the target; bnz bz: the fallthrough too
+        (when (and (>= op #x30) (<= op #x33) (aot-code-p target))
+          (aot-link-if target))
+        (when (and (or (= op #x31) (= op #x32)) (aot-code-p (+ at 8)))
+          (aot-link-if (+ at 8)))
+        (when (or (= op #x34) (= op #x35))
+          (aot-frame-store)
+          (rec-aot-emit-indirect-link *aot-base* *aot-ncode* *aot-table-sym* *aot-text-sym*
+                                      (aot-ctx-arg-reg) (aot-mem-arg-reg)))
+        (aot-frame-store)
+        (rec-mov-imm (aot-ret-reg) n)
+        (rec-emit-epilogue)))
+  nil)
+
+(defun aot-go (pc n)
+  "on to the block at PC from the end of a block cbcaot writes itself, N instructions run: a block of the
+   code by aot-link; out of the code, back to the runtime with pc and npc in the state, the aliases stored"
+  (declare (type u64 pc) (type u32 n))
+  (if (aot-code-p pc)
+      (aot-link pc)
+      (progn (rec-store-pc (rec-pc-off) pc)
+             (rec-store-pc (rec-npc-off) pc)
+             (aot-frame-store)
+             (rec-mov-imm (aot-ret-reg) n)
+             (rec-emit-epilogue)))
+  nil)
+
+(defun rec-aot-branch (pc i insn)
+  "br, bnz and bz in a function's frame, the block's last instruction: direct branches to target and fallthrough"
+  (declare (type u64 pc insn) (type u32 i))
+  (let ((op (ldb (byte 8 56) insn)) (target (wrap 64 (+ pc (sext 32 (ldb (byte 32 0) insn)))))
+        (fall (wrap 64 (+ pc 8))) (n (+ i 1)))
+    (declare (type u8 op) (type u64 target fall) (type u32 n))
+    (if (= op #x30)
+        (aot-go target n)
+        (let ((x (rec-gpr-in (ldb (byte 8 32) insn))) (nz (if (= op #x31) 1 0)))
+          (declare (type u8 x nz))
+          (if (aot-frame-p target)
+              (rec-aot-emit-branch-z x nz target 5)
+              (let ((over (rec-aot-emit-branch-z-skip x (- 1 nz))))
+                (declare (type u32 over))
+                (aot-go target n)
+                (rec-patch-rel32 over)))
+          (aot-go fall n)))
+    (setq *rec-aot-ended* 1))
+  nil)
+
+(defun rec-aot-atomic (insn)
+  "cas, amoadd, amoand, amoor, amoxor, amoxchg and fence: flush state, emit host atomic, reload aliases"
+  (declare (type u64 insn))
+  (let ((op (ldb (byte 8 56) insn)) (wc (ldb (byte 4 52) insn))
+        (rd (ldb (byte 8 32) insn)) (ra (ldb (byte 8 16) insn)) (rb (ldb (byte 8 0) insn)))
+    (declare (type u8 op wc rd ra rb))
+    (rec-flush-dirty)
+    (rec-aot-emit-atomic op wc rd ra rb)
+    (rec-load-hot)
+    nil))
+
+(defun rec-aot-hcall (pc i insn)
+  "hcall K at PC: marshal arguments from state by host ABI, call host symbol, store extended return in r0"
+  (declare (type u64 pc insn) (type u32 i) (ignore i))
+  (let ((k (ldb (byte 32 0) insn)))
+    (when (>= k *aot-nhosts*)
+      (aot-refuse-start) (host-write-string "hcall ") (host-write-udec k) (host-write-string " at ")
+      (host-write-hex pc 8) (host-write-string ": the host table has ") (host-write-udec *aot-nhosts*)
+      (host-write-string " entries") (host-newline)
+      (return-from rec-aot-hcall nil))
+    (let* ((e (aot-image-at (+ *aot-hosts* (* 24 k)))) (sig (aot-image-at (aot-word (+ e 8))))
+           (nsig (aot-strlen sig)) (ni 0) (nf 0) (a 2))
+      (declare (type u8 ni nf) (type u32 a))
+      (when (= (mem-read 8 sig) (aot-ch #\*))
+        (aot-refuse-start) (host-write-string "hcall ") (host-write-udec k) (host-write-string " at ")
+        (host-write-hex pc 8) (host-write-string ": entry ") (host-write-udec k)
+        (host-write-string " of the host table is an object") (host-newline)
+        (return-from rec-aot-hcall nil))
+      (rec-flush-dirty)
+      (aot-with-saved-ctx
+        (loop
+          (when (>= a nsig) (return))
+          (let ((c (mem-read 8 (+ sig a))) (g (- a 2)))
+            (declare (type u8 c) (type u16 g))
+            (cond ((= c (aot-ch #\i)) (rec-load-gpr (aot-int-reg ni) g) (setq ni (+ ni 1)))
+                  ((= c (aot-ch #\d)) (rec-aot-hcall-fp-arg 1 nf g) (setq nf (+ nf 1)))
+                  ((= c (aot-ch #\f)) (rec-aot-hcall-fp-arg 0 nf g) (setq nf (+ nf 1)))))
+          (setq a (+ a 1)))
+        (rec-emit-entry-call (aot-host-symbol k) 2))
+      (let ((r (mem-read 8 sig)))
+        (declare (type u8 r))
+        (cond ((= r (aot-ch #\i)) (rec-store-gpr 0 (aot-ret-reg)))
+              ((= r (aot-ch #\d)) (rec-aot-hcall-ret-fp 1 0))
+              ((= r (aot-ch #\f)) (rec-aot-hcall-ret-fp 0 0))
+              ((= r (aot-ch #\v)) nil)
+              (t (cond ((= r (aot-ch #\b)) (rec-aot-extend-ret 0))
+                       ((= r (aot-ch #\B)) (rec-aot-extend-ret 1))
+                       ((= r (aot-ch #\h)) (rec-aot-extend-ret 2))
+                       ((= r (aot-ch #\H)) (rec-aot-extend-ret 3))
+                       ((= r (aot-ch #\w)) (rec-aot-extend-ret 4))
+                       ((= r (aot-ch #\W)) (rec-aot-extend-ret 5)))
+                 (rec-store-gpr 0 (aot-ret-reg)))))
+      (rec-load-hot)
+      nil)))
+
 (defun aot-link-all ()
   "each jump between blocks to its block's entry, once every block has its place in .text"
   (dotimes (k (min *aot-nfix* +aot-max-fixes+))
@@ -472,6 +718,37 @@
    data holds, or one with a thunk"
   (declare (type u64 at))
   (and (= (logand (aot-word (+ at 8)) 1) 1) (or (aot-taken-p (aot-word at)) (aot-thunk-p at))))
+
+(defun aot-thunk (desc name nlen sig nsig data call)
+  "the thunk of the function whose descriptor is at DESC of .data (its name at NAME, NLEN bytes, its
+   signature at SIG, NSIG bytes), DATA and CALL the symbols of .data and cbc_aot_call; a function whose
+   integer arguments exceed the host ABI's thunk register limit has none, which is said"
+  (declare (type u64 name sig) (type u32 desc nlen nsig data call))
+  (let ((ni 0))
+    (declare (type u32 ni))
+    (dotimes (j nsig) (when (= (mem-read 8 (+ sig j)) (aot-ch #\i)) (setq ni (+ ni 1))))
+    ;; the result's class counts if it is i: one fewer argument
+    (when (= (mem-read 8 sig) (aot-ch #\i)) (setq ni (- ni 1)))
+    (when (> ni (aot-thunk-max-int-args))
+      (host-write-string "cbcaot: no thunk for ")
+      (dotimes (j nlen) (run:host-write-char (mem-read 8 (+ name j))))
+      (host-write-string ": its ") (host-write-udec ni)
+      (host-write-string " integer arguments exceed the ") (host-write-udec (aot-thunk-max-int-args))
+      (host-write-string " register arguments cbc_aot_call reads") (host-newline)
+      (return-from aot-thunk nil)))
+  (aot-text-align 16)
+  (let ((stub elfout:*elf-ntext*))
+    (declare (type u32 stub))
+    (rec-aot-emit-thunk)
+    (dotimes (i *rec-pos*) (elfout:elf-text-byte (aref *rec-code* i)))
+    (dotimes (k *rec-aot-nrel*)
+      (let ((kind (aref *rec-aot-rel-kind* k)) (place (+ stub (aref *rec-aot-rel-pos* k))))
+        (declare (type u8 kind) (type u32 place))
+        (if (= kind 4)
+            (aot-emit-reloc place 4 data desc)
+            (aot-emit-reloc place 0 call 0))))
+    (elfout:elf-symbol name nlen elfout:+elf-text+ stub *rec-pos* elfout:+elf-func+ 1))
+  nil)
 
 (defun aot-fns ()
   "cbc_aot_fns and the thunks (the comment above)"

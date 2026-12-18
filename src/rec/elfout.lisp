@@ -45,10 +45,14 @@
 (defpackage :elfout
   (:use :cl :core)
   (:export #:elf-reset #:elf-text-byte #:elf-data-byte #:elf-bss #:elf-symbol #:elf-reloc #:elf-write #:elf-exec-write
+           #:elf-arch-fact
            #:+elf-text+ #:+elf-data+ #:+elf-bss+ #:+elf-undef+ #:+elf-func+ #:+elf-object+
            #:+r-x86-64-64+ #:+r-x86-64-pc32+ #:+r-x86-64-plt32+ #:+r-aarch64-abs64+ #:+r-aarch64-call26+
-           #:+r-aarch64-jump26+ #:+r-aarch64-adr-prel-pg-hi21+ #:+r-aarch64-add-abs-lo12-nc+ #:+em-x86-64+
-           #:+em-aarch64+ #:*elf-ntext* #:*elf-ndata*))
+           #:+r-aarch64-jump26+ #:+r-aarch64-adr-prel-pg-hi21+ #:+r-aarch64-add-abs-lo12-nc+
+           #:+r-riscv-64+ #:+r-riscv-call-plt+ #:+r-riscv-pcrel-hi20+ #:+r-riscv-pcrel-lo12-i+
+           #:+r-ppc64-addr64+ #:+r-ppc64-rel24+ #:+r-ppc64-rel16-lo+ #:+r-ppc64-rel16-ha+
+           #:+em-x86-64+ #:+em-aarch64+ #:+em-riscv+ #:+em-ppc64+
+           #:*elf-ntext* #:*elf-ndata*))
 
 (in-package :elfout)
 
@@ -66,8 +70,45 @@
 (defconstant +r-aarch64-add-abs-lo12-nc+ 277)
 (defconstant +r-aarch64-jump26+ 282)
 (defconstant +r-aarch64-call26+ 283)
+(defconstant +r-riscv-64+ 2)
+(defconstant +r-riscv-call-plt+ 19)
+(defconstant +r-riscv-pcrel-hi20+ 23)
+(defconstant +r-riscv-pcrel-lo12-i+ 24)
+(defconstant +r-ppc64-rel24+ 10)
+(defconstant +r-ppc64-addr64+ 38)
+(defconstant +r-ppc64-rel16-lo+ 252)
+(defconstant +r-ppc64-rel16-ha+ 254)
+(defconstant +em-ppc64+ 21)
 (defconstant +em-x86-64+ 62)
 (defconstant +em-aarch64+ 183)
+(defconstant +em-riscv+ 243)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; Per-host ELF64 machine, relocation types, implicit addends, and .text alignment pad byte.
+  (defparameter *elf-arch-table*
+    `((:x86-64 :machine ,+em-x86-64+ :abs64 ,+r-x86-64-64+
+               :call-reloc ,+r-x86-64-plt32+ :call-addend -4
+               :addr-reloc ,+r-x86-64-pc32+ :addr-addend -4 :addr-lo-reloc nil :pad-byte #xCC)
+      (:a64    :machine ,+em-aarch64+ :abs64 ,+r-aarch64-abs64+
+               :call-reloc ,+r-aarch64-call26+ :call-addend 0
+               :addr-reloc ,+r-aarch64-adr-prel-pg-hi21+ :addr-addend 0
+               :addr-lo-reloc ,+r-aarch64-add-abs-lo12-nc+ :pad-byte 0)
+      (:rv64   :machine ,+em-riscv+ :abs64 ,+r-riscv-64+
+               :call-reloc ,+r-riscv-call-plt+ :call-addend 0
+               :addr-reloc ,+r-riscv-pcrel-hi20+ :addr-addend 0
+               :addr-lo-reloc ,+r-riscv-pcrel-lo12-i+ :pad-byte 0)
+      (:ppc    :machine ,+em-ppc64+ :abs64 ,+r-ppc64-addr64+
+               :call-reloc ,+r-ppc64-rel24+ :call-addend 0
+               :addr-reloc ,+r-ppc64-rel16-ha+ :addr-addend 0
+               :addr-lo-reloc ,+r-ppc64-rel16-lo+ :pad-byte 0)))
+
+  (defun elf-arch-fact (host key)
+    "the ELF64 fact KEY of recompiler host HOST (*ELF-ARCH-TABLE*)"
+    (let ((row (assoc host *elf-arch-table*)))
+      (unless row
+        (error "elf-arch-fact: no ELF64 arch table entry for host ~S (~{~S~^ ~})"
+               host (mapcar #'car *elf-arch-table*)))
+      (getf (cdr row) key))))
 
 (defconstant +elf-max-syms+ (ash 1 17))
 (defconstant +elf-max-relocs+ (ash 1 20))

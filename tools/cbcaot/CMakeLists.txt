@@ -6,7 +6,7 @@
 # that enters an image without one through its thunks. The runtime's C takes a prefix of its own, aot, so
 # that a kit's own names (kit_rec_step, kit_state) and its resolute's stay apart from the runtime's. The
 # object calls by SysV: x86-64 hosts with the unix resolute only. Built with tools/xcc (-DXSPE_BUILD_XCC=ON).
-# cbcaot_a64 is the same translator with the A64 host's recompiler (the cbc guest layer, aota64.lisp): run here, it
+# cbcaot_a64 is the same translator with the A64 host's recompiler (the cbc guest layer, host-neutral aot.lisp): run here, it
 # writes AArch64 objects and executables for Linux and Android, with the runtime cbcaot_exe_a64, which an
 # AArch64 C compiler that links static executables builds (XSPE_XCC_A64_CC; tools/xcc/README.md, N3 and N6).
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" OR NOT XSPE_PLATFORM STREQUAL "unix" OR WIN32)
@@ -29,7 +29,7 @@ foreach(f hosts emit emitx86 vec space gen genx86 block lcode guest place)
     list(APPEND cbcaot_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_rec_auto_guest(cbcaot_lisp "${cbcaot_gen}" cbc x86)
-foreach(f elfout elfexe aot aotx86)
+foreach(f elfout elfexe aot)
     list(APPEND cbcaot_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 list(APPEND cbcaot_lisp ${cbcaot_gen}/exepath.lisp ${CMAKE_CURRENT_SOURCE_DIR}/main.lisp)
@@ -46,7 +46,7 @@ foreach(f hosts emit emita64 veca64 spacea64 gen gena64 block lcode guest)
     list(APPEND cbcaot_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_rec_auto_guest(cbcaot_a64_lisp "${cbcaot_gen}" cbc a64)
-foreach(f elfout elfexe aot aota64)
+foreach(f elfout elfexe aot)
     list(APPEND cbcaot_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 list(APPEND cbcaot_a64_lisp ${cbcaot_gen}/exepath-a64.lisp ${CMAKE_CURRENT_SOURCE_DIR}/main.lisp)

@@ -135,7 +135,7 @@ __asm__(".text\n"
 #define WAY_BYTES 16u /* a slot: cbc_aot_enter, the descriptor */
 #elif defined(__aarch64__)
 /* AArch64: the `b stub` that load wrote over the function's first word went to its stub (ways_in), whose adr left
- * the stub's address in x17, its descriptor at x17 + 24; then as a thunk (aota64.lisp, aot-thunk): x0 to x5
+ * the stub's address in x17, its descriptor at x17 + 24; then as a thunk (aot.lisp, aot-thunk): x0 to x5
  * and d0 to d7 saved below sp, cbc_aot_call, r0 in x0 and d0. x30 is still the host's return address */
 __asm__(".text\n"
 	".p2align 4\n"
