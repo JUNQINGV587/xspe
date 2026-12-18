@@ -281,6 +281,19 @@
     #:ppd-edge-from #:ppd-edge-to #:ppd-edge-bytes #:ppd-edge-kind
     #:pp-rt-set-domain-avail #:pp-rt-xfer-cost #:pp-rt-pick-domain
     #:pp-rt-dag-reset #:pp-rt-dag-add-op #:pp-rt-solve-dag
+    ;; declarative command-stream, syncpoint, stall-prevention & CPU/GPU multiplexing resolver (streamplan.lisp)
+    #:+sp-pick-none+ #:+sp-pick-cpu+ #:+sp-pick-gpu+ #:+sp-pick-split+
+    #:+sp-max-syncs+ #:+sp-max-queues+ #:+sp-max-qsync+ #:+sp-inf+
+    #:sp-rt-decision #:make-sp-rt-decision
+    #:sp-rt-decision-mode #:sp-rt-decision-dom-a #:sp-rt-decision-dom-b
+    #:sp-rt-decision-items-a #:sp-rt-decision-items-b
+    #:sp-rt-decision-cost #:sp-rt-decision-cost-a #:sp-rt-decision-cost-b
+    #:sp-rt-sync-table #:make-sp-rt-sync-table
+    #:sp-rt-sync-table-signals #:sp-rt-sync-table-waits
+    #:sp-rt-sync-table-elided #:sp-rt-sync-table-coalesced
+    #:sp-rt-sync-reset #:sp-rt-sync-signal #:sp-rt-sync-wait-needed-p
+    #:sp-rt-hot-scale-cost #:sp-rt-domain-branch-cost #:sp-rt-domain-legal-p #:sp-rt-choose
+    #:streamplan-resolve #:streamplan-verify
     ;; declarative raw GPU state-shadow, context-roll elimination, batching & fast-clear metadata (gpustate.lisp)
     #:define-gpu-state-profile #:*gpu-state-profiles* #:gpu-state-profile #:gpu-state-profiles
     #:gpu-state-group-index #:gpu-state-group-slot-base #:gpu-state-group-slot-count #:gpu-state-batch-rules

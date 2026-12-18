@@ -1,0 +1,19 @@
+=== 1. Texture transcode multiplexing ===
+hot-cpu->GPU cpu-items=0 gpu-items=4096
+cold-slow->CPU cpu-items=4096 gpu-items=0
+pair-split->SPLIT cpu-items=1537 gpu-items=2559 beats-both=T
+=== 2. VRAM budget pressure & spill ===
+tex-big->SPLIT cpu=5120 gpu=3072 vram-used=6291456
+tex-next->CPU vram-rem=2097152
+=== 3. Dynamic dispatch conjuring ===
+dyn-static-prof=(:DYN-ITEMS :DYN-BYTES)
+dyn-load-prof=(:DYN-ITEMS :DYN-BYTES :STATIC-OK)
+=== 4. Syncpoint elision, coalescing & bubble hoisting ===
+coalesced=(:SIG-1) elided=(:WAIT-SAME-Q :WAIT-DOM) hoisted=(:INDEP-TEX)
+order=(:DRAW-A :SIG-2 :INDEP-TEX :WAIT-Q1 :POST-RT0)
+=== 5. Negative verifier soundness ===
+verifier-caught=4/4
+=== 6. AOT vs SP-RT-CHOOSE parity ===
+rt-parity: gpu=2 split=3(1537+2559) cpu=1
+PASS core_streamplan
+[exit 0]
