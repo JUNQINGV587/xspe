@@ -1574,6 +1574,20 @@ Covered on A64:
   `isa.a64`'s interpreter with bit-exact state parity against `isa.spu` and `isa.ppc`. Amberlith on a Poco M3
   (Adreno 610) runs with the PPU recompiled.
 
+**SVE and SVE2** (#2046). On the reference device, the Pixel 9's Tensor G4 (`src/isa/a64/model/g4.lisp`:
+`:sve :sve2`, `:sve-vl 16`), the vector length is 128 bits, a NEON register's width, and SVE's fp32 FMA on its X4
+ran about 55 GFLOP/s against NEON's 59.5, about 1.0x (#2046's measurement): SVE buys no width there. The policy:
+the A64 host's vector throughput is Advanced SIMD's, and an SVE or SVE2 form belongs in the host table only as a
+covering Advanced SIMD lacks (a predicated form, a gather or scatter, an instruction with no NEON form), on a host
+model whose features name `:sve` or `:sve2` and whose vector length the build knows (`:sve-vl`;
+`XSPE_A64_FEATURES`, docs/android.md). A vector length above 128 bits would reopen it: the measurement is the
+128-bit device's.
+
+Where it stands: the host table is derived under the build's A64 model (`XSPE_A64_MODEL`, `el0` by default),
+which has no SVE, so the table holds no SVE form. Under `g4` the ISA declares SVE's predicate registers
+(`defregs`'s `:when`, src/isa/a64/state.lisp), and nothing in `src/isel` yet tells an SVE form apart from an
+Advanced SIMD one of the same work: that rule is the policy's open part.
+
 ## A64 (the Switch and the Switch 2)
 
 Status: not complete. The Switch's and the Switch 2's builds in hle and mle
