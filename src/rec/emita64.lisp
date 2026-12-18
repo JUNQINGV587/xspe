@@ -1255,3 +1255,104 @@
   (rec-a64 (a64w ldp-64-post :rt 29 :rt2 30 :rn +a64-zr+ :imm7 16))
   (rec-a64 (a64w ret :rn 30))
   nil)
+
+;;; ---- a guest's declared space: space.lisp's hooks, the host's forms of DEFINE-REC-SPACE's expansion -------
+;;;
+;;; The access is a load or store at [context + the space + addr], the space's offset in IP0 (the wide space's
+;;; [membase + addr]). A store's write hook is the AAPCS64 call (context callee-saved, X0 the state, W1 the
+;;; address, W2 the bytes), queued to a cold stub after the block's exit when the space has a write filter.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-space-access-forms (state slot)
+    "the access to the space of STATE held at SLOT"
+    `(defun rec-a64-space (load width r addr)
+       "load (LOAD 1) or store WIDTH bits (8, 16, 32, 64, 128) of register R at [context + space + ADDR]"
+       (declare (type u8 load width r addr))
+       (let ((off (slot-offset ,state ,slot)))
+         (declare (type u32 off))
+         (if (< off 4096)
+             (rec-a64 (a64-add-word 64 +a64-ip0+ (rec-reg :context) off))
+             (progn
+               (rec-mov-imm +a64-ip0+ off)
+               (rec-a64 (a64w add-addsub-shift-64 :rd +a64-ip0+ :rn (rec-reg :context) :rm +a64-ip0+ :shift 0 :imm6 0))))
+         (if (= width 128)
+             (rec-a64 (if (= load 1)
+                          (a64w ldr-v-q-reg :size 0 :rt r :rn +a64-ip0+ :rm addr :option 3 :s 0)
+                          (a64w str-v-q-reg :size 0 :rt r :rn +a64-ip0+ :rm addr :option 3 :s 0)))
+             (a64-access (ash width -3) load r +a64-ip0+ addr :context)))
+       nil))
+
+  (defun rec-space-wide-access-forms ()
+    "the access to the wide space"
+    '(defun rec-a64-space (load width r addr)
+       "load (LOAD 1) or store WIDTH bits of register R at [membase + ADDR]"
+       (declare (type u8 load width r addr))
+       (if (= width 128)
+           (rec-a64 (if (= load 1)
+                        (a64w ldr-v-q-reg :size 0 :rt r :rn (rec-reg :membase) :rm addr :option 3 :s 0)
+                        (a64w str-v-q-reg :size 0 :rt r :rn (rec-reg :membase) :rm addr :option 3 :s 0)))
+           (a64-access (ash width -3) load r (rec-reg :membase) addr :context))
+       nil))
+
+  (defun rec-space-cold-forms (pc-bits)
+    "the out-of-line stubs of the block's deferred store checks"
+    (declare (ignore pc-bits))
+    `((when (> *rec-scold-n* 0)
+        (let ((n *rec-scold-n*))
+          (declare (type u32 n))
+          (setq *rec-scold-n* 0)
+          (dotimes (k n)
+            (rec-patch-rel32 (aref *rec-scold-jmp* k))
+            (setq *rec-dirty* (aref *rec-scold-dirty* k)
+                  *rec-vdirty* (aref *rec-scold-vdirty* k))
+            (rec-flush-dirty)
+            (rec-mov 1 (aref *rec-scold-reg* k))
+            (rec-mov 0 (rec-reg :context))
+            (rec-mov-imm 2 (aref *rec-scold-bytes* k))
+            (rec-emit-entry-call (entry-address rec-space-wrote) 0)
+            (let ((cont (rec-a64-step-continues)))
+              (declare (type u32 cont))
+              (rec-store-pc (rec-pc-off) (aref *rec-scold-next* k))
+              (rec-store-pc (rec-npc-off) (aref *rec-scold-next* k))
+              (rec-exit-with (+ (aref *rec-scold-idx* k) 1))
+              (rec-patch-rel32 cont))
+            (rec-load-hot)
+            (rec-emit-jmp (aref *rec-scold-ret* k)))
+          (setq *rec-dirty* 0 *rec-vdirty* 0)))))
+
+  (defun rec-space-queue-test-forms (state wanted)
+    "the test of the filter's register that branches to a cold stub when it is not 0"
+    `((rec-a64-ctx 8 1 +a64-ip0+ (slot-offset ,state ,wanted))
+      (rec-a64 (a64w cbnz-64 :rt +a64-ip0+ :imm19 0))))
+
+  (defun rec-space-skip-test-forms (state wanted wanted-bits)
+    "the test of the filter's register that jumps past the call when it is 0, its jump's end in SKIP"
+    (declare (ignore wanted-bits))
+    `((rec-a64-ctx 8 1 +a64-ip0+ (slot-offset ,state ,wanted))
+      (rec-a64 (a64w cbz-64 :rt +a64-ip0+ :imm19 0))
+      (setq skip *rec-pos*)))
+
+  (defun rec-space-call-forms (next pc-bits)
+    "the call of the write hook with the state, the address and the bytes, and its true result leaving the block
+     with the instruction counted and pc = npc = NEXT"
+    (declare (ignore pc-bits))
+    ;; AAPCS64: x0 = cpu (context is callee-saved x19), w1 = addr, w2 = nbytes
+    `((rec-mov 1 *rec-store-reg*)
+      (rec-mov 0 (rec-reg :context))
+      (rec-mov-imm 2 *rec-store-bytes*)
+      (rec-emit-entry-call (entry-address rec-space-wrote) 0)
+      ;; result is C bool in w0's low byte: TST W0, #0xFF; B.EQ cont
+      (let ((cont (rec-a64-step-continues)))
+        (declare (type u32 cont))
+        (rec-store-pc (rec-pc-off) ,next)
+        (rec-store-pc (rec-npc-off) ,next)
+        (rec-exit-with (+ *rec-insn-index* 1))
+        (rec-patch-rel32 cont))))
+
+  (defun rec-space-skip-patch-forms ()
+    "the patch of the skip test's jump to here"
+    '((rec-patch-rel32 skip)))
+
+  (defun rec-space-check-declare ()
+    "the declarations of the store check's locals"
+    '((declare (type u32 skip) (type u64 saved-dirty) (type u32 saved-vdirty)))))

@@ -84,9 +84,10 @@ GENERIC_SOLVER_STEMS = frozenset({
     'tile', 'vec', 'verify', 'writeplan', 'zeroreg',
 })
 
-REC_HOST_FAMILY_RE = re.compile(r'^(?:emit|gen|space|vec)[a-z0-9]+$')
-# Legacy-named x86 host layers loaded under xspe_rec_family == "x86" (src/rec/files.cmake).
-REC_LEGACY_HOST_LAYERS = frozenset({'vec', 'space'})
+REC_HOST_FAMILY_RE = re.compile(r'^(?:emit|gen|vec)[a-z0-9]+$')
+# Legacy-named x86 host layers loaded under xspe_rec_family == "x86" (src/rec/files.cmake). space.lisp is
+# host-neutral: its host forms are hooks of emitx86.lisp and emita64.lisp.
+REC_LEGACY_HOST_LAYERS = frozenset({'vec'})
 
 # Host-family instruction-form spellings and direct emitter calls (used in code, not comments/strings).
 X86_FORM_RE = re.compile(

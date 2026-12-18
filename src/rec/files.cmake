@@ -34,8 +34,10 @@ if(xspe_rec_pairs)
         xspe_rec_machine_auto_regmap(XSPE_LISP "${CMAKE_CURRENT_BINARY_DIR}/gen/rec" "${XSPE_MACHINE}" "${XSPE_HOST}")
     endif()
     # the host's layer after the neutral emitter: emitx86.lisp writes x86-64 and IA-32 (with their 128-bit
-    # registers, vec.lisp, a guest's secondary space, space.lisp, and the SPU's placement, place.lisp, which
-    # reads x86-64 code), emita64.lisp A64; gen<family>.lisp, after gen.lisp, turns a plan into the host's forms
+    # registers, vec.lisp, and the SPU's placement, place.lisp, which reads x86-64 code), emita64.lisp A64 (its
+    # 128-bit registers veca64.lisp); a guest's declared space, space.lisp, on the hosts with 128-bit registers
+    # (it starts their instructions, and its host forms are their layer's hooks); gen<family>.lisp, after
+    # gen.lisp, turns a plan into the host's forms
     # (the host's fact, src/isa/<host>/cpuhost.cmake: read for XSPE_HOST here, as a caller may set another
     # host than the build's, tests/rec/tests.cmake's pinned x86-64 files)
     set(xspe_rec_family ${XSPE_CPU_HOST_REC_FAMILY_${XSPE_HOST}})
@@ -48,13 +50,9 @@ if(xspe_rec_pairs)
         ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
         ${CMAKE_CURRENT_LIST_DIR}/emit${xspe_rec_family}.lisp)
     if(xspe_rec_family STREQUAL "x86")
-        list(APPEND XSPE_LISP
-            ${CMAKE_CURRENT_LIST_DIR}/vec.lisp
-            ${CMAKE_CURRENT_LIST_DIR}/space.lisp)
+        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/vec.lisp ${CMAKE_CURRENT_LIST_DIR}/space.lisp)
     elseif(xspe_rec_family STREQUAL "a64")
-        list(APPEND XSPE_LISP
-            ${CMAKE_CURRENT_LIST_DIR}/veca64.lisp
-            ${CMAKE_CURRENT_LIST_DIR}/spacea64.lisp)
+        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/veca64.lisp ${CMAKE_CURRENT_LIST_DIR}/space.lisp)
     endif()
     list(APPEND XSPE_LISP
         ${CMAKE_CURRENT_LIST_DIR}/gen.lisp

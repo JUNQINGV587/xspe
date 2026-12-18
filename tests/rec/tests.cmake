@@ -477,7 +477,7 @@ xspe_eval_test(rec_a64emit ${XSPE_CORE} ${XSPE_PPC} ${XSPE_A64_EL0} ${XSPE_X86} 
     ${isel_ppu_start} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_A64} ${XSPE_ISEL_PPCA64}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
     ${rec_a64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
-    ${rec_core}/emita64.lisp ${rec_core}/veca64.lisp ${rec_core}/spacea64.lisp
+    ${rec_core}/emita64.lisp ${rec_core}/veca64.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/gena64.lisp ${rec_t}/a64emit.lisp)
 set_tests_properties(rec_a64emit PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS rec_a64emit OPTS --workers ${XSPE_CTIL_WORKERS})

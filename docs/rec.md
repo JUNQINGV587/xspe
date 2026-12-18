@@ -50,7 +50,7 @@ plan calls the interpreter. So coverage only changes speed, never results.
 | `hosts.lisp` | the code cache as host interfaces (`host-code-reset`, `host-code-commit`) |
 | `emit.lisp` | placing guest registers in host registers; trampolines; interpreter calls |
 | `vec.lisp`, `veca64.lisp` | 128-bit and scalar-FP operands: XMM / NEON V temporaries, hot vector aliases, and the block's constant pool |
-| `space.lisp`, `spacea64.lisp` | a guest's declared memory space: its accesses, its write hook after a store |
+| `space.lisp` | a guest's declared memory space on the hosts with 128-bit registers (x86, A64): its accesses, its write hook after a store, from the host layer's hooks |
 | `gen.lisp` | `gen-emitter`: a run-time emitter from an isel plan |
 | `block.lisp` | the block table, keyed by address and mode; the translator of a guest that gives block.lisp's hooks |
 | `lcode.lisp` | `define-local-code`: the block table of a guest whose code lives in a writable memory of its own (the SPU's local store), blocks found by their words |
@@ -1540,7 +1540,7 @@ Status: active bring-up. An Android build (`XSPE_PLATFORM=android`, `XSPE_HOST=a
 |---|---|
 | the host layer split from the neutral emitter: each host writes its own forms, the rest is shared | `emit.lisp` + `emitx86.lisp` / `emita64.lisp`, `gen.lisp` + `genx86.lisp` / `gena64.lisp` (`files.cmake`) |
 | 128-bit NEON and scalar-FP runtime layer: 16 caller-saved scratch V registers (`V0-V7`, `V16-V23`), 8 extra caller-saved V aliases (`V24-V31`, zero prologue/epilogue SIMD saves), proved glue moves (`orr-advsimd-reg/q1`, `:gpr-to-v128`), and PC-relative 128-bit literal pool (`LDR Qt, #imm19`, flushed 16-byte aligned by `rec-pool-flush`) | `veca64.lisp`, `gena64.lisp` |
-| declared secondary-space accesses and write-filter hook (`rec-a64-space`, `rec-space-store-check`) for the SPU's 256 KiB local store | `spacea64.lisp` |
+| declared secondary-space accesses and write-filter hook (`rec-a64-space`, `rec-space-store-check`) for the SPU's 256 KiB local store | `space.lisp` (its A64 forms) |
 | the tiles: scalar integer, scalar FP and 128-bit NEON encodings derived directly from `src/isa/a64` (`guest-writes`) with no hand-authored mnemonic tables | `src/isel/a64.lisp`, `src/isel/a64vec.lisp` |
 | comparisons: scalar integer CMP/TST + CSET/CSEL (`cc-candidates`) and scalar FP FCMP + CSET/FCSEL (`a64-fcmp-tiles`) | `a64-cc-tiles`, `a64-fcmp-tiles` |
 | memory: `[membase, Waddr, UXTW]` flat 8-to-128-bit loads/stores and `[context + slot + addr]` secondary-space loads/stores | `a64-memory-tiles`, `a64-smem-tiles`, `rec-a64-mem`, `rec-a64-vmem`, `rec-a64-space` |

@@ -1,4 +1,4 @@
-;;;; space.lisp - a guest's declared memory space in recompiled code.
+;;;; space.lisp - a guest's declared memory space in recompiled code, on every CPU host.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A guest whose DEFMEM declares a space held in its state (:space BITS
@@ -10,10 +10,15 @@
 ;;;; nodes:
 ;;;;
 ;;;;   (rec-x86-space form reg addr vvvv imm)
-;;;;                          the form with the r/m [context + slot + addr]:
-;;;;                          the space's byte at the address in register
-;;;;                          ADDR. isel proved the access stays inside the
-;;;;                          space (docs/isel.md, "A declared space")
+;;;;                          on x86-64 and IA-32: the form with the r/m
+;;;;                          [context + slot + addr]: the space's byte at
+;;;;                          the address in register ADDR. isel proved the
+;;;;                          access stays inside the space (docs/isel.md,
+;;;;                          "A declared space")
+;;;;   (rec-a64-space load width r addr)
+;;;;                          on A64: a load (LOAD 1) or store of WIDTH bits
+;;;;                          (8 to 128) of register R at [context + slot +
+;;;;                          addr], the slot's offset in IP0
 ;;;;   (rec-space-store-check)
 ;;;;                          after an instruction that stored there
 ;;;;                          (rec-space-stored kept the address register and
@@ -27,17 +32,38 @@
 ;;;;
 ;;;; and the entry the call goes to (rec_space_wrote). The call is the
 ;;;; fallback's sequence: the aliases written are stored first and reloaded
-;;;; after, membase and context saved around it. A space whose DEFMEM has a
-;;;; :write-filter has the store's own plan mark the pages it wrote and set
-;;;; its :wanted register (core/mem.lisp): the call is then made only when
-;;;; that register, in the state once the instruction's writes are, is not
-;;;; 0; the aliases are stored on both paths, so the block goes on with the
-;;;; same registers whichever was taken.
+;;;; after, membase and context saved around it where the host's convention
+;;;; does not keep them. A space whose DEFMEM has a :write-filter has the
+;;;; store's own plan mark the pages it wrote and set its :wanted register
+;;;; (core/mem.lisp): the call is then made only when that register, in the
+;;;; state once the instruction's writes are, is not 0; the aliases are
+;;;; stored on both paths, so the block goes on with the same registers
+;;;; whichever was taken. On x86-64 and A64 that test branches to a stub out
+;;;; of line (rec-space-flush-cold, after the block's exit), so the store's
+;;;; common path is the test alone.
 ;;;;
-;;;; On IA-32 loads are native and rec-space-store-check emits the cdecl call
-;;;; sequence to rec_space_wrote (context is callee-saved EBP, 4-byte stack pad
-;;;; keeps ESP 16-aligned across the 3 pushed arguments); stores into the SPU's
-;;;; local store currently run in the interpreter (src/isel/spui386.lisp).
+;;;; This file is the host's only through the hooks the host's layer defines
+;;;; (emitx86.lisp, emita64.lisp), each a function run as the macros expand
+;;;; that gives forms:
+;;;;
+;;;;   (rec-space-access-forms state slot)    the access function's DEFUN
+;;;;   (rec-space-wide-access-forms)          the wide space's
+;;;;   (rec-space-cold-forms pc-bits)         the block's cold stubs
+;;;;   (rec-space-queue-test-forms state wanted)
+;;;;                                          the filter test queuing one, or
+;;;;                                          nil where the host queues none
+;;;;   (rec-space-skip-test-forms state wanted wanted-bits)
+;;;;                                          the filter test skipping the call
+;;;;   (rec-space-call-forms next pc-bits)    the write hook's call
+;;;;   (rec-space-skip-patch-forms)           the skip's patch
+;;;;   (rec-space-check-declare)              the store check's declarations
+;;;;
+;;;; On x86-64 the call is System V (membase and context pushed around it, one
+;;;; call helper shared by a block's cold stubs); on IA-32 cdecl (stores into
+;;;; the SPU's local store currently run in the interpreter,
+;;;; src/isel/spui386.lisp); on A64 AAPCS64. A host without 128-bit registers
+;;;; in the recompiler (rv64) loads neither this file nor a vector layer:
+;;;; src/rec/files.cmake.
 ;;;;
 ;;;; A guest whose DEFMEM is the wide space (:space BITS with no :slot: A64,
 ;;;; src/core/mem.lisp) says instead
@@ -73,7 +99,7 @@
 (defparameter *rec-scold-dirty* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
 
 (defun rec-vec-begin ()
-  "the start of an instruction that uses XMM registers or the space"
+  "the start of an instruction that uses vector registers or the space"
   (setq *rec-vfree* (logand (- (ash 1 +rec-nvscratch+) 1) (lognot *rec-valias-slots*))
         *rec-kfree* #xFE
         *rec-kpinned* 0
@@ -85,6 +111,8 @@
   (declare (type u8 addr nbytes))
   (setq *rec-store-reg* addr *rec-store-bytes* nbytes *rec-store-pending* 1)
   nil)
+
+;;; ---- the declared space and the wide space ------------------------------------------------------------------
 
 (defmacro define-rec-space (state)
   "STATE's declared space for recompiled code (the file's header)"
@@ -106,172 +134,51 @@
                                      (symbol-package state)))))
          (wanted-bits (and wanted-f (core::rf-width wanted-f)))
          (pc-bits (or (getf c :storage) (getf c :addr-width)))
-         (next `(wrap ,(getf c :addr-width) (+ *rec-insn-pc* ,(getf c :insn-bytes)))))
+         (next `(wrap ,(getf c :addr-width) (+ *rec-insn-pc* ,(getf c :insn-bytes))))
+         (queue (and wanted (rec-space-queue-test-forms state wanted))))
     (unless (and (getf m :space) acc hook)
       (error "define-rec-space: ~S declares no space held in its state (DEFMEM :space :slot)" state))
-    (flet ((store-pc (off val)
-             (if (<= pc-bits 32)
-                 `(rec-x86-ctx-imm (rec-form mov.r/m32.imm32) ,off (wrap 32 ,val))
-                 `(rec-store-u64 ,off ,val))))
-      `(progn
-         (defun rec-x86-space (form reg addr vvvv imm disp)
-           "form FORM with the memory operand [context + the space + ADDR + DISP] (DISP 0: no tile of a
-            space narrower than 64 bits has one)"
-           (declare (type u32 form) (type u8 reg addr vvvv) (type u64 imm) (type (signed-byte 64) disp))
-           (rec-emit-m form reg (rec-reg :context) addr 1 (+ (slot-offset ,state ,slot) disp) vvvv imm)
-           nil)
+    `(progn
+         ,(rec-space-access-forms state slot)
          ;; the space's write hook, called from recompiled code: true when
          ;; the block must be left
          (define-entry rec-space-wrote "rec_space_wrote" (cpu addr nbytes)
            (declare (type ,state cpu) (type u32 addr nbytes))
            (if (,hook cpu addr nbytes) t nil))
          (defun rec-space-flush-cold ()
-           "emit deferred space-store write-hook stubs out-of-line after the block's exit, sharing one call helper"
-           ,@(if wanted
-                 `((rec-host-case
-                     :x86-64
-                     ((when (> *rec-scold-n* 0)
-                        (let ((n *rec-scold-n*) (helper *rec-pos*))
-                          (declare (type u32 n helper))
-                          (setq *rec-scold-n* 0)
-                          ;; share one call helper when a block has 2+ stores (saves ~35 B per extra store);
-                          ;; a 1-store block emits the call directly in its single out-of-line cold stub
-                          (when (> n 1)
-                            ;; esi = addr, edx = bytes -> al = C bool
-                            ;; (call pushed 8; two pushes + sub rsp, 8 keep rsp 16-byte aligned for SysV)
-                            (rec-x86 (rec-glue :push) 0 (rec-reg :membase) 0 0)
-                            (rec-x86 (rec-glue :push) 0 (rec-reg :context) 0 0)
-                            (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 8)
-                            (rec-mov 7 (rec-reg :context))
-                            (rec-x86 (rec-form mov.r64.imm64) 0 0 0 (entry-address rec-space-wrote))
-                            (rec-bytes-address 8)
-                            (rec-x86 (rec-glue :call-reg) 0 0 0 0)
-                            (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 8)
-                            (rec-x86 (rec-glue :pop) 0 (rec-reg :context) 0 0)
-                            (rec-x86 (rec-glue :pop) 0 (rec-reg :membase) 0 0)
-                            (rec-x86 (rec-glue :return) 0 0 0 0))
-                          (dotimes (k n)
-                            (rec-patch-rel32 (aref *rec-scold-jmp* k))
-                            (setq *rec-dirty* (aref *rec-scold-dirty* k)
-                                  *rec-vdirty* (aref *rec-scold-vdirty* k))
-                            (rec-flush-dirty)
-                            (if (> n 1)
-                                (progn
-                                  (rec-mov 6 (aref *rec-scold-reg* k))
-                                  (rec-x86 (rec-form mov.r32.imm32) 0 2 0 (aref *rec-scold-bytes* k))
-                                  (rec-x86 (rec-form call.rel32) 0 0 0 0)
-                                  (let ((d (wrap 32 (- helper *rec-pos*))))
-                                    (declare (type u32 d))
-                                    (dotimes (b 4) (setf (aref *rec-code* (+ (- *rec-pos* 4) b)) (ldb (byte 8 (* 8 b)) d)))))
-                                (progn
-                                  (rec-x86 (rec-glue :push) 0 (rec-reg :membase) 0 0)
-                                  (rec-x86 (rec-glue :push) 0 (rec-reg :context) 0 0)
-                                  (rec-mov 6 (aref *rec-scold-reg* k))
-                                  (rec-mov 7 (rec-reg :context))
-                                  (rec-x86 (rec-form mov.r32.imm32) 0 2 0 (aref *rec-scold-bytes* k))
-                                  (rec-x86 (rec-form mov.r64.imm64) 0 0 0 (entry-address rec-space-wrote))
-                                  (rec-bytes-address 8)
-                                  (rec-x86 (rec-glue :call-reg) 0 0 0 0)
-                                  (rec-x86 (rec-glue :pop) 0 (rec-reg :context) 0 0)
-                                  (rec-x86 (rec-glue :pop) 0 (rec-reg :membase) 0 0)))
-                            (rec-x86 (rec-form test.r/m8.r8) 0 0 0 0)
-                            (rec-x86 (rec-form jne.rel32) 0 0 0 0)
-                            (let ((leave *rec-pos*))
-                              (declare (type u32 leave))
-                              (rec-load-hot)
-                              (rec-emit-jmp (aref *rec-scold-ret* k))
-                              (rec-patch-rel32 leave))
-                            ,(store-pc '(rec-pc-off) '(aref *rec-scold-next* k))
-                            ,(store-pc '(rec-npc-off) '(aref *rec-scold-next* k))
-                            (rec-x86 (rec-form mov.r32.imm32) 0 0 0 (+ (aref *rec-scold-idx* k) 1))
-                            (rec-emit-jmp *rec-exit*))
-                          (setq *rec-dirty* 0 *rec-vdirty* 0))))
-                     :i386 ((setq *rec-scold-n* 0))))
-                 `((setq *rec-scold-n* 0)))
+           "emit the block's deferred space-store write-hook stubs out of line, after its exit"
+           ,@(if wanted (rec-space-cold-forms pc-bits) '((setq *rec-scold-n* 0)))
            nil)
          (defun rec-space-store-check ()
            "the write hook's call for the instruction's store (the file's header)"
            (when (= *rec-store-pending* 1)
              (setq *rec-store-pending* 0)
              (let ((skip 0) (saved-dirty *rec-dirty*) (saved-vdirty *rec-vdirty*))
-               ,@(when wanted
+               ,@(rec-space-check-declare)
+               ,@(when queue
                    `((when (and (= *rec-space-cold-on* 1) (< *rec-scold-n* 64))
-                       (rec-host-case
-                         :x86-64
-                         ((rec-x86-ctx-imm (rec-form cmp.r/m64.imm8) (slot-offset ,state ,wanted) 0)
-                          (rec-x86 (rec-form jne.rel32) 0 0 0 0)
-                          (let ((k *rec-scold-n*))
-                            (declare (type u32 k))
-                            (setf (aref *rec-scold-jmp* k) *rec-pos*
-                                  (aref *rec-scold-ret* k) *rec-pos*
-                                  (aref *rec-scold-reg* k) *rec-store-reg*
-                                  (aref *rec-scold-bytes* k) *rec-store-bytes*
-                                  (aref *rec-scold-idx* k) *rec-insn-index*
-                                  (aref *rec-scold-next* k) ,next
-                                  (aref *rec-scold-dirty* k) saved-dirty
-                                  (aref *rec-scold-vdirty* k) saved-vdirty
-                                  *rec-scold-n* (+ k 1)))
-                          (return-from rec-space-store-check nil))
-                         :i386 (nil)))))
-               (rec-host-case
-                 :x86-64
-                 (,@(when wanted
-                      ;; the filter's register 0: no page the hook hears of was written
-                      `((rec-x86-ctx-imm (rec-form cmp.r/m64.imm8) (slot-offset ,state ,wanted) 0)
-                        (rec-x86 (rec-form je.rel32) 0 0 0 0)
-                        (setq skip *rec-pos*)))
-                  (rec-flush-dirty)
-                  ;; SysV: membase and context are caller-saved; two pushes keep rsp aligned
-                  (rec-x86 (rec-glue :push) 0 (rec-reg :membase) 0 0)
-                  (rec-x86 (rec-glue :push) 0 (rec-reg :context) 0 0)
-                  (rec-mov 6 *rec-store-reg*)                           ; esi: the address
-                  (rec-mov 7 (rec-reg :context))                        ; rdi: the state
-                  (rec-x86 (rec-form mov.r32.imm32) 0 2 0 *rec-store-bytes*) ; edx: the bytes
-                  (rec-x86 (rec-form mov.r64.imm64) 0 0 0 (entry-address rec-space-wrote))
-                  (rec-bytes-address 8)
-                  (rec-x86 (rec-glue :call-reg) 0 0 0 0)
-                  (rec-x86 (rec-glue :pop) 0 (rec-reg :context) 0 0)
-                  (rec-x86 (rec-glue :pop) 0 (rec-reg :membase) 0 0))
-                 ;; cdecl: three 4-byte arguments above rec-i386-call-pad's padding, so that the call finds esp
-                 ;; 16-aligned; context (ebp) is callee-saved
-                 :i386
-                 (,@(when wanted
-                      (if (<= wanted-bits 32)
-                          `((rec-x86-ctx-imm (rec-form cmp.r/m32.imm8) (slot-offset ,state ,wanted) 0)
-                            (rec-x86 (rec-form je.rel32) 0 0 0 0)
-                            (setq skip *rec-pos*))
-                          `((rec-x86-ctx-imm (rec-form cmp.r/m32.imm8) (slot-offset ,state ,wanted) 0)
-                            (rec-x86 (rec-form jne.rel32) 0 0 0 0)
-                            (let ((hi-nz *rec-pos*))
-                              (rec-x86-ctx-imm (rec-form cmp.r/m32.imm8) (+ (slot-offset ,state ,wanted) 4) 0)
-                              (rec-x86 (rec-form je.rel32) 0 0 0 0)
-                              (setq skip *rec-pos*)
-                              (rec-patch-rel32 hi-nz)))))
-                  (rec-flush-dirty)
-                  (rec-x86 (rec-form sub.r/m32.imm8) 0 4 0 (rec-i386-call-pad 12))
-                  (rec-x86 (rec-form push.imm32) 0 0 0 *rec-store-bytes*)
-                  (rec-x86 (rec-glue :push) 0 *rec-store-reg* 0 0)
-                  (rec-x86 (rec-glue :push) 0 (rec-reg :context) 0 0)
-                  (rec-x86 (rec-form mov.r32.imm32) 0 0 0 (wrap 32 (entry-address rec-space-wrote)))
-                  (rec-bytes-address 4)
-                  (rec-i386-call-check)
-                  (rec-x86 (rec-glue :call-reg) 0 0 0 0)
-                  (rec-x86 (rec-form add.r/m32.imm8) 0 4 0 (+ 12 (rec-i386-call-pad 12)))))
-               (rec-x86 (rec-form test.r/m8.r8) 0 0 0 0)                ; the result is a C bool in al
-               (rec-x86 (rec-form je.rel8) 0 0 0 0)
-               (let ((patch (- *rec-pos* 1)))
-                 ,(store-pc '(rec-pc-off) next)
-                 ,(store-pc '(rec-npc-off) next)
-                 (rec-x86 (rec-form mov.r32.imm32) 0 0 0 (+ *rec-insn-index* 1))
-                 (rec-emit-jmp *rec-exit*)
-                 (setf (aref *rec-code* patch) (- *rec-pos* (+ patch 1))))
+                       ,@queue
+                       (let ((k *rec-scold-n*))
+                         (declare (type u32 k))
+                         (setf (aref *rec-scold-jmp* k) *rec-pos*
+                               (aref *rec-scold-ret* k) *rec-pos*
+                               (aref *rec-scold-reg* k) *rec-store-reg*
+                               (aref *rec-scold-bytes* k) *rec-store-bytes*
+                               (aref *rec-scold-idx* k) *rec-insn-index*
+                               (aref *rec-scold-next* k) ,next
+                               (aref *rec-scold-dirty* k) saved-dirty
+                               (aref *rec-scold-vdirty* k) saved-vdirty
+                               *rec-scold-n* (+ k 1)))
+                       (return-from rec-space-store-check nil))))
+               ,@(when wanted (rec-space-skip-test-forms state wanted wanted-bits))
+               (rec-flush-dirty)
+               ,@(rec-space-call-forms next pc-bits)
                ;; the hook may have written any guest register
                (rec-load-hot)
                (unless (= skip 0)
                  (setq *rec-dirty* saved-dirty *rec-vdirty* saved-vdirty)
-                 (let ((d (- *rec-pos* skip)))
-                   (dotimes (k 4) (setf (aref *rec-code* (+ (- skip 4) k)) (ldb (byte 8 (* 8 k)) d)))))))
-           nil)))))
+                 ,@(rec-space-skip-patch-forms))))
+           nil))))
 
 (defmacro define-rec-wide-space (state)
   "STATE's memory, the wide space, for recompiled code (the file's header)"
@@ -280,15 +187,7 @@
       (error "define-rec-wide-space: ~S's memory is not the wide space (DEFMEM :space with no :slot): ~S"
              state m))
     `(progn
-       (defun rec-x86-space (form reg addr vvvv imm disp)
-         "form FORM with the memory operand [membase + ADDR + DISP]: the wide space's byte at the address
-          in register ADDR, which the plan masked to the space's bits, plus a 32-bit displacement (a
-          64-bit space's base and offset, isel's (:smem name :disp))"
-         (declare (type u32 form) (type u8 reg addr vvvv) (type u64 imm) (type (signed-byte 64) disp))
-         (rec-host-case
-           :x86-64 ((rec-emit-m form reg (rec-reg :membase) addr 1 disp vvvv imm))
-           :i386 ((error "rec-x86-space: no base of the wide space on IA-32 (host-code-run-wide is x86-64's)")))
-         nil)
+       ,(rec-space-wide-access-forms)
        (defun rec-space-store-check ()
          "after a native store into the wide space: its write hook, DEFMEM's, does nothing, so no call"
          (setq *rec-store-pending* 0)
