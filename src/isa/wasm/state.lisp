@@ -15,7 +15,8 @@
   (globals (make-array 256 :element-type 'v128 :initial-element 0) :type (simple-array v128 (256)))
   ;; Immediate fields: constant, index or offset, second index or memory, lane.
   (imm 0 :type v128) (index 0 :type u32) (lane 0 :type u8)
-  (pages 1 :type u32) (limit 1 :type u32)
+  ;; the linear memory: its first byte in guest memory (64 KiB aligned), its pages and the most it may grow to
+  (mem-base 0 :type u32) (pages 1 :type u32) (limit 1 :type u32)
   (epoch 0 :type u32)
   (data-base 0 :type u32) (data-size 0 :type u32)
   (elems (make-array 1024 :element-type 'u32 :initial-element 0) :type (simple-array u32 (1024)))

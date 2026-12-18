@@ -12,11 +12,11 @@
               (and (= kind 2) (> (+ src count) (wasm-data-size cpu))))
           (raise :bound)
           (dotimes (i count)
-            (let ((j (if (and (= kind 1) (> dst src)) (- count 1 i) i)))
-              (set-mem 8 (wrap 32 (+ dst j))
+            (let ((j (if (and (= kind 1) (> dst src)) (- count 1 i) i)) (base (wasm-mem-base cpu)))
+              (set-mem 8 (wrap 32 (+ base dst j))
                        (case kind
                          (0 (wrap 8 src))
-                         (1 (mem 8 (wrap 32 (+ src j))))
+                         (1 (mem 8 (wrap 32 (+ base src j))))
                          (t (mem 8 (wrap 32 (+ (wasm-data-base cpu) src j))))))))))))
 
 (defun wasm-grow (cpu delta)
@@ -25,17 +25,18 @@
     (let* ((old (wasm-pages cpu)) (new (+ old delta)))
       (if (or (> new (wasm-limit cpu)) (> new 65536)) #xffffffff
           (progn
-            (dotimes (i (ash delta 16)) (set-mem 8 (wrap 32 (+ (ash old 16) i)) 0))
+            (dotimes (i (ash delta 16)) (set-mem 8 (wrap 32 (+ (wasm-mem-base cpu) (ash old 16) i)) 0))
             (setf (wasm-pages cpu) (wrap 32 new))
             old)))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  ;; The current instance has a single memory. Check the full sum before
-  ;; truncating the address. Only atomics require natural alignment.
+  ;; The current instance has a single memory, at MEM-BASE in guest memory.
+  ;; Check the full sum before truncating the address. Only atomics require
+  ;; natural alignment (MEM-BASE is 64 KiB aligned).
   (defun wasm-access (bits atomic vars writep expr)
     (let ((size (floor bits 8)))
       `(effect ,vars ,@(when writep '(:void))
-         (let* ((address (+ (wrap 32 a) (wrap 64 (reg imm)))) (p (wrap 32 address)))
+         (let* ((address (+ (wrap 32 a) (wrap 64 (reg imm)))) (p (wrap 32 (+ (wasm-mem-base cpu) address))))
            (cond ((/= (reg idx) 0) (trap-value :instance))
                  ((> (+ address ,size) (ash (wasm-pages cpu) 16)) (trap-value :bound))
                  ,@(when atomic `(((/= (logand p ,(1- size)) 0) (trap-value :alignment))))

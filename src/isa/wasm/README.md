@@ -16,21 +16,25 @@ instruction word. The low byte of the word holds the opcode. The high
 32 bits hold the unsigned LEB128 suffix. The word width does not limit
 the size of an encoded instruction.
 
-`wasm-execute` applies one normalised instruction. `wasm-run` is a Lisp
+`wasm-execute` applies one normalised instruction. `wasm-fetch` reads
+one instruction from guest memory and binds its immediates as
+`wasm-read` and the reference runner do, in the static subset, for a
+runner in a kit (`src/sys/wasm/run.lisp`). `wasm-run` is a Lisp
 reference runner for validated expressions. It resolves labels and
-binds immediate fields. An instance has one 32-bit linear memory, one
+binds immediate fields. An instance has one 32-bit linear memory, at
+`mem-base` in guest memory (0 by default), one
 table, one data segment and one element segment. The caller supplies
 their limits and initial contents. The stack has 1024 slots. Locals,
 globals and type indices each have 256 entries. The 8192-slot heap
 uses exact type tags and one storage width per aggregate type. It
 does not reclaim objects or resolve declared subtype hierarchies.
 
-The module reader is `src/lib/wasmmod.lisp` and the store of instances `src/sys/wasm`. There is no validator,
-call stack or thread scheduler.
+The module reader is `src/lib/wasmmod.lisp` and the store of instances, with the runner that gives calls their
+frames, `src/sys/wasm`. There is no validator or thread scheduler.
 Calls, returns, throws and blocking waits give named exits. Indexed
 block signatures, non-empty catch tables and additional instances
 give an instance exit. Atomic effects assume serial execution with
 no other waiting agents. The model does not run concurrent modules.
 
-Run `ctest -R wasm` for the encoding, expression and C lowering tests.
+Run `ctest -R wasm` for the encoding, fetch, expression and C lowering tests.
 With regeneration on, this also compares the generated file byte for byte.
