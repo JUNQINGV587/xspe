@@ -812,12 +812,12 @@
                                (dolist (e expect)
                                  (unless (assoc (car e) state :test #'equal)
                                    (if (string= (car (car e)) (symbol-name gname))
-                                       ;; a GPR the instruction names itself, not by a field (A64's BL writes
-                                       ;; X30): not drawn, so the guest's CPU holds it as made, 0
+                                       ;; An implicit GPR (BL writes X30) starts at 0.
                                        (push (cons (car e) 0) state)
                                        (error "~A writes ~A ~D, which the samples do not hold (VERIFY-PLANS's SLOTS, FILES)"
                                               (insn-name insn) (car (car e)) (cdr (car e))))))
-                               ;; every sampled register: a target its plan's value, the rest as it was
+                               ;; Undo PUSH so ASSOC sees the latest write first when targets alias.
+                               (setq expect (nreverse expect))
                                (dolist (x state)
                                  (let* ((e (assoc (car x) expect :test #'equal))
                                         (dm (cdr (assoc (car (car x)) dead
