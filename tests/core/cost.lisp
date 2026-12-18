@@ -3,6 +3,15 @@
 
 (in-package :core)
 
+(dolist (row *cost-sem-kinds*)
+  (dolist (op (cdr row))
+    (unless (eq (cost-sem-op-kind (intern (symbol-name op) :keyword)) (car row))
+      (error "wrong cost class for ~S" op))))
+(let ((*cost-sem-kinds* '((:first +) (:second +))))
+  (unless (and (eq (cost-sem-op-kind :+) :first) (null (cost-sem-op-kind '-))
+               (null (cost-sem-op-kind 1)))
+    (error "cost lookup ignored the active operator table")))
+
 (let ((m (find-cost-model 'generic-cpu)))
   (format t "generic-cpu: ~(~a~) ~(~a~), median of ~{~a~^ ~}~%" (costm-isa m) (costm-role m)
           (getf (costm-props m) :ucas-median))

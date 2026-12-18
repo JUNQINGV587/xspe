@@ -192,10 +192,21 @@
      by their format. Others (WRAP, SEXT, REG, SET-REG, IF, WHEN, LET,
      fields) cost nothing of their own.")
 
+  (defun cost-sem-index (rows)
+    "Index operator names across packages. The first row naming an operator wins."
+    (let ((index (make-hash-table :test 'equal)))
+      (dolist (row rows index)
+        (dolist (op (cdr row))
+          (let ((name (symbol-name op)))
+            (unless (gethash name index) (setf (gethash name index) (car row))))))))
+
+  (defparameter *cost-sem-index* (cons *cost-sem-kinds* (cost-sem-index *cost-sem-kinds*)))
+
   (defun cost-sem-op-kind (op)
-    (and (symbolp op)
-         (car (find-if (lambda (row) (member (symbol-name op) (cdr row) :key #'symbol-name :test #'string=))
-                       *cost-sem-kinds*))))
+    (when (symbolp op)
+      (gethash (symbol-name op) (if (eq *cost-sem-kinds* (car *cost-sem-index*))
+                                    (cdr *cost-sem-index*)
+                                    (cost-sem-index *cost-sem-kinds*)))))
 
   (defun cost-sem-expand-p (op)
     "true when OP names a macro of an ISA's own package: the walker of
