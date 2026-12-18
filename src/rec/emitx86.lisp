@@ -2028,3 +2028,215 @@
   (defun rec-space-check-declare ()
     "the declarations of the store check's locals (none here)"
     nil))
+
+;;; ---- 128-bit vector and pool layer: vec.lisp's hooks for x86-64 and IA-32 ----------------------------------
+;;;
+;;; XMM move tiers (EVEX / VEX / SSE), context transfers, register copies, RIP-relative literal pool padding and
+;;; disp32 fixups, 64-bit spill slot transfers, plus x86-only opmask (k1..k7), EVEX-bounce (rec-vlow), :join
+;;; (rec-vjoin-in/out), and direct memory-operand pool/spill helpers (rec-x86-pool, rec-x86-spill).
+
+(defmacro rec-vform (name)
+  "the index of the x86-64 vector form NAME; on IA-32 0: its map has no XMM
+   register, so no vector alias or temporary exists and no plan holds a
+   128-bit value, and the code that would write the form never runs"
+  (if (rec-i386-p)
+      (progn name 0)
+      `(x86-form-index ',name)))
+
+(defparameter *rec-vmove-forms*
+  ;; unmasked, VMOVDQU64 loads the same 128 bits as VMOVDQU32, whose load form
+  ;; the generated AVX-512 table lacks
+  '((:evex (:load . vmovdqu64.xmm.xmm/m128) (:store . vmovdqu32.xmm/m128.xmm) (:mov . vmovdqa32.xmm.xmm/m128))
+    (:vex (:load . vmovdqu.xmm.xmm/m128) (:store . vmovdqu.xmm/m128.xmm) (:mov . vmovdqa.xmm.xmm/m128))
+    (:sse (:load . movdqu.xmm.xmm/m128) (:store . movdqu.xmm/m128.xmm) (:mov . movdqa.xmm.xmm/m128)))
+  "the x86-64 128-bit move forms, best first: EVEX (reaches xmm16..xmm31),
+   VEX, legacy SSE; a build takes the first tier whose forms its CPU runs")
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-vmove-form-name (kind)
+    "the name of the x86-64 128-bit move form for KIND (:load, :store, or :mov) on the build's host: of the
+     first tier of *REC-VMOVE-FORMS* whose forms the build loaded (a build without avx512vl.lisp has no EVEX
+     moves) and its CPU runs, each form's own :cpuid features (X86-FORM-HOST-P)"
+    (let* ((tier (find-if (lambda (row)
+                            (every (lambda (k) (let ((f (isa.x86::x86-form-named (cdr k))))
+                                                 (and f (isa.x86::x86-form-host-p f))))
+                                   (cdr row)))
+                          *rec-vmove-forms*))
+           (name (cdr (assoc kind (cdr tier)))))
+      (unless tier (error "rec-vmove-form: the build CPU runs none of *REC-VMOVE-FORMS*' tiers"))
+      (unless name (error "rec-vmove-form: ~S is not :load, :store or :mov" kind))
+      name))
+
+  (defun rec-vec-host-tables ()
+    "the x86 vector register split: (values scratch-list extra-alias-list) from the installed regmaps"
+    (let* ((scratch (mapcar #'host-reg-number (regmap-opt :vec-scratch)))
+           (aliases (remove-duplicates
+                     (loop for m in *rec-regmaps*
+                           append (mapcar #'host-reg-number (cdr (assoc :vec-alias (cdr m)))))
+                     :from-end t))
+           (aliases (remove-if (lambda (r) (member r scratch)) aliases)))
+      (values scratch aliases)))
+
+  (defun rec-vec-pool-insn-loads ()
+    "the reads of the 128-bit pool one guest instruction's code may hold on x86-64"
+    256)
+
+  (defun rec-vec-prefer-extra-p ()
+    "prefer low XMM scratch left free by the scratch peak before EVEX-only xmm16..xmm31 so VEX/SSE forms avoid
+     rec-vlow bounces and shorter encodings apply"
+    nil)
+
+  (defun rec-vec-host-extra-forms ()
+    "x86-specific vector, opmask, :join and pool helpers expanded inside vec.lisp after its state and rec-vtemp"
+    '((defun rec-vlow (r)
+        "if XMM register R is 16-31 (EVEX-only), copy it into a fresh < 16 XMM temporary;
+         otherwise return R unchanged"
+        (declare (type u8 r))
+        (if (< r 16)
+            r
+            (let ((low (rec-vtemp)))
+              (rec-vmov low r)
+              low)))
+
+      (defun rec-kpin (r)
+        (declare (type u8 r))
+        (when (< r 8) (setq *rec-kpinned* (logior *rec-kpinned* (ash 1 r))))
+        nil)
+
+      (defun rec-kunpin (r)
+        (declare (type u8 r))
+        (when (< r 8) (setq *rec-kpinned* (logand *rec-kpinned* (lognot (ash 1 r)))))
+        nil)
+
+      (defun rec-kpinned-p (r)
+        (declare (type u8 r))
+        (and (< r 8) (logbitp r *rec-kpinned*)))
+
+      (defun rec-ktemp ()
+        "an opmask temporary k1..k7 for the current guest instruction"
+        (let ((i 1))
+          (declare (type u8 i))
+          (loop (when (or (logbitp i *rec-kfree*) (>= i 7)) (return)) (setq i (+ i 1)))
+          (setq *rec-kfree* (logand *rec-kfree* (lognot (ash 1 i))))
+          i))
+
+      (defun rec-ktemp-free (r keep)
+        (declare (type u8 r keep))
+        (when (and (> r 0) (< r 8) (/= r keep) (not (rec-kpinned-p r)))
+          (setq *rec-kfree* (logior *rec-kfree* (ash 1 r))))
+        nil)
+
+      (defun rec-kdest (want rwin o1 o2)
+        (declare (type u8 want rwin o1 o2))
+        (let ((r (cond ((and (/= want +no-reg+)
+                             (or (= rwin +no-reg+) (= rwin want) (and (/= o1 want) (/= o2 want))))
+                        want)
+                       ((and (/= rwin +no-reg+) (not (rec-kpinned-p rwin)) (/= rwin o1) (/= rwin o2)) rwin)
+                       (t (rec-ktemp)))))
+          (when (and (/= rwin +no-reg+) (/= r rwin))
+            (rec-x86 (rec-vform kmovw.k.k/m16) r rwin 0 0))
+          r))
+
+      (defun rec-vjoin-in (g off)
+        "an XMM temporary holding the 128-bit register whose low 64 bits are guest GPR G and high 64 the state at OFF"
+        (declare (type u16 g) (type u32 off))
+        (let ((r (rec-vtemp)) (a (aref *rec-alias* g)))
+          (declare (type u8 r a))
+          (if (/= a +no-reg+)
+              (rec-x86 (rec-vform vmovq.xmm.r64/m64) r a 0 0)
+              (rec-x86-ctx (rec-vform vmovq.xmm.r64/m64) r (rec-gpr-off g)))
+          (rec-emit-m (rec-vform vpinsrq.xmm.xmm.r/m64.imm8) r (rec-reg :context) (rec-no-index) 1 off r 1)
+          r))
+
+      (defun rec-x86-pool (form reg hi lo vvvv imm imm-bytes)
+        "form FORM (with optional trailing immediate IMM of IMM-BYTES bytes) whose memory operand is
+         the 128-bit constant HI:LO in the block's 16-aligned pool: [rip + d]"
+        (declare (type u32 form) (type u8 reg vvvv imm-bytes) (type u64 hi lo imm))
+        ;; IA-32 has no rip-relative operand, and no plan of its reads the pool (rec-vform)
+        (rec-host-case
+          :x86-64 ((setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form reg 16 16 1 0 vvvv imm))))
+        (rec-pool-read hi lo imm-bytes))
+
+      (defun rec-vconst-emit (r hi lo)
+        "emit the RIP-relative pool load of 128-bit constant HI:LO into XMM register R"
+        (declare (type u8 r) (type u64 hi lo))
+        (rec-x86-pool (rec-vmove-form :load) r hi lo 0 0 0))
+
+      (defun rec-x86-spill (form reg slot vvvv imm)
+        "form FORM (with optional immediate IMM) with the memory operand spill slot SLOT,
+         where a pool value lies once REC-SPILL-CONST copied it"
+        (declare (type u32 form slot) (type u8 reg vvvv) (type u64 imm))
+        (rec-emit-m form reg (rec-reg :context) (rec-no-index) 1 (rec-spill-off slot) vvvv imm)
+        nil))))
+
+(defmacro rec-vmove-form (kind)
+  "the index of the x86-64 128-bit move form for KIND (:load, :store, or :mov)
+   on the build's host (*REC-VMOVE-FORMS*, REC-VMOVE-FORM-NAME; 0 on IA-32)"
+  (if (rec-i386-p)
+      (progn kind 0)
+      `(x86-form-index ',(rec-vmove-form-name kind))))
+
+(defun rec-vctx-load (r off)
+  "load 128-bit XMM register R from [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-x86-ctx (rec-vmove-form :load) r off)
+  nil)
+
+(defun rec-vctx-store (r off)
+  "store 128-bit XMM register R to [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-x86-ctx (rec-vmove-form :store) r off)
+  nil)
+
+(defun rec-vmov (dst src)
+  (declare (type u8 dst src))
+  (unless (= dst src)
+    (rec-x86 (rec-vmove-form :mov) dst src 0 0))
+  nil)
+
+(defun rec-vlow-want (want)
+  "where a form with no EVEX encoding may make the result REC-VDEST is asked to put in WANT: WANT when it
+   is below xmm16, else +no-reg+ (a temporary)"
+  (declare (type u8 want))
+  (if (< want 16) want +no-reg+))
+
+(defun rec-vjoin-out (g off r)
+  "the 128-bit register whose low 64 bits are guest GPR G and high 64 the state at OFF = XMM register R"
+  (declare (type u16 g) (type u32 off) (type u8 r))
+  (let ((a (aref *rec-alias* g)))
+    (declare (type u8 a))
+    (if (/= a +no-reg+)
+        (progn (rec-x86 (rec-vform vmovq.r64/m64.xmm) r a 0 0)
+               (setq *rec-dirty* (logior *rec-dirty* (ash 1 (rec-alias-slot a)))))
+        (rec-x86-ctx (rec-vform vmovq.r64/m64.xmm) r (rec-gpr-off g)))
+    (rec-emit-m (rec-vform vpextrq.r64/m64.xmm.imm8) r (rec-reg :context) (rec-no-index) 1 off 0 1))
+  nil)
+
+(defun rec-pool-pad ()
+  "pad *REC-CODE* with INT3 (#xCC) up to a 16-byte boundary before the block's constant pool"
+  (loop
+    (when (= (logand *rec-pos* 15) 0) (return))
+    (setf (aref *rec-code* *rec-pos*) #xCC)
+    (setq *rec-pos* (+ *rec-pos* 1)))
+  nil)
+
+(defun rec-pool-patch (at target ib)
+  "patch the RIP-relative disp32 at AT (followed by IB immediate bytes) to point to TARGET"
+  (declare (type u32 at target ib))
+  (let ((d (wrap 32 (- target (+ at 4 ib)))))
+    (declare (type u32 d))
+    (dotimes (b 4)
+      (setf (aref *rec-code* (+ at b)) (ldb (byte 8 (* 8 b)) d))))
+  nil)
+
+(defun rec-spill-gpr-store (r off)
+  "store 64-bit GPR R to spill slot at [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-x86-ctx (rec-glue :store 64) r off)
+  nil)
+
+(defun rec-spill-gpr-load (r off)
+  "load 64-bit GPR R from spill slot at [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-x86-ctx (rec-glue :load 64) r off)
+  nil)

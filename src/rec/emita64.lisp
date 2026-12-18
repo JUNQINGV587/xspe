@@ -1356,3 +1356,189 @@
   (defun rec-space-check-declare ()
     "the declarations of the store check's locals"
     '((declare (type u32 skip) (type u64 saved-dirty) (type u32 saved-vdirty)))))
+
+;;; ---- 128-bit NEON and scalar-FP layer: vec.lisp's hooks for A64 -------------------------------------------
+;;;
+;;; AAPCS64 makes V0..V7 and V16..V31 caller-saved (24 full 128-bit NEON registers), derived from the A64
+;;; description via HOST-VECTOR-SPLIT: 16 temporaries (V0..V7, V16..V23) and 8 extra aliases (V24..V31).
+;;; Every word comes from src/isa/a64 encodings via A64W / A64-FORM-WORD and proved glue forms; static 128-bit
+;;; constants live in the 16-byte-aligned literal pool loaded via PC-relative LDR Qt, #imm19.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *a64-gpr-to-v128-tile* nil)
+
+  (defun a64-gpr-to-v128-tile ()
+    "the proved A64 :gpr-to-v128 glue tile (FMOV Dd, Xn), cached on first macro expansion"
+    (or *a64-gpr-to-v128-tile*
+        (let ((p (isel:proved-glue-plan :gpr-to-v128 (isel::isel-host :a64) 64)))
+          (setq *a64-gpr-to-v128-tile* (isel::a64-tile-of (second p))))))
+
+  (defun a64-v128-load-check ()
+    "verify that A64's proved :v128-load glue plan uses the LDR Qt addressing family"
+    (let* ((p (isel:proved-glue-plan :v128-load (isel::isel-host :a64) 64))
+           (tl (isel::a64-tile-of (second p))))
+      (unless (eq (getf tl :insn) 'isa.a64::ldr-v-q-reg)
+        (error "emita64: unexpected :v128-load glue insn ~S" (getf tl :insn)))
+      (getf tl :insn)))
+
+  (defun rec-vec-host-tables ()
+    "the A64 NEON register split: (values scratch-list extra-alias-list) from HOST-VECTOR-SPLIT"
+    (multiple-value-bind (scratch wide alias) (host-vector-split :a64)
+      (declare (ignore wide))
+      (unless scratch (error "emita64.lisp: no V registers for A64's blocks (is src/isa/a64 loaded?)"))
+      (values scratch alias)))
+
+  (defun rec-vec-pool-insn-loads ()
+    "the reads of the 128-bit pool one guest instruction's code may hold on A64"
+    96)
+
+  (defun rec-vec-prefer-extra-p ()
+    "on A64 all 32 V registers share the same encoding width, so assign V24..V31 extra aliases first"
+    t)
+
+  (defun rec-vec-host-extra-forms ()
+    "A64-specific scalar-FP and literal-pool helpers expanded inside vec.lisp after rec-vtemp and rec-pool-read"
+    '((defun rec-fstate-in (off width)
+        "a V temporary loaded with the WIDTH-bit (32 or 64) scalar FP value at [context + OFF]"
+        (declare (type u32 off) (type u8 width))
+        (let ((r (rec-vtemp)))
+          (rec-a64-fctx width 1 r off)
+          r))
+
+      (defun rec-fconst-in (width v)
+        "a V temporary loaded with the WIDTH-bit (32 or 64) scalar FP constant bit pattern V"
+        (declare (type u8 width) (type u64 v))
+        (let ((r (rec-vtemp)))
+          (rec-mov-imm +a64-ip0+ (if (= width 32) (ldb (byte 32 0) v) v))
+          (rec-a64 (if (= width 32)
+                       (a64-fmov-word :g2f 32 r +a64-ip0+)
+                       (a64-fmov-word :g2f 64 r +a64-ip0+)))
+          r))
+
+      (defun rec-vconst-emit (r hi lo)
+        "emit PC-relative LDR Qt, #imm19 for 128-bit constant HI:LO into V register R and record its fixup"
+        (declare (type u8 r) (type u64 hi lo))
+        (rec-a64 (a64w ldr-lit-fpsimd :opc 2 :rt r :imm19 0))
+        (rec-pool-read hi lo 0)))))
+
+(defmacro a64-vmov-word (dst src)
+  "128-bit V-register copy (ORR Vd.16B, Vn.16B, Vn.16B) from the derived orr-advsimd-reg/q1 tile"
+  (a64-form-word (isel::a64-tile-of "orr-advsimd-reg/q1") dst (list src src)))
+
+(defmacro a64-gpr-to-v128-word (dst src)
+  "zero-extending 64-bit GPR -> Vd move from A64's proved :gpr-to-v128 glue plan (FMOV Dd, Xn)"
+  (a64-form-word (a64-gpr-to-v128-tile) dst (list src)))
+
+(defmacro a64-fmov-word (dir width dst src)
+  "scalar FP <-> GPR bit-exact move via the derived fmov-float-gen-* tiles"
+  (let ((op (ecase dir
+              (:g2f (if (= width 32) "fmov-float-gen-w2s/ft0" "fmov-float-gen-x2d/ft1"))
+              (:f2g (if (= width 32) "fmov-float-gen-s2w/ft0" "fmov-float-gen-d2x/ft1")))))
+    (a64-form-word (isel::a64-tile-of op) dst (list src))))
+
+(defun rec-a64-vctx (load r off)
+  "128-bit load (LOAD 1) or store of V register R at [context + OFF]: scaled LDR/STR Qt, [context, #off]
+   when 16-byte aligned and in imm12 range, else register-offset [context, X16]"
+  (declare (type u8 load r) (type u32 off))
+  (let ((c (rec-reg :context)))
+    (declare (type u8 c))
+    (if (and (= (logand off 15) 0) (< (ash off -4) 4096))
+        (rec-a64 (if (= load 1)
+                     (a64w ldr-v-q-uimm :size 0 :rt r :rn c :imm12 (ash off -4))
+                     (a64w str-v-q-uimm :size 0 :rt r :rn c :imm12 (ash off -4))))
+        (progn
+          (rec-mov-imm +a64-ip0+ off)
+          (rec-a64 (if (= load 1)
+                       (a64w ldr-v-q-reg :size 0 :rt r :rn c :rm +a64-ip0+ :option 3 :s 0)
+                       (a64w str-v-q-reg :size 0 :rt r :rn c :rm +a64-ip0+ :option 3 :s 0))))))
+  nil)
+
+(defun rec-a64-fctx (width load r off)
+  "32-bit or 64-bit scalar FP load (LOAD 1) or store of V register R at [context + OFF]"
+  (declare (type u8 width load r) (type u32 off))
+  (let* ((c (rec-reg :context))
+         (sz (if (= width 32) 2 3))
+         (align (if (= width 32) 3 7)))
+    (declare (type u8 c sz align))
+    (if (and (= (logand off align) 0) (< (ash off (- sz)) 4096))
+        (rec-a64 (if (= load 1)
+                     (a64w ldr-v-bhsd-uimm :size sz :rt r :rn c :imm12 (ash off (- sz)))
+                     (a64w str-v-bhsd-uimm :size sz :rt r :rn c :imm12 (ash off (- sz)))))
+        (progn
+          (rec-mov-imm +a64-ip0+ off)
+          (rec-a64 (if (= load 1)
+                       (a64w ldr-v-bhsd-reg :size sz :rt r :rn c :rm +a64-ip0+ :option 3 :s 0)
+                       (a64w str-v-bhsd-reg :size sz :rt r :rn c :rm +a64-ip0+ :option 3 :s 0))))))
+  nil)
+
+(defun rec-a64-vmem (load r addr)
+  "128-bit load (LOAD 1) or store of V register R at flat guest memory [membase, Waddr, UXTW]"
+  (declare (type u8 load r addr))
+  (rec-a64 (if (= load 1)
+               (a64w ldr-v-q-reg :size 0 :rt r :rn (rec-reg :membase) :rm addr :option 2 :s 0)
+               (a64w str-v-q-reg :size 0 :rt r :rn (rec-reg :membase) :rm addr :option 2 :s 0)))
+  nil)
+
+(defun rec-vctx-load (r off)
+  "load 128-bit V register R from [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-a64-vctx 1 r off))
+
+(defun rec-vctx-store (r off)
+  "store 128-bit V register R to [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-a64-vctx 0 r off))
+
+(defun rec-vmov (dst src)
+  "128-bit V-register copy Vdst = Vsrc via ORR Vd.16B, Vn.16B, Vn.16B"
+  (declare (type u8 dst src))
+  (unless (= dst src)
+    (rec-a64 (a64-vmov-word dst src)))
+  nil)
+
+(defun rec-g2v (dst src)
+  "zero-extending 64-bit GPR -> V-register move via proved :gpr-to-v128 glue (FMOV Dd, Xn)"
+  (declare (type u8 dst src))
+  (rec-a64 (a64-gpr-to-v128-word dst src))
+  nil)
+
+(defun rec-g2f (width dst src)
+  "GPR -> scalar FP V-register bit-exact move (FMOV Sd, Wn / FMOV Dd, Xn)"
+  (declare (type u8 width dst src))
+  (rec-a64 (if (= width 32) (a64-fmov-word :g2f 32 dst src) (a64-fmov-word :g2f 64 dst src)))
+  nil)
+
+(defun rec-f2g (width dst src)
+  "scalar FP V-register -> GPR bit-exact move (FMOV Wd, Sn / FMOV Xd, Dn)"
+  (declare (type u8 width dst src))
+  (rec-a64 (if (= width 32) (a64-fmov-word :f2g 32 dst src) (a64-fmov-word :f2g 64 dst src)))
+  nil)
+
+(defun rec-pool-pad ()
+  "pad *REC-CODE* with A64 NOP up to a 16-byte boundary before the block's literal pool"
+  (loop
+    (when (= (logand *rec-pos* 15) 0) (return))
+    (rec-a64 (a64w hint :crm 0 :op2 0)))
+  nil)
+
+(defun rec-pool-patch (at target ib)
+  "patch the LDR Qt, #imm19 instruction at AT to point to TARGET"
+  (declare (type u32 at target ib) (ignore ib))
+  (let ((d (ash (wrap 21 (- target at)) -2))
+        (w (logior (aref *rec-code* at) (ash (aref *rec-code* (+ at 1)) 8)
+                   (ash (aref *rec-code* (+ at 2)) 16) (ash (aref *rec-code* (+ at 3)) 24))))
+    (declare (type u64 d w))
+    (setq w (logior (logand w #xFF00001F) (ash (logand d #x7FFFF) 5)))
+    (dotimes (b 4)
+      (setf (aref *rec-code* (+ at b)) (ldb (byte 8 (* 8 b)) w))))
+  nil)
+
+(defun rec-spill-gpr-store (r off)
+  "store 64-bit GPR R to spill slot at [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-a64-ctx 8 0 r off))
+
+(defun rec-spill-gpr-load (r off)
+  "load 64-bit GPR R from spill slot at [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-a64-ctx 8 1 r off))

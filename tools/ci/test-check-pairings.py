@@ -196,13 +196,26 @@ def main():
             'host layers emitting x86 and a64 forms pass',
             {
                 'src/rec/emitx86.lisp': '(in-package :rec)\n(rec-x86 (rec-form mov.r64.imm64) 0 0 0 0)\n',
-                'src/rec/vec.lisp': '(in-package :rec)\n(rec-x86 (rec-form vmovdqu.xmm.xmm/m128) 0 0 0 0)\n',
                 'src/rec/emita64.lisp': '(in-package :rec)\n(rec-a64 (a64w add-addsub-imm-64 :rd 0))\n',
                 'src/isel/x86.lisp': '(in-package :isel)\n(defparameter *op* \'mov.r64.imm64)\n',
                 'src/isel/host-x86.lisp': '(in-package :isel)\n(defparameter *op* \'cmp.r/m32.imm32)\n',
                 'src/isel/grvx64.lisp': '(in-package :isel)\n(defparameter *op* \'vsubps.ymm.ymm.ymm/m256)\n',
             },
             '',
+        ),
+        expect_case(
+            'host-neutral vec.lisp emitting x86 forms fails',
+            {
+                'src/rec/vec.lisp': '(in-package :rec)\n(rec-x86 (rec-form vmovdqu.xmm.xmm/m128) 0 0 0 0)\n',
+            },
+            'src/rec/vec.lisp:2: non-host-layer file in src/rec/ directly emits x86 instructions',
+        ),
+        expect_case(
+            'retired per-host vec<arch> file emitting a64 forms fails',
+            {
+                'src/rec/veca64.lisp': '(in-package :rec)\n(rec-a64 (a64w add-addsub-imm-64 :rd 0))\n',
+            },
+            'src/rec/veca64.lisp:2: non-host-layer file in src/rec/ directly emits a64 instructions',
         ),
         expect_case(
             'retired per-host aot<arch> file emitting x86 forms fails',

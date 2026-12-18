@@ -49,7 +49,7 @@ plan calls the interpreter. So coverage only changes speed, never results.
 | `regmap.lisp` | the register map mechanism: `define-regmap` installs a guest's table, `define-auto-regmap` derives one purely from core/ISA declarations, checks shared roles at build time, and makes the run-time tables; `guest-context`, what the emitter reads of a guest from its declarations |
 | `hosts.lisp` | the code cache as host interfaces (`host-code-reset`, `host-code-commit`) |
 | `emit.lisp` | placing guest registers in host registers; trampolines; interpreter calls |
-| `vec.lisp`, `veca64.lisp` | 128-bit and scalar-FP operands: XMM / NEON V temporaries, hot vector aliases, and the block's constant pool |
+| `vec.lisp` | 128-bit and scalar-FP operands on the hosts with 128-bit registers (x86, A64): vector temporaries, hot vector aliases, spill slots, and the block's constant pool, from the host layer's hooks |
 | `space.lisp` | a guest's declared memory space on the hosts with 128-bit registers (x86, A64): its accesses, its write hook after a store, from the host layer's hooks |
 | `gen.lisp` | `gen-emitter`: a run-time emitter from an isel plan |
 | `block.lisp` | the block table, keyed by address and mode; the translator of a guest that gives block.lisp's hooks |
@@ -325,7 +325,7 @@ form names, and a guest whose GPRs are 128-bit vectors gets the registers only t
 aliases. The vector lists come from the host ISA's description, not from the layer: its register file's units
 (`regs-units`, `src/core/regs.lisp`), the width of each encoding's register field (`defreach`: x86's REX and VEX 4
 bits, EVEX 5, with AVX-512VL in the host's model; A64's 5) and the ABI's `:callee-saved-bits` (AAPCS64's D8-D15),
-in `host-vector-split`. On A64 the same facts give `veca64.lisp`'s V0-V7 and V16-V23 scratch and V24-V31
+in `host-vector-split`. On A64 the same facts give `vec.lisp`'s V0-V7 and V16-V23 scratch and V24-V31
 aliases. On x86-64 this is the table above. A pair constrains a role with its reason: `(:hard role (register ...)
 reason)` gives its registers (a pin, written `(role (register ...) reason)` in `:pins` before), and `(:prefer
 role (register ...) weight reason)` adds a finite weight to a register in a role of several registers, the rule's
@@ -384,7 +384,7 @@ registers could all stay in registers; A64 has 32. The steps that follow, each o
      weighed out (weight 0) `rec_bytes_ppu`, `rec_bytes_spu`, `rec_bytes_vu1`, `rec_plans` are byte-identical;
      then the packed run's speed by `xspe-profile`.
 3. **Retire the fixed vector maps.** `:vec-scratch` and `:vec-alias` of a derived map, `host-vector-split`,
-   `veca64.lisp`'s `+rec-nvscratch+` and `*rec-valias-extra*`, the A32 pair's pins and VU1's `:gpr-alias nil`
+   `vec.lisp`'s `+rec-nvscratch+` and `*rec-valias-extra*`, the A32 pair's pins and VU1's `:gpr-alias nil`
    become the solver's output or `(:hard ...)`/`(:prefer ...)` constraints with their reasons. `rec_regmapderive`
    and `rec_slots` then print the solver's homes.
 
@@ -1539,13 +1539,13 @@ Status: active bring-up. An Android build (`XSPE_PLATFORM=android`, `XSPE_HOST=a
 | Part | Where |
 |---|---|
 | the host layer split from the neutral emitter: each host writes its own forms, the rest is shared | `emit.lisp` + `emitx86.lisp` / `emita64.lisp`, `gen.lisp` + `genx86.lisp` / `gena64.lisp` (`files.cmake`) |
-| 128-bit NEON and scalar-FP runtime layer: 16 caller-saved scratch V registers (`V0-V7`, `V16-V23`), 8 extra caller-saved V aliases (`V24-V31`, zero prologue/epilogue SIMD saves), proved glue moves (`orr-advsimd-reg/q1`, `:gpr-to-v128`), and PC-relative 128-bit literal pool (`LDR Qt, #imm19`, flushed 16-byte aligned by `rec-pool-flush`) | `veca64.lisp`, `gena64.lisp` |
+| 128-bit NEON and scalar-FP runtime layer: 16 caller-saved scratch V registers (`V0-V7`, `V16-V23`), 8 extra caller-saved V aliases (`V24-V31`, zero prologue/epilogue SIMD saves), proved glue moves (`orr-advsimd-reg/q1`, `:gpr-to-v128`), and PC-relative 128-bit literal pool (`LDR Qt, #imm19`, flushed 16-byte aligned by `rec-pool-flush`) | `vec.lisp` (its A64 hooks in `emita64.lisp`), `gena64.lisp` |
 | declared secondary-space accesses and write-filter hook (`rec-a64-space`, `rec-space-store-check`) for the SPU's 256 KiB local store | `space.lisp` (its A64 forms) |
 | the tiles: scalar integer, scalar FP and 128-bit NEON encodings derived directly from `src/isa/a64` (`guest-writes`) with no hand-authored mnemonic tables | `src/isel/a64.lisp`, `src/isel/a64vec.lisp` |
 | comparisons: scalar integer CMP/TST + CSET/CSEL (`cc-candidates`) and scalar FP FCMP + CSET/FCSEL (`a64-fcmp-tiles`) | `a64-cc-tiles`, `a64-fcmp-tiles` |
 | memory: `[membase, Waddr, UXTW]` flat 8-to-128-bit loads/stores and `[context + slot + addr]` secondary-space loads/stores | `a64-memory-tiles`, `a64-smem-tiles`, `rec-a64-mem`, `rec-a64-vmem`, `rec-a64-space` |
 | the block: AAPCS64, the ten callee-saved GPRs saved, guest memory in X19, the state in X20, hot PPU GPRs in X21-X28, temporaries X8-X15 and X1-X7; X16 and X17 the emitter's, X18 the platform's | `regmap.lisp` (`define-auto-regmap`), `emita64.lisp` |
-| every word from `isa/a64`'s encodings (`a64w`, `a64-form-word`), branches and literal loads patched once their targets are known | `emita64.lisp`, `veca64.lisp` |
+| every word from `isa/a64`'s encodings (`a64w`, `a64-form-word`), branches and literal loads patched once their targets are known | `emita64.lisp`, `vec.lisp` |
 | links as on x86-64: the chain record at `[sp, #96]`, both single-cell address blocks (PPU) and per-instance epoch-checked local-code cells (SPU, `*rec-cell-per-inst*`) | `emita64.lisp`, `rec-emit-link`; `ppc.lisp`, `spu.lisp` |
 
 The A64 host uses the scalar state, call and block exit definitions in `emit.lisp` (with `rec-pool-flush` emitting

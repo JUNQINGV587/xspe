@@ -1,8 +1,8 @@
 ;;;; gena64.lisp - emitters made from isel plans, at build time: the A64 scalar, FP and NEON forms of a plan.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The host layer of gen.lisp for A64 (src/isel/a64.lisp + a64vec.lisp tiles, emita64.lisp + veca64.lisp +
-;;;; spacea64.lisp runtime). A plan node is (:op op rkind okinds child...) or (:leaf x) or (:static test a b):
+;;;; The host layer of gen.lisp for A64 (src/isel/a64.lisp + a64vec.lisp tiles, emita64.lisp + vec.lisp +
+;;;; space.lisp runtime). A plan node is (:op op rkind okinds child...) or (:leaf x) or (:static test a b):
 ;;;;
 ;;;;   a form       its encoding (:insn), fixed fields (:fixed, :bits), operand fields (:fields), repeated
 ;;;;                fields (:same) and immediate expressions (:exprs); three-address into Rd (GPR for :i64,
@@ -11,7 +11,7 @@
 ;;;;   comparison   (:cc producer width cond imm consumer) for scalar integers and (:fcc fmt cond consumer)
 ;;;;                for scalar FP (FCMP + CSET/FCSEL)
 ;;;;   memory       (:mem :load/:store/:store-whole/:store-swap w) on flat [membase, Waddr, UXTW] (8..128 bits)
-;;;;                and (:smem :load/:store w) on a declared secondary space (spacea64.lisp)
+;;;;                and (:smem :load/:store w) on a declared secondary space (space.lisp)
 ;;;;   7-bit shift  (:shift7 :left/:right) via REC-A64-SHIFT7
 ;;;;
 ;;;; Shared subplans (gen.lisp's VARIANT-SHARE) are computed once and pinned in their GPR or V register until

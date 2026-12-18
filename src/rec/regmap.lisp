@@ -141,7 +141,7 @@
   ;;     encoding names; :vec-alias, for a guest whose GPRs are vectors (128 bits), those only the widest
   ;;     names (the layer's :alias :wide: x86-64's xmm16-xmm31 with AVX-512VL). A layer whose every encoding
   ;;     names them all (:alias :top: A64) keeps its top *REGMAP-ALIAS-MOST* as the vector aliases
-  ;;     (HOST-VECTOR-SPLIT); its blocks keep them for any guest (veca64.lisp), so its maps name neither
+  ;;     (HOST-VECTOR-SPLIT); its blocks keep them for any guest (vec.lisp), so its maps name neither
   ;;
   ;; A pair constrains the rule's roles (REGMAP-CONSTRAIN), each constraint with its reason:
   ;;
