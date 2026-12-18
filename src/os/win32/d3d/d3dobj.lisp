@@ -159,7 +159,7 @@
 ; xspe's own: the active dx12 model's feature level (src/isa/dx12/model/fl12_0.lisp), read at build time
 (defmacro d3-model-level ()
   "the feature level of the active dx12 model (src/isa/dx12/model: :feature-level), read at build time"
-  (model-prop (isa-model 'dx12) :feature-level))
+  (model-prop (isa-model 'isa.dx12::dx12) :feature-level))
 
 ; xspe's own refusal: the Xbox bridge's xd3-refuse (xd3d12.lisp), the same behaviour; no Wine form
 (defmacro d3-refuse (idx text value)
@@ -350,12 +350,12 @@
 ; xspe's own reset of the bridge (nt/dispatch.lisp calls it at a boot)
 (defun d3-reset ()
   "the bridge's state cleared at a boot: the refusals, the objects (their memory is reset with the title's), the reference
-   state and the swap chain. Called by the dispatch's reset (nt/dispatch.lisp)."
+   and the swap chain (the reference and abstract states are made once). Called by the dispatch's reset (nt/dispatch.lisp)."
   (dotimes (i +d3-nref+) (setf (aref *d3-refused* i) 0 (aref *d3-said* i) 0))
   (dotimes (k +d3-kinds+) (setf (aref *d3-vts* k) 0))
   (dotimes (i 16) (setf (aref *d3-bufh* i) 0 (aref *d3-bufobj* i) 0))
   (setq *d3-chunk-next* 0 *d3-chunk-end* 0 *d3-dev* 0 *d3-ndev* 0 *d3-adapter* 0 *d3-nq* 0 *d3-nl* 0
-        *d3-sc* 0 *d3-sc-d1* 0 *d3-sc-hwnd* 0 *d3-sc-idx* 0 *d3-sc-windowed* 1 *d3-presents* 0 *d3-shown* 0
-        *d3-dx12* (isa.dx12::make-dx12-state)
-        *d3-gfx* (make-gfx))
+        *d3-sc* 0 *d3-sc-d1* 0 *d3-sc-hwnd* 0 *d3-sc-idx* 0 *d3-sc-windowed* 1 *d3-presents* 0 *d3-shown* 0)
+  ;; the reference state (*d3-dx12*) and the abstract state (*d3-gfx*) are made once, at load, as the Xbox bridge's
+  ;; (src/os/xbox/hle/xd3d12.lisp): a boot is once a process, and a structure is not made at run time
   nil)

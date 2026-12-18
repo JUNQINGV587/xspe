@@ -25,7 +25,7 @@
 ;;;; the host's file name for the overrides.
 ;;;;
 ;;;; Overrides: a DLL in a directory of --dll-dir (a list split by ":") whose name --dll-override
-;;;; selects ("all", the default, or names split by ","), is loaded as a module (mapped,
+;;;; selects ("all", the default, or names split by ","; "-NAME" keeps one virtual), is loaded as a module (mapped,
 ;;;; relocated, its own imports loaded and bound, its DllMain run): it takes the place of the
 ;;;; virtual DLL of its name for every import, GetProcAddress and forward (a loaded module is
 ;;;; found first, pe.lisp's BIND-IMPORT). Then the virtual DLLs, then the program's directory.

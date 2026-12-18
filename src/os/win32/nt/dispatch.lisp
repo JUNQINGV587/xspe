@@ -17,6 +17,7 @@
   (pipe-reset)
   (wnd-reset)
   (msg-reset)
+  (d3-reset)
   nil)
 
 (define-win32-dispatch)

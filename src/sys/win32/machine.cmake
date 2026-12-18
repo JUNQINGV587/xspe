@@ -12,12 +12,23 @@
 set(XSPE_MACHINE_NAME "Windows programs")
 set(XSPE_MACHINE_MAKER "Microsoft")
 set(XSPE_MACHINE_KIND program)
-set(XSPE_GUESTS x86)
+# Direct3D 12 is a guest too (src/isa/dx12): a program's d3d12.dll and dxgi.dll calls are virtual
+# (src/os/win32/d3d, with --dll-override all,-d3d12.dll,-dxgi.dll when Wine's DLLs are loaded) and change the
+# abstract graphics state, which the presenter draws (src/sys/win32/w32gfx: the frame hooks, by GPU host)
+set(XSPE_GUESTS x86 dx12)
+# the Direct3D 12 model: a base one, a feature level of Windows' D3D12 (model/fl12_0, fl12_1, fl12_2), never the
+# Xbox's D3D12.X (xs12); src/isa/dx12/files.cmake reads it from the cache
+if(NOT DEFINED CACHE{XSPE_DX12_MODEL})
+    set(XSPE_DX12_MODEL fl12_0 CACHE STRING "Direct3D 12 model: src/isa/dx12/model/<model>.lisp")
+endif()
+if(XSPE_DX12_MODEL STREQUAL "xs12")
+    message(FATAL_ERROR "XSPE_DX12_MODEL=xs12 is the Xbox's D3D12.X: a Windows program has a base model (fl12_0, fl12_1, fl12_2)")
+endif()
 set(XSPE_MACHINE_BASE sys/x64)
 set(XSPE_X64_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
 set(XSPE_MACHINE_MODES hle)
-set(XSPE_MACHINE_AREAS os/win32 os/win32/nt)
-set(XSPE_MACHINE_HLE_AREAS os/win32 os/win32/nt)
+set(XSPE_MACHINE_AREAS os/win32 os/win32/d3d os/win32/nt sys/win32/w32gfx)
+set(XSPE_MACHINE_HLE_AREAS os/win32 os/win32/d3d os/win32/nt sys/win32/w32gfx)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
 # the calling convention its programs are compiled to (src/core/abi.lisp): Microsoft x64
 set(XSPE_MACHINE_ABI win64)

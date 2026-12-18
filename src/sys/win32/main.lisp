@@ -17,7 +17,7 @@
   (:path "--dll-dir" os.win32::*opt-dll-dir* "DIRS"
          "directories of real PE32+ DLLs (split by \":\") that take the place of the virtual DLLs of their names")
   (:path "--dll-override" os.win32::*opt-dll-override* "NAMES"
-         "the DLLs --dll-dir overrides: \"all\" (the default) or file names split by \",\" (kernel32.dll,ucrtbase.dll)")
+         "the DLLs --dll-dir overrides: \"all\" (the default) or file names split by \",\" (kernel32.dll,ucrtbase.dll); a name \"-NAME\" keeps that DLL virtual (all,-d3d12.dll,-dxgi.dll)")
   (:path "--nls-dir" os.win32::*opt-nls-dir* "DIR"
          "the directory of Wine's .nls files (share/wine/nls), read by NtInitializeNlsFiles and NtGetNlsSectionPtr"))
 

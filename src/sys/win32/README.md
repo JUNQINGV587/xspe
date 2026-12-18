@@ -86,7 +86,8 @@ GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId.
 ## DLL override (written, not yet run)
 
 A DLL in a directory of `--dll-dir DIR[:DIR...]` that `--dll-override` selects (`all`, the
-default, or file names split by `,`) is loaded as a module: mapped, relocated, its own imports
+default, or file names split by `,`; a name `-NAME` keeps that DLL virtual, as
+`all,-d3d12.dll,-dxgi.dll` keeps Direct3D 12 on the kit's `dx12` guest) is loaded as a module: mapped, relocated, its own imports
 loaded and bound, its TLS and DllMain run. It takes the place of the virtual DLL of its name: a
 loaded module is found first for every import and forward (pe.lisp's BIND-IMPORT, nt/process.lisp's
 EXPORT-FORWARD). An export the real module does not have falls back to the virtual DLL's function

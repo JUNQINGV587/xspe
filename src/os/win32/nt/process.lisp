@@ -68,19 +68,21 @@
 
 (defun override-p (name len)
   "the DLL file NAME (LEN bytes) is overridden: there is a --dll-dir, and --dll-override is absent, \"all\",
-   or names it among its names split by \",\" (case ignored)"
+   or names it among its names split by \",\" (case ignored), and no name \"-NAME\" among them keeps it virtual"
   (declare (type u32 name len))
   (cond ((= *opt-dll-dir* #xFFFFFFFF) nil)
         ((= *opt-dll-override* #xFFFFFFFF) t)
-        (t (let ((buf (+ +buf-base+ #x8000)) (k 0) (hit 0) (more 1) (h (dll-hash name len)))
-             (declare (type u32 k) (type u8 hit more))
-             (loop while (and (= more 1) (= hit 0))
+        (t (let ((buf (+ +buf-base+ #x8000)) (k 0) (hit 0) (out 0) (more 1) (h (dll-hash name len)))
+             (declare (type u32 k) (type u8 hit out more))
+             (loop while (= more 1)
                    do (let ((n (arg-item *opt-dll-override* k 44 buf)))
                         (cond ((< n 0) (setq more 0))
                               ((and (= n 3) (lower-prefix-p buf 3 "all")) (setq hit 1))
+                              ((and (> n 1) (= (mem-read 8 buf) 45) (= (dll-hash (+ buf 1) (wrap 32 (- n 1))) h))
+                               (setq out 1))
                               ((= (dll-hash buf (wrap 32 n)) h) (setq hit 1)))
                         (setq k (+ k 1))))
-             (= hit 1)))))
+             (and (= hit 1) (= out 0))))))
 
 (defun load-dll (name len)
   "the DLL file NAME (LEN bytes, lower case) loaded from an override directory when it is overridden, else,
