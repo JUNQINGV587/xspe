@@ -296,6 +296,41 @@
                                   v)))))))
         (walk plan kind))))
 
+  (defun plan-slots (plan &optional (kind :i64) (v128-p t))
+    "the state slot names a plan (a value of KIND) reads at :v128 (V128-P true) or non-:v128 (V128-P nil)"
+    (let ((memo (make-hash-table :test 'eq)))
+      (labels ((walk (p k)
+                 (cond ((or (null p) (eq (car p) :call)) nil)
+                       ((eq (car p) :leaf)
+                        (let ((x (second p)))
+                          (when (and (if v128-p (eq k :v128) (not (eq k :v128)))
+                                     (consp x) (eq (car x) :slot) (symbolp (second x)))
+                            (list (second x)))))
+                       (t (let ((hit (assoc k (gethash p memo))))
+                            (if hit
+                                (cdr hit)
+                                (let ((v (if (eq (car p) :static)
+                                             (remove-duplicates (append (walk (third p) k) (walk (fourth p) k)))
+                                             (remove-duplicates
+                                              (loop for c in (cddddr p) for ck in (fourth p) append (walk c ck))))))
+                                  (push (cons k v) (gethash p memo))
+                                  v)))))))
+        (walk plan kind))))
+
+  (defun v128-state-slot-base (slot)
+    "if SLOT (or a limb NAME-0 / NAME-1 of one) refers to a 128-bit state slot of *PROVE-ISA*,
+     return that 128-bit slot's symbol, else nil"
+    (when (and isel::*prove-isa* (symbolp slot))
+      (let* ((slots (isel::guest-slots isel::*prove-isa*))
+             (name (symbol-name slot))
+             (direct (assoc name slots :key #'symbol-name :test #'string=)))
+        (cond ((and direct (= (cdr direct) 128)) (car direct))
+              (t (let ((dash (position #\- name :from-end t)))
+                   (when (and dash (> dash 0) (< (1+ dash) (length name))
+                              (every #'digit-char-p (subseq name (1+ dash))))
+                     (let ((base (assoc (subseq name 0 dash) slots :key #'symbol-name :test #'string=)))
+                       (when (and base (= (cdr base) 128)) (car base))))))))))
+
   (defun plan-temps-1 (plan kind class memo)
     "-> the most scratch registers of CLASS PLAN (a value of KIND) holds at once,
      and how many its result holds (0 or 1), memoized in MEMO"
@@ -1271,9 +1306,15 @@
                    (unless (eq same t)
                      (multiple-value-bind (forms root vs)
                          (gen-plan plan kind
-                                   (if single
-                                       (if (eq kind :v128) `(rec-vec-want ,(second target)) `(rec-gpr-want ,(second target)))
-                                       255)
+                                   (cond (single
+                                          (if (eq kind :v128) `(rec-vec-want ,(second target)) `(rec-gpr-want ,(second target))))
+                                         ((and (not trap) (not calls) (not no-commit) (not same)
+                                               (eq kind :v128) (eq (car target) :slot)
+                                               (not (member (second target)
+                                                            (writes-slot-reads (remove w order :test #'eq))
+                                                            :test #'eq)))
+                                          `(rec-vslot-want (rec-state-off ,(second target))))
+                                         (t 255))
                                    share
                                    ;; a write left out under a static test: what it computes is not there for the others
                                    (and same (list (list plan :same))))
@@ -1298,7 +1339,7 @@
                                     (if (eq kind :v128)
                                         (case (car target)
                                           (:gpr `((rec-vec-out ,(second target) ,root)))
-                                          (:slot `((rec-vstate-out (rec-state-off ,(second target)) ,root)))
+                                          (:slot `((rec-vslot-out (rec-state-off ,(second target)) ,root)))
                                           (:rf (let ((hi (gen-join (second target))))
                                                  (if hi
                                                      `((rec-vjoin-out ,(third target) (rec-file-off ,hi ,(third target)) ,root))
@@ -1381,7 +1422,28 @@
                        (loop for w in writes
                              when (and (eq (caar w) :gpr) (eq (plan-kind (car w) (cdr w)) :v128))
                                collect (second (car w)))))
-             (vgprs (remove-duplicates (append vwrites vreads))))
+             (vgprs (remove-duplicates (append vwrites vreads)))
+             (vslot-reads (remove-duplicates
+                           (mapcan (lambda (w) (plan-slots (cdr w) (plan-kind (car w) (cdr w)) t)) writes)))
+             (vslot-writes (remove-duplicates
+                            (loop for w in writes
+                                  when (and (eq (caar w) :slot) (eq (plan-kind (car w) (cdr w)) :v128))
+                                    collect (second (car w)))))
+             (vslot-cond-writes (remove-duplicates
+                                 (loop for w in writes
+                                       when (and (eq (caar w) :slot) (eq (plan-kind (car w) (cdr w)) :v128)
+                                                 (plan-same (cdr w) (car w)))
+                                         collect (second (car w)))))
+             (vslots (remove-duplicates (append vslot-writes vslot-reads)))
+             (vslot-bans (remove-duplicates
+                          (remove nil
+                                  (mapcar #'v128-state-slot-base
+                                          (append
+                                           (mapcan (lambda (w) (plan-slots (cdr w) (plan-kind (car w) (cdr w)) nil)) writes)
+                                           (loop for w in writes
+                                                 when (or (and (eq (caar w) :slot) (not (eq (plan-kind (car w) (cdr w)) :v128)))
+                                                          (eq (caar w) :field))
+                                                   collect (second (car w)))))))))
         ;; a variant with no store: the test after its last plan
         (when (and trap (not trap-tested))
           (push `(setq ,slow (rec-trap-check ,trap-root)) emit))
@@ -1423,7 +1485,15 @@
                   ,@(if (or trap calls)
                         (mapcar (lambda (g) `(rec-vread ,g)) vgprs)
                         (append (mapcar (lambda (g) `(rec-vread ,g)) vreads)
-                                (mapcar (lambda (g) `(rec-vwrite ,g)) vwrites))))
+                                (mapcar (lambda (g) `(rec-vwrite ,g)) vwrites)))
+                  ,@(mapcar (lambda (s) `(rec-vslot-count (rec-state-off ,s))) vslots)
+                  ,@(if (or trap calls)
+                        (mapcar (lambda (s) `(rec-vslot-read (rec-state-off ,s))) vslots)
+                        (append (mapcar (lambda (s) `(rec-vslot-read (rec-state-off ,s)))
+                                        (remove-duplicates (append vslot-reads vslot-cond-writes)))
+                                (mapcar (lambda (s) `(rec-vslot-write (rec-state-off ,s)))
+                                        (set-difference vslot-writes vslot-cond-writes))))
+                  ,@(mapcar (lambda (s) `(rec-vslot-ban (rec-state-off ,s))) vslot-bans))
                 vars))))
 
   (defun cc-root-p (plan)

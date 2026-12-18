@@ -62,4 +62,5 @@ A8C77BFD
 D65F03C0
 A64 tiles priced as written: 1700, not checked: 131
 A64 tied V tiles with the operand in a live alias, priced as written with one copy of 377 units: 87
+A64 vslot aliasing: read-first, write-first, and banned checks ok
 [exit 0]
