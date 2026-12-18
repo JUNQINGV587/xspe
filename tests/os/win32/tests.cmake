@@ -23,3 +23,10 @@ add_test(NAME win32_except COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win3
          ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/types.lisp
          ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/os/win32/nt/except.lisp ${CMAKE_CURRENT_LIST_DIR}/except.lisp)
 set_tests_properties(win32_except PROPERTIES PASS_REGULAR_EXPRESSION "PASS: exceptions" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_vdll: the virtual DLLs' image tables (nt/vdll.lisp): names in byte order, each export's thunk the dispatch's
+add_test(NAME win32_vdll COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/types.lisp ${win32_decls_in}
+         ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp
+         ${PROJECT_SOURCE_DIR}/src/sys/x64/pe.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/dlls.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vdll.lisp ${CMAKE_CURRENT_LIST_DIR}/vdll.lisp)
+set_tests_properties(win32_vdll PROPERTIES PASS_REGULAR_EXPRESSION "PASS: virtual DLL images" FAIL_REGULAR_EXPRESSION "FAIL:")

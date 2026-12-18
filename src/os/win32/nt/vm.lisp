@@ -963,7 +963,8 @@
                                (vm-section-publish out access 2 base want fsize +vm-none+ flags protect)))))))))))
 
 (defun vm-image-section (out access path n flags protect)
-  "an image section of the file at PATH: the module of its file name, or a new one loaded"
+  "an image section of the file at PATH: the module of its file name, or a virtual DLL's image (vdll.lisp), or
+   a new one loaded"
   (declare (type u64 out access) (type u32 path n flags protect))
   (let* ((s (vm-basename path n))
          (m (module-of-key (dll-hash (+ path s) (- n s)))))
@@ -971,6 +972,14 @@
     (cond ((>= m 0)
            (vm-section-publish out access 3 (aref *mod-base* m) (aref *mod-size* m) (vm-host-size path n)
                                m flags protect))
+          ;; a virtual DLL no --dll-override selects: its own image (vdll.lisp), not the file's
+          ((and (hle-dll-p (dll-hash (+ path s) (- n s))) (not (override-p (+ path s) (- n s))))
+           (let ((r (vdll-image path n s)))
+             (declare (type (signed-byte 32) r))
+             (if (< r 0)
+                 +status-invalid-image-format+
+                 (vm-section-publish out access 3 (aref *mod-base* r) (aref *mod-size* r) (aref *mod-size* r)
+                                     r flags protect))))
           ((not (host-file-exists-p path n)) +status-no-such-file+)
           (t (let ((r (load-image path n)))
                (declare (type (signed-byte 32) r))

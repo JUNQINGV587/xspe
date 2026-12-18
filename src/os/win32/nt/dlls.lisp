@@ -137,19 +137,28 @@
 
 ;;; ---- the dispatch ---------------------------------------------------------------------------------
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun w32-function-order ()
+    "the virtual DLLs' functions -> (values FUNCS TARGETS ORDERED INDEX): every function export in the order
+     read, the entry each one's forward chain ends at, the targets that get a thunk (the ones with a body
+     first) and a table from a target to its thunk's index. The dispatch and the DLL images (vdll.lisp) share it"
+    (let* ((entries (mapcar (lambda (k) (gethash k *win32-exports*)) (reverse *win32-export-order*)))
+           (funcs (remove-if-not (lambda (e) (eq (getf e :kind) :function)) entries))
+           (targets (mapcar (lambda (e) (or (w32-forward-target e 0) e)) funcs))
+           (own (remove-duplicates targets :test #'eq))
+           (bodied (remove-if-not (lambda (e) (getf e :body)) own))
+           (ordered (append bodied (remove-if (lambda (e) (getf e :body)) own)))
+           (index (make-hash-table :test #'eq)))
+      (when (> (length ordered) +hle-max+)
+        (error "~D functions of the virtual DLLs: more than the ~D thunks (params.lisp's +hle-max+)"
+               (length ordered) +hle-max+))
+      (loop for e in ordered for i from 0 do (setf (gethash e index) i))
+      (values funcs targets ordered index))))
+
 (defmacro define-win32-dispatch ()
-  (let* ((entries (mapcar (lambda (k) (gethash k *win32-exports*)) (reverse *win32-export-order*)))
-         (funcs (remove-if-not (lambda (e) (eq (getf e :kind) :function)) entries))
-         (targets (mapcar (lambda (e) (or (w32-forward-target e 0) e)) funcs))
-         (own (remove-duplicates targets :test #'eq))
-         (bodied (remove-if-not (lambda (e) (getf e :body)) own))
-         (ordered (append bodied (remove-if (lambda (e) (getf e :body)) own)))
-         (index (make-hash-table :test #'eq))
+  (multiple-value-bind (funcs targets ordered index) (w32-function-order)
+  (let* ((bodied (remove-if-not (lambda (e) (getf e :body)) ordered))
          (keys nil) (dll-keys nil) (sets nil) (hosts nil))
-    (when (> (length ordered) +hle-max+)
-      (error "~D functions of the virtual DLLs: more than the ~D thunks (params.lisp's +hle-max+)"
-             (length ordered) +hle-max+))
-    (loop for e in ordered for i from 0 do (setf (gethash e index) i))
     (loop for e in funcs for target in targets
           do (let ((i (gethash target index)) (dll (getf e :dll)))
                (unless (getf e :noname) (push (cons (import-key-of dll (getf e :name)) i) keys))
@@ -243,7 +252,7 @@
                (case index
                  ,@(loop for s in syms for i from 0 collect `(,i (,s)))
                  (otherwise nil)))
-           nil)))))
+           nil))))))
 
 ;;; ---- the API-set map and the DLL names ---------------------------------------------------------------
 
