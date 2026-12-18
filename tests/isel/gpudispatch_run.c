@@ -879,7 +879,71 @@ int main(void)
 		}
 	}
 
-	printf("PASS: gpudispatch_run (a)-(k) verified on %s slot %u\n",
+	/* (m) Declarative non-"vk" backend selection in ctil_gpu_load_cal + ctil_passplan_pick (#2497) */
+	{
+		static const uint32_t dummy_adreno[6] = {0x41445233u, 0x00010002u, 0x00000000u, 0x03000000u, 0x00000000u, 0x00000000u};
+		uint64_t akey = ctil_gpu_kernel_key(dummy_adreno, 6u);
+		struct ctil_gpu_kernel_blob ab;
+		struct ctil_gpu_kernel_desc kd;
+		const char *cal_path = "gpudispatch_adreno_cal.txt";
+		FILE *cf;
+		int p_fast, p_slow;
+
+		memset(&ab, 0, sizeof ab);
+		ab.backend = "adreno";
+		ab.code = dummy_adreno;
+		ab.code_bytes = (uint32_t)sizeof dummy_adreno;
+		ab.max_u0_params = 16u;
+		memset(&kd, 0, sizeof kd);
+		kd.ops_per_item = 64u;
+		kd.blobs = &ab;
+		kd.nblobs = 1u;
+
+		/* Fast calibrated "adreno" slot (no "vk" blob at all) -> ctil_passplan_pick chooses GPU */
+		cf = fopen(cal_path, "w");
+		if (!cf) {
+			fprintf(stderr, "FAIL(m): cannot write %s\n", cal_path);
+			return 1;
+		}
+		fprintf(cf, "cpu 200000\n"
+		            "slot 7 10000000 50 50000 20000 0 64 : Test Adreno [backend=adreno]\n"
+		            "kernel 7 %llx 1000000 2000\n",
+		        (unsigned long long)akey);
+		fclose(cf);
+		if (!ctil_gpu_load_cal(cal_path)) {
+			remove(cal_path);
+			fprintf(stderr, "FAIL(m): ctil_gpu_load_cal failed on [backend=adreno]\n");
+			return 1;
+		}
+		p_fast = ctil_passplan_pick(100000u, &kd, UINT64_C(50000), UINT64_C(500000), UINT64_C(15000), 4u);
+
+		/* Slow per-kernel calibration for that same "adreno" key -> ctil_passplan_pick chooses CPU */
+		cf = fopen(cal_path, "w");
+		if (!cf) {
+			remove(cal_path);
+			fprintf(stderr, "FAIL(m): cannot rewrite %s\n", cal_path);
+			return 1;
+		}
+		fprintf(cf, "cpu 200000\n"
+		            "slot 7 10000000 50 50000 20000 0 64 : Test Adreno [backend=adreno]\n"
+		            "kernel 7 %llx 1000000 90000000000\n",
+		        (unsigned long long)akey);
+		fclose(cf);
+		if (!ctil_gpu_load_cal(cal_path)) {
+			remove(cal_path);
+			fprintf(stderr, "FAIL(m): ctil_gpu_load_cal failed on slow [backend=adreno]\n");
+			return 1;
+		}
+		p_slow = ctil_passplan_pick(100000u, &kd, UINT64_C(50000), UINT64_C(500000), UINT64_C(15000), 4u);
+		remove(cal_path);
+		ctil_gpu_reset_stats();
+		if (p_fast != CTIL_PLAN_GPU || p_slow == CTIL_PLAN_GPU) {
+			fprintf(stderr, "FAIL(m): expected adreno fast=GPU slow!=GPU, got fast=%d slow=%d\n", p_fast, p_slow);
+			return 1;
+		}
+	}
+
+	printf("PASS: gpudispatch_run (a)-(m) verified on %s slot %u\n",
 	       st.last_backend ? st.last_backend : "unknown", st.last_slot);
 	return 0;
 }

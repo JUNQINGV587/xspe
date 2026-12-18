@@ -58,6 +58,11 @@ string(REGEX REPLACE "#define CTIL_GPU_FOR[^\n]*" "" c_gpu_body "${c_gpu}")
 if(NOT c_gpu_body MATCHES "CTIL_GPU_FOR(_KERNEL)?\\(")
     message(FATAL_ERROR "expected CTIL_GPU_FOR call in calibrated GPU-lowered C")
 endif()
+foreach(target vk amdgpu d3dkmt_nv adreno i915)
+    if(NOT c_gpu MATCHES "\\{ \"${target}\",")
+        message(FATAL_ERROR "expected declarative kernplan blob for target \"${target}\" in ${OUT}/loop_gpu.c")
+    endif()
+endforeach()
 
 execute_process(COMMAND ${CTIL} --emit ${OUT}/loop_cpu.c ${ctil_cache_args} ${CORE} ${MODEL} ${POOL} ${ISEL_PKG} ${PLANCORE} ${OUT}/loop_cpu.lisp
     OUTPUT_VARIABLE out3 ERROR_VARIABLE err3 RESULT_VARIABLE rc3)
