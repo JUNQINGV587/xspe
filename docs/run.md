@@ -1754,7 +1754,7 @@ XSPE KIT.PS3 --deterministic --fs-root FS D:\BASIC.ELF
 
 DOS has no host threads, so the guest threads are always on the
 deterministic scheduler; `--fs-root` names the folder that holds the
-console's file system. With `XSPE_GPU=sw` (`src/sys/ps3/presentsw.lisp`),
+console's file system. With `XSPE_GPU=sw` (`src/sys/ps3/raster.lisp`),
 the software rasterizer draws clears and primitives on the CPU and a flip
 shows the display buffer into the VBE linear framebuffer (`docs/window.md`,
 "The direct display").

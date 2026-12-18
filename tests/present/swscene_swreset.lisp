@@ -1,5 +1,5 @@
 ;; swscene_swreset.lisp - swscene.lisp's frame drawn twice by the software rasterizer with the fragment programs as
-;; grv code (src/sys/ps3/presentswgrv.lisp), the code region reset between the frames as the recompiler resets it
+;; grv code (src/present/swlanes.lisp), the code region reset between the frames as the recompiler resets it
 ;; (src/rec/block.lisp's REC-RESET): the second frame's programs are compiled again (their old code is gone), so
 ;; the frame is the first one's (tests/present/swgpu.cmake compares the output)
 
@@ -39,8 +39,8 @@
         (count-line "commands after the reset" (scene-run))
         (count-line "frames" (present:pr-frames present:*present*))
         ;; each program twice: once a frame
-        (count-line "programs compiled" sys.ps3.present::*psg-compiled*)
-        (count-line "vertex programs compiled" sys.ps3.present::*psv-compiled*)
-        (count-line "vertex programs refused" sys.ps3.present::*psv-refused*)
+        (count-line "programs compiled" present::*swl-fp-compiled*)
+        (count-line "vertex programs compiled" present::*swl-vp-compiled*)
+        (count-line "vertex programs refused" present::*swl-vp-refused*)
         (show "hash" (frame-hash))
         (present:present-close))))

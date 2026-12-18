@@ -133,6 +133,9 @@ set(XSPE_PRESENT_SW
     ${CMAKE_CURRENT_LIST_DIR}/../core/codec/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swraster.lisp)
+# a machine's programs as the CPU's vector code on the software rasterizer's lanes (swlanes.lisp): its pair appends it
+# after its programs' grv translator, where the build has the CPU back end (XSPE_GRVX64), and defines its hooks
+set(XSPE_PRESENT_SWLANES ${CMAKE_CURRENT_LIST_DIR}/swlanes.lisp)
 # on Metal 4 (XSPE_GPU=mtl): Metal presenter over mtl/air and tools/ctil/resolute/metal, sharing ../core/gfx/common.lisp
 set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/mtlpkg.lisp

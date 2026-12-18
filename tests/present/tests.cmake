@@ -109,7 +109,7 @@ if(present_rsx)
     set(XSPE_TEST_VK_ICD "${xspe_lvp_icd}" CACHE FILEPATH
         "the Vulkan ICD (a JSON manifest) present_swgpu compares the software rasterizer with: lavapipe or NVIDIA, never a desktop's GPU")
     set(present_sw_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_PRESENT_SW}
-        ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentsw.lisp)
+        ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp)
     set(present_sw_vkin "")
     if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
         set(present_sw_vkin ${present_lisp_pinned} ${present_t}/swscene.lisp ${present_t}/swscene_vk.lisp)
@@ -122,14 +122,15 @@ if(present_rsx)
             -DVK_ICD=${XSPE_TEST_VK_ICD} -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_swgpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/swgpu -P ${present_t}/swgpu.cmake)
     set_tests_properties(present_swgpu PROPERTIES RUN_SERIAL TRUE)
-    # the same frame with the fragment programs as AVX2 code on quads (src/sys/ps3/presentswgrv.lisp), where the
+    # the same frame with the programs as AVX2 code on the lanes (src/present/swlanes.lisp, the RSX's hooks
+    # src/sys/ps3/rastergrv.lisp), where the
     # build has the CPU back end: the interpreter's output, byte for byte (its plans: the kit's, target kit)
     if(XSPE_GRVX64)
         set(present_swgrv_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_X86_BUILD} ${XSPE_PRESENT_SW}
             ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
             ${PROJECT_SOURCE_DIR}/src/isel/x86class.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp
-            ${XSPE_GEN_DIR}/grvx64pl.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentsw.lisp
-            ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentswgrv.lisp)
+            ${XSPE_GEN_DIR}/grvx64pl.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${XSPE_PRESENT_SWLANES} ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp)
         add_test(NAME present_swgpu_grv
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_swgpu_grv.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
@@ -957,7 +958,7 @@ if(EXISTS ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
         ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
         ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
         ${present_t}/amring.lisp)
-    # PS3 RSX 3D draws on XSPE_GPU=amdgpu: presentsw + rsxgrv + presentam + grvrdna + am3d + rdnaexec (no GPU needed)
+    # PS3 RSX 3D draws on XSPE_GPU=amdgpu: raster + rsxgrv + presentam + grvrdna + am3d + rdnaexec (no GPU needed)
     if(present_rsx)
         xspe_eval_test(present_ps3am ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_RDNA_GFX1036}
             ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
@@ -967,7 +968,7 @@ if(EXISTS ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
             ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
             ${PROJECT_SOURCE_DIR}/src/core/codec/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
             ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
-            ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentsw.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentam.lisp
             ${present_t}/ps3am.lisp)
         # RDNA 3D presenter (am3d.lisp) wired to core:gpustate (:rdna state-shadow, PM4/GTT dedup,
@@ -980,7 +981,7 @@ if(EXISTS ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
             ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
             ${PROJECT_SOURCE_DIR}/src/core/codec/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
             ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
-            ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentsw.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentam.lisp
             ${present_t}/am3d_gpustate.lisp)
         # Native RDNA GFX10.3 hardware 3D pipeline (grvrdna VS/PS FP16_ABGR RB+ lowering, GFX PM4 packets,
@@ -993,7 +994,7 @@ if(EXISTS ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
             ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
             ${PROJECT_SOURCE_DIR}/src/core/codec/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
             ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
-            ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentsw.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentam.lisp
             ${present_t}/am3d_gfx.lisp)
     endif()

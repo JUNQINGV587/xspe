@@ -3469,7 +3469,7 @@ uint32_t CTIL_N(host_code_commit_grv)(const uint8_t *buf, uint32_t len)
 	return at;
 }
 
-/* the region's resets so far: grv's code in it is gone when this changes (src/sys/ps3/presentswgrv.lisp) */
+/* the region's resets so far: grv's code in it is gone when this changes (src/present/swlanes.lisp) */
 uint32_t CTIL_N(host_code_epoch_grv)(void) { return __atomic_load_n(&code_resets, __ATOMIC_ACQUIRE); }
 
 uint32_t CTIL_N(host_code_run_grv)(uint32_t entry, uint32_t *frame, const uint32_t *banks, uint32_t resume)

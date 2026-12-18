@@ -43,8 +43,6 @@ LEGACY_BACKEND_FILES = frozenset({
     'src/sys/ps3/presenta8mem.lisp',
     'src/sys/ps3/presentam.lisp',
     'src/sys/ps3/presenti9.lisp',
-    'src/sys/ps3/presentsw.lisp',
-    'src/sys/ps3/presentswgrv.lisp',
 })
 
 

@@ -389,10 +389,15 @@ no Vulkan; its pictures go to the screen resolute (a window, or offscreen for `-
 - **Programs** (`swshade.lisp`): the machine's own, run on core's shading machine (`SHADE`) by the
   machine's reference interpreter. The pair defines three hooks again: `present-sw-program-begin`,
   `present-sw-vertex` and `present-sw-fragment`; each worker has its own `SHADE` and rows
-  (`(par-worker)`). The PS3's pair is `src/sys/ps3/presentsw.lisp` (the RSX's `VP-RUN` and `FP-RUN`).
+  (`(par-worker)`). The PS3's pair is `src/sys/ps3/raster.lisp` (the RSX's `VP-RUN` and `FP-RUN`).
   Not SPIR-V on the CPU: the GPU hosts translate a machine's programs into their own language, and
   the reference interpreters are what those translations are checked against already, so the CPU
   runs the guest's semantics without a second translation of its own to trust.
+- **Programs as the CPU's vector code** (`swlanes.lisp`, where the build has the CPU back end, `XSPE_GRVX64`): a pair
+  whose programs translate to grv graphs defines the `present-grv-vp-*` and `present-grv-fp-*` hooks (identity,
+  graph, constants, inputs); each program is compiled once per identity by `grvx64.lisp` and run on eight lanes, the
+  rasterizer's quads and vertex batches. A refused program runs on the pair's interpreter. The PS3's hooks are
+  `src/sys/ps3/rastergrv.lisp`.
 - **Textures** (`swshade.lisp`): core's `SHADE-SAMPLE` hook over a snapshot of the texture units,
   texels through `TEXFMT-TEXEL`, BC1, BC2 and BC3 blocks through core's decoders (`codec/bc.lisp`), the
   machine's layouts and levels (the hook `present-sw-texel-offset`: the PS3's from
@@ -467,7 +472,7 @@ A machine joins with its pair (the PS3's: `src/sys/ps3/presenta8.lisp`), four ho
 | `present-a8-varying` | the software varying at each of the draw's 15 varying slots |
 
 A machine whose shading is fixed function builds the graph from its state (as `sxgrv.lisp` builds SX's forms); the
-graph, its kinds and the rest are shared with the CPU's lanes (`presentswgrv.lisp`), so a pair's table of inputs (the
+graph, its kinds and the rest are shared with the CPU's lanes (`swlanes.lisp`), so a pair's table of inputs (the
 PS3's `ps3sw-attr-varying`) serves every path.
 
 ## Tests (`tests/present`)

@@ -1,4 +1,4 @@
-;;;; presentsw.lisp - the PS3's RSX events on the CPU (XSPE_GPU=sw), present.lisp's place in that build: the software rasterizer draws them.
+;;;; raster.lisp - the PS3's RSX events on the shared software rasterizer, present.lisp's place in a build that has it (the CPU's, the Adreno's and the AMD GPU's): the rasterizer draws them.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The pair of the RSX with the software rasterizer (src/present/swraster.lisp): clears and draws
@@ -70,7 +70,7 @@
 
 (declaim (notinline ps3sw-program-ready))
 (defun ps3sw-program-ready ()
-  "the draw's programs are known: presentswgrv.lisp compiles the fragment program here. Here: nothing"
+  "the draw's programs are known: rastergrv.lisp has them compiled here (src/present/swlanes.lisp). Here: nothing"
   nil)
 
 (defun present:present-sw-program-begin (gfx)
@@ -128,7 +128,7 @@
   nil)
 
 ;; the fragment program's input attributes from the rasterizer's varyings, one table for every path that runs the
-;; program (FP-RUN here, the CPU's lanes in presentswgrv.lisp, the Adreno in presenta8.lisp): attribute ATTR's varying,
+;; program (FP-RUN here, the CPU's lanes through rastergrv.lisp, the Adreno in presenta8.lisp): attribute ATTR's varying,
 ;; BACK 1 on a back face of a two-sided draw (COL0 and COL1 then varyings 2 and 3); 255 for an attribute the
 ;; rasterizer does not interpolate (0 the window position, 14 the facing: each path gives those itself)
 (defun ps3sw-attr-varying (attr back)
@@ -160,7 +160,7 @@
     (let ((f (if (= back 1) #xBF800000 #x3F800000)))
       (dotimes (c 4) (setf (aref (sh-in sh) (+ 56 c)) f)))
     ;; 65536 steps: the interpreter's own guard against a program that does not end. The compiled path
-    ;; (presentswgrv.lisp) has none: its loops run their counts (docs/shade.md, "Translation to grv")
+    ;; (rastergrv.lisp) has none: its loops run their counts (docs/shade.md, "Translation to grv")
     (fp-run sh *ps3sw-fp* 65536)
     (when (= (sh-killed sh) 1)
       (return-from present:present-sw-fragment 0))

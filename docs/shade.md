@@ -271,7 +271,7 @@ condition registers and the kill masks bit for bit: each operation alone,
 IFE of an inner loop that the outer loop runs again, KIL, RET, derivatives
 against the quads' differences, and samples against the default hooks.
 
-FP-RUN's limit of 65536 steps (`presentsw.lisp`) is the interpreter's own
+FP-RUN's limit of 65536 steps (`src/sys/ps3/raster.lisp`) is the interpreter's own
 guard against a program that does not end; the graph and its compiled code
 have none: a loop's turns are its counts (at most 255 a loop, 4 loops
 nested), so a graph always ends. A program that reaches the limit in FP-RUN
@@ -350,9 +350,10 @@ Refused (`*RSXGRV-WHY*`), with VP-RUN as the fallback:
 and the limit. `(rsxgrv-vp-constants constants banks)` writes c[0..467]
 into bank 0 and c[468..511] as 0.
 
-The software presenter (`presentswgrv.lisp`) compiles a draw's vertex
-program the way it compiles its fragment program: once per hash, in a
-table that empties with the code region. The rasterizer shades eight
+The software presenter (`src/present/swlanes.lisp`, the RSX's hooks in
+`src/sys/ps3/rastergrv.lisp`) compiles a draw's vertex program the way it
+compiles its fragment program: once per hash, in a table that empties with
+the code region. The rasterizer shades eight
 vertices a call (`PRESENT-SW-VERTEX-LANES`), one frame of lanes. Below
 AVX2 the build's class runs that frame as two groups of four. Each lane's
 inputs are staged as `PRESENT-SW-VERTEX` stages VP-RUN's. A refused

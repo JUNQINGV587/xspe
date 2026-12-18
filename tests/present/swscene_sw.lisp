@@ -1,5 +1,5 @@
 ;; swscene_sw.lisp - swscene.lisp's frame drawn by the software rasterizer (XSPE_GPU=sw's presenter and the PS3's
-;; pair, src/sys/ps3/presentsw.lisp), offscreen: its counts, pixels, a hash of the frame, and the frame as
+;; pair, src/sys/ps3/raster.lisp), offscreen: its counts, pixels, a hash of the frame, and the frame as
 ;; swscene.ppm (tests/present/swgpu.cmake compares them, and the frame with Vulkan's)
 
 (defpackage :swscene-sw (:use :cl :core :swscene))

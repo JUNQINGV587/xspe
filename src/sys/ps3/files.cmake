@@ -5,14 +5,16 @@ if(XSPE_GPU STREQUAL "i915")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/presenti9.lisp)
 elseif(XSPE_GPU STREQUAL "amdgpu")
     # on an AMD GPU: the software rasterizer's state and vertices, clears and triangles drawn by RDNA wave32 compute (am3d.lisp)
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/presentsw.lisp
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${CMAKE_CURRENT_LIST_DIR}/presentam.lisp)
 elseif(XSPE_GPU STREQUAL "sw" OR XSPE_GPU STREQUAL "adreno")
     # on an Adreno too: the software rasterizer's state and vertices, its triangles drawn by the Adreno
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/presentsw.lisp)
-    # its fragment programs as AVX2 code on the rasterizer's quads, where the build has the CPU back end
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/raster.lisp)
+    # its programs as the CPU's vector code on the rasterizer's lanes (src/present/swlanes.lisp, its hooks
+    # rastergrv.lisp), where the build has the CPU back end
     if(XSPE_GRVX64)
-        list(APPEND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${CMAKE_CURRENT_LIST_DIR}/presentswgrv.lisp)
+        list(APPEND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${XSPE_PRESENT_SWLANES}
+            ${CMAKE_CURRENT_LIST_DIR}/rastergrv.lisp)
     endif()
     # on an Adreno, its fragment programs as ir3 for the Adreno's draws (a8raster.lisp)
     if(XSPE_GPU STREQUAL "adreno")

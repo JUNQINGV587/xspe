@@ -287,7 +287,7 @@ faulting, as it would in a unix process.
 
 The DOS baseline is a Pentium II (86Box has no Pentium III) and FreeDOS
 (`docs/run.md`). On DOS a PS3 build defaults to `XSPE_GPU=sw`
-(`src/sys/ps3/presentsw.lisp`, direct VBE display; the older Voodoo
+(`src/sys/ps3/raster.lisp`, direct VBE display; the older Voodoo
 presenter was retired) and also runs headless with `--no-gpu`. Other
 DOS presets (an i486, SSE) build and are not tested.
 
