@@ -449,36 +449,92 @@ esac
 
 # ---- xcc ----
 
+# the compiler of this machine for ctil0 (which lowers tools/xcc/src and tools/gui/ui during the build):
+# a cross target's container can have its cross compiler and no cc
+hostcc=${CC_FOR_BUILD:-${HOSTCC:-}}
+if [ -z "$hostcc" ]; then
+	for c in cc gcc clang; do
+		if command -v "$c" >/dev/null 2>&1; then
+			hostcc=$c
+			break
+		fi
+	done
+fi
+[ -n "$hostcc" ] || die "$target: no C compiler of this machine for ctil0 (cc, gcc or clang; or CC_FOR_BUILD)"
+
 if [ "$os" = dos ]; then
 	xcc_name=XCC.EXE
 else
 	xcc_name=xcc$exe
 fi
-xcc_srcs=$(sed -n 's/^set(xcc_srcs \(.*\))$/\1/p' "$tree/tools/xcc/CMakeLists.txt")
-[ -n "$xcc_srcs" ] || die "tools/xcc/CMakeLists.txt: no set(xcc_srcs ...) line"
+case $target in
+linux-x86_64 | macos-x86_64) xcc_tgt=x86_64-sysv ;;
+windows-x86_64) xcc_tgt=x86_64-win64 ;;
+linux-arm64 | macos-arm64 | android-arm64 | ios-arm64) xcc_tgt=aarch64-aapcs ;;
+dos-i386) xcc_tgt=i386-sysv ;;
+*) xcc_tgt=x86_64-sysv ;;
+esac
 xcc_flags=${XCC_CFLAGS:--O2}
-# a Linux xcc's command line defines __linux__ and __unix__, as tools/xcc/CMakeLists.txt makes it
-xcc_host_flags=''
-[ "$os" = linux ] && xcc_host_flags=-DXCC_HOST_LINUX
+xcc_ctil_set="--set xcc-host-target-name=$xcc_tgt --set xcc-text=134217728"
+[ "$os" = linux ] && xcc_ctil_set="$xcc_ctil_set --set xcc-host-linux=1"
 xcc_stamp=$work/xcc.stamp
-# cpu.c's cpumodel.h and util.c's targets.h (tools/xcc/cpumodel.cmake, tools/xcc/targets.cmake)
-cmake -DSRC="$tree" -DOUT="$work/xccgen/cpumodel.h" -P "$tree/tools/xcc/cpumodel.cmake"
-cmake -DSRC="$tree" -DOUT="$work/xccgen/targets.h" -P "$tree/tools/xcc/targets.cmake"
+mkdir -p "$work/xccgen"
+# gen/cpumodel.lisp and gen/targets.lisp (tools/xcc/cpumodel.cmake, tools/xcc/targets.cmake)
+cmake -DSRC="$tree" -DOUT="$work/xccgen/cpumodel.h" -DOUT_LISP="$work/xccgen/cpumodel.lisp" \
+	-P "$tree/tools/xcc/cpumodel.cmake"
+cmake -DSRC="$tree" -DOUT="$work/xccgen/targets.h" -DOUT_LISP="$work/xccgen/targets.lisp" \
+	-P "$tree/tools/xcc/targets.cmake"
+xcc_lisp_srcs="
+	$tree/src/core/package.lisp $tree/src/core/types.lisp $tree/src/core/bits.lisp $tree/src/core/host.lisp
+	$tree/src/core/console.lisp $tree/src/core/setting.lisp $tree/src/core/mem.lisp $tree/src/core/float.lisp
+	$tree/src/lib/package.lisp $tree/src/lib/hosts.lisp $tree/src/run/package.lisp $tree/src/run/hosts.lisp
+	$tree/tools/xcc/ebnf/package.lisp $tree/tools/xcc/ebnf/read.lisp $tree/tools/xcc/ebnf/first.lisp
+	$tree/tools/xcc/ebnf/emit.lisp $tree/tools/xcc/src/package.lisp $tree/tools/xcc/src/text.lisp
+	$tree/tools/xcc/src/str.lisp $work/xccgen/targets.lisp $tree/tools/xcc/src/target.lisp
+	$work/xccgen/cpumodel.lisp $tree/tools/xcc/src/cpu.lisp $tree/tools/xcc/src/ppdata.lisp
+	$tree/tools/xcc/src/pp.lisp $tree/tools/xcc/src/ppexpr.lisp $tree/tools/xcc/src/ppdir.lisp
+	$tree/tools/xcc/src/ar.lisp $tree/tools/xcc/src/ctype.lisp $tree/tools/xcc/src/ast.lisp
+	$tree/tools/xcc/src/parse.lisp $tree/tools/xcc/src/pdecl.lisp $tree/tools/xcc/src/pwarn.lisp
+	$tree/tools/xcc/src/lower.lisp $tree/tools/xcc/src/lobj.lisp $tree/tools/xcc/src/lreg.lisp
+	$tree/tools/xcc/src/lexpr.lisp $tree/tools/xcc/src/linl.lisp $tree/tools/xcc/src/lstmt.lisp
+	$tree/tools/xcc/src/lout.lisp $tree/tools/xcc/src/main.lisp"
 {
 	echo "target $target"
-	echo "cc $cc $xcc_flags $xcc_extra_flags $xcc_host_flags"
+	echo "cc $cc $xcc_flags $xcc_extra_flags $xcc_ctil_set"
 	$cc --version 2>/dev/null | head -n 1
-	(cd "$tree/tools/xcc" && cmake -E sha256sum $xcc_srcs *.h)
-	(cd "$work/xccgen" && cmake -E sha256sum cpumodel.h targets.h)
+	# shellcheck disable=SC2086
+	cmake -E sha256sum $xcc_lisp_srcs
 } >"$xcc_stamp"
 if [ -n "$xccdir" ] && [ -f "$xccdir/$xcc_name" ] && cmp -s "$xcc_stamp" "$xccdir/xcc.stamp"; then
 	echo "dist.sh: xcc: the same sources, compiler and flags as $xccdir/$xcc_name: not built again"
 	cp "$xccdir/$xcc_name" "$stage/$xcc_name"
 else
+	make -C "$tree/tools/gui" HOSTCC="$hostcc" ctil0
+	# shellcheck disable=SC2086
+	"$tree/tools/gui/ctil0" $xcc_ctil_set --emit "$work/xccgen/xcc.c" --prefix xcc $xcc_lisp_srcs
+	xcc_rt=$tree/tools/ctil/resolute
+	case $os in
+	windows)
+		xcc_rt_srcs="$xcc_rt/win32/win32.c $xcc_rt/unix/media.c"
+		xcc_rt_inc="-I$xcc_rt/common -I$xcc_rt/win32 -I$xcc_rt/unix"
+		xcc_rt_libs="-lws2_32 -lwinmm"
+		;;
+	dos)
+		xcc_rt_srcs="$xcc_rt/dos/dos.c $xcc_rt/dos/dosrt.c"
+		xcc_rt_inc="-I$xcc_rt/common -I$xcc_rt/dos -I$xcc_rt/unix"
+		xcc_rt_libs="-lm"
+		;;
+	*)
+		xcc_rt_srcs="$xcc_rt/unix/unix.c $xcc_rt/unix/media.c $xcc_rt/unix/oss.c"
+		xcc_rt_inc="-I$xcc_rt/common -I$xcc_rt/unix"
+		xcc_rt_libs="-lm -lpthread"
+		;;
+	esac
 	echo "dist.sh: xcc: $cc -std=c99 $xcc_extra_flags $xcc_flags"
 	# shellcheck disable=SC2086
-	(cd "$tree/tools/xcc" && $cc -std=c99 $xcc_extra_flags $xcc_flags $xcc_host_flags -I"$work/xccgen" \
-		-o "$stage/$xcc_name" $xcc_srcs)
+	$cc -std=c99 -ffp-contract=off -w $xcc_extra_flags $xcc_flags \
+		-DCTIL_PREFIX=xcc '-DCTIL_ENV_PREFIX="XCC_"' $xcc_rt_inc \
+		-o "$stage/$xcc_name" "$work/xccgen/xcc.c" $xcc_rt_srcs $xcc_rt_libs
 	if [ -n "$xccdir" ]; then
 		mkdir -p "$xccdir"
 		cp "$stage/$xcc_name" "$xccdir/$xcc_name"
@@ -603,18 +659,6 @@ fi
 # ---- the GUI (xmb: on SDL 3 platforms, and on the VGA as xmb.exe + XSPE.COM on MS-DOS) ----
 
 gui=$tree/tools/gui
-# the compiler of this machine for ctil0, which lowers the GUI's Lisp during the build (tools/gui/Makefile HOSTCC):
-# a cross target's container can have its cross compiler and no cc
-hostcc=${CC_FOR_BUILD:-${HOSTCC:-}}
-if [ -z "$hostcc" ]; then
-	for c in cc gcc clang; do
-		if command -v "$c" >/dev/null 2>&1; then
-			hostcc=$c
-			break
-		fi
-	done
-fi
-[ -n "$hostcc" ] || die "$target: no C compiler of this machine for tools/gui's ctil0 (cc, gcc or clang; or CC_FOR_BUILD)"
 case $os in
 linux | macos)
 	echo "dist.sh: tools/gui: make xmb"

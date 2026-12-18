@@ -187,27 +187,6 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 -DPREFIX=${XSPE_PREFIX} -DENV=${xspe_env_prefix}_ -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_resolute
                 -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_resolute.out -P ${cc_t}/resolute.cmake)
         set_tests_properties(xcc_resolute PROPERTIES LABELS golden TIMEOUT 300)
-        # xcc built by xcc (self.cmake): tools/xcc's C and its library ahead of time, then that xcc on the same
-        # files gives the same image, byte for byte (the bootstrap's fixed point)
-        file(GLOB cc_self_files ${PROJECT_SOURCE_DIR}/tools/xcc/*.c ${PROJECT_SOURCE_DIR}/tools/xcc/libc/*.c)
-        list(SORT cc_self_files)
-        # cpu.c's cpumodel.h, which tools/xcc/CMakeLists.txt writes
-        list(PREPEND cc_self_files -I ${PROJECT_BINARY_DIR}/tools/xcc/gen)
-        add_test(NAME xcc_self
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
-                -DRT=$<TARGET_FILE:cbcaot_rt> -DCC=${CMAKE_C_COMPILER} "-DFILES=${cc_self_files}"
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_self -P ${cc_t}/self.cmake)
-        set_tests_properties(xcc_self PROPERTIES TIMEOUT 1500)
-        # xcc built by xcc -o (selfexe.cmake): an executable with no system cc, which links a program that runs
-        # and makes the build's xcc's image
-        file(GLOB cc_selfexe_files ${PROJECT_SOURCE_DIR}/tools/xcc/*.c)
-        list(SORT cc_selfexe_files)
-        list(PREPEND cc_selfexe_files -I ${PROJECT_BINARY_DIR}/tools/xcc/gen)
-        add_test(NAME xcc_selfexe
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
-                -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc "-DFILES=${cc_selfexe_files}" -DPROG=${cc_t}/process.c
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_selfexe -P ${cc_t}/selfexe.cmake)
-        set_tests_properties(xcc_selfexe PROPERTIES TIMEOUT 1500)
         # programs ahead of time alone, with the library (their memory is the host's, past what the
         # bitcode's own machine and its interpreter have): xcc_<name>_aot against golden/xcc_<name>.out, any
         # further arguments given to xcc
@@ -316,17 +295,28 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             set_tests_properties(xcc_a64_exec PROPERTIES RUN_SERIAL ON)
         endif()
     endif()
-    # xcc with no system C compiler (nocc.cmake): a dist's xcc (no XCC_LIBC_DIR, no XCC_CBCAOT) links with the
+    # xcc with no system C compiler (nocc.cmake): a dist's xcc (no xcc-libc-dir, no xcc-cbcaot) links with the
     # library and cbcaot beside it, and answers cmake/hostcpu.cmake as hostcpu.c does
     if(TARGET cbcaot AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        file(STRINGS ${PROJECT_SOURCE_DIR}/tools/xcc/CMakeLists.txt cc_nodirs_srcs REGEX "^set\\(xcc_srcs ")
-        string(REGEX REPLACE "^set\\(xcc_srcs (.*)\\)$" "\\1" cc_nodirs_srcs "${cc_nodirs_srcs}")
-        separate_arguments(cc_nodirs_srcs)
-        list(TRANSFORM cc_nodirs_srcs PREPEND ${PROJECT_SOURCE_DIR}/tools/xcc/)
-        add_executable(xcc_nodirs ${cc_nodirs_srcs})
+        set(cc_nodirs_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
+        if(XSPE_TOOLS_CC STREQUAL "xcc")
+            set(cc_nodirs_ctil ctil2)
+        else()
+            set(cc_nodirs_ctil ctil)
+        endif()
+        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/xcc_nodirs.c
+            COMMAND $<TARGET_FILE:${cc_nodirs_ctil}> --set xcc-host-target=${XCC_HOST_TARGET_INDEX}
+                --set xcc-host-linux=1 --emit ${CMAKE_CURRENT_BINARY_DIR}/xcc_nodirs.c --prefix xcc ${XCC_LISP_SRCS}
+            DEPENDS ${cc_nodirs_ctil} ${XCC_LISP_SRCS}
+            COMMENT "ctil: xcc_nodirs (Lisp, no build-tree paths) to C"
+            VERBATIM)
+        add_executable(xcc_nodirs ${CMAKE_CURRENT_BINARY_DIR}/xcc_nodirs.c ${cc_nodirs_rt}/unix/unix.c
+            ${cc_nodirs_rt}/unix/media.c ${cc_nodirs_rt}/unix/oss.c)
         set_target_properties(xcc_nodirs PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
-        target_compile_definitions(xcc_nodirs PRIVATE XCC_HOST_LINUX)
-        target_include_directories(xcc_nodirs PRIVATE ${PROJECT_BINARY_DIR}/tools/xcc/gen)
+        target_compile_options(xcc_nodirs PRIVATE -ffp-contract=off -w)
+        target_compile_definitions(xcc_nodirs PRIVATE CTIL_PREFIX=xcc "CTIL_ENV_PREFIX=\"XCC_\"")
+        target_include_directories(xcc_nodirs PRIVATE ${cc_nodirs_rt}/common ${cc_nodirs_rt}/unix)
+        target_link_libraries(xcc_nodirs PRIVATE m Threads::Threads)
         add_test(NAME xcc_nocc
             COMMAND ${CMAKE_COMMAND} -DNODIRS=$<TARGET_FILE:xcc_nodirs> -DCBCAOT=$<TARGET_FILE:cbcaot>
                 -DRUNTIME=$<TARGET_FILE:cbcaot_exe> -DCC=${CMAKE_C_COMPILER} -DSRC=${PROJECT_SOURCE_DIR}
@@ -438,75 +428,6 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         endif()
     endif()
     add_custom_target(xcc_run_images ALL DEPENDS ${cc_images})
-    # xcc in Lisp so far (its preprocessor, CPU, command line, parser and lowering): -E of each file for each
-    # target, and the command lines of lispopt.txt
-    if(TARGET xccl)
-        set(cc_lisp_targets "-DTARGETS=x86_64-sysv;aarch64-aapcs;mipsel-o32;arm-aapcs;i386-sysv;m68k-sysv;ppc32-eabi;ppc64-elf;riscv64-lp64d;sh-elf;x86_64-win64")
-        add_test(NAME xcc_lisp_pp
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl> -DDIRS=${cc_t}
-                -DMODE=-E -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispcmp "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)
-        # the parser (parse.lisp): the trees, the warnings of tests/xcc and of xcc's own C, the errors
-        add_test(NAME xcc_lisp_tree
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl> -DDIRS=${cc_t}
-                -DMODE=--tree -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lisptree "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)
-        add_test(NAME xcc_lisp_warn
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl>
-                "-DDIRS=${cc_t};${PROJECT_SOURCE_DIR}/tools/xcc" "-DMODE=-Wall;-Wextra;-Wconversion;-c"
-                -DINC=${PROJECT_BINARY_DIR}/tools/xcc/gen -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispwarn
-                "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)
-        add_test(NAME xcc_lisp_parse
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl> -DLINES=${cc_t}/lispparse.txt
-                "-DMODE=-Wall;-Wextra;-Wconversion;-c" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispparse
-                "-DTARGETS=x86_64-sysv;mipsel-o32" -P ${cc_t}/lispcmp.cmake)
-        add_test(NAME xcc_lisp_opt
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl>
-                -DCASES=${cc_t}/lispopt.txt -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispopt -P ${cc_t}/lispopt.cmake)
-        # the lowering (lower.lisp to lout.lisp): the listing, -k's refusals, --frame, the Lisp, and --native's
-        # listing and image of each file and of each line of lisplow.txt, then xcc's own C with its library
-        set(cc_lisp_low -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl> -DDIRS=${cc_t} -DLINES=${cc_t}/lisplow.txt)
-        add_test(NAME xcc_lisp_lower
-            COMMAND ${CMAKE_COMMAND} ${cc_lisp_low} -DMODE=--bitcode -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lisplower
-                "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)
-        add_test(NAME xcc_lisp_lowk
-            COMMAND ${CMAKE_COMMAND} ${cc_lisp_low} "-DMODE=-k;--bitcode" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lisplowk
-                "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)
-        add_test(NAME xcc_lisp_lowframe
-            COMMAND ${CMAKE_COMMAND} ${cc_lisp_low} "-DMODE=--frame;--bitcode"
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lisplowframe "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)
-        add_test(NAME xcc_lisp_lowlisp
-            COMMAND ${CMAKE_COMMAND} ${cc_lisp_low} -DMODE=--lisp -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lisplowlisp
-                "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)
-        add_test(NAME xcc_lisp_lowexe
-            COMMAND ${CMAKE_COMMAND} ${cc_lisp_low} -DMODE=--native -DEXE=1
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lisplowexe "${cc_lisp_targets}" -P ${cc_t}/lispcmp.cmake)
-        file(GLOB cc_lisp_self ${PROJECT_SOURCE_DIR}/tools/xcc/*.c)
-        list(SORT cc_lisp_self)
-        list(PREPEND cc_lisp_self -I ${PROJECT_BINARY_DIR}/tools/xcc/gen)
-        set(cc_lisp_self_modes "--native,--bitcode|--native,--exe|--native,--frame,--bitcode|--native,-k,--bitcode")
-        add_test(NAME xcc_lisp_self
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DXCCL=$<TARGET_FILE:xccl> "-DFILES=${cc_lisp_self}"
-                -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc "-DMODES=${cc_lisp_self_modes}"
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispself -P ${cc_t}/lispself.cmake)
-        if(NOT WIN32)
-            add_test(NAME xcc_lisp_link
-                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xccl> -DSTUB=${cc_t}/cbcstub.sh
-                    -DAR=${CMAKE_AR} -DSRC=${PROJECT_SOURCE_DIR}
-                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lisplink -P ${cc_t}/cclink.cmake)
-            add_test(NAME xcc_lisp_march
-                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xccl> -DSTUB=${cc_t}/cbcstub.sh
-                    -DSRC=${PROJECT_SOURCE_DIR}
-                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispmarch -P ${cc_t}/march.cmake)
-            if(TARGET cbcaot)
-                add_test(NAME xcc_lisp_exec
-                    COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xccl> -DSRC=${cc_t}/exec.c
-                        -DSTART=${cc_t}/start.c -DDATAPAGE=${cc_t}/datapage.c -DPOSIX=${cc_t}/process.c
-                        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lispexec -P ${cc_t}/exec.cmake)
-                set_tests_properties(xcc_lisp_exec PROPERTIES TIMEOUT 900)
-            endif()
-        endif()
-        set_tests_properties(xcc_lisp_pp xcc_lisp_opt xcc_lisp_tree xcc_lisp_warn xcc_lisp_parse xcc_lisp_lower
-            xcc_lisp_lowk xcc_lisp_lowframe xcc_lisp_lowlisp xcc_lisp_lowexe xcc_lisp_self PROPERTIES TIMEOUT 900)
-    endif()
 endif()
 include(${CMAKE_CURRENT_LIST_DIR}/kitc.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/kitcc.cmake)

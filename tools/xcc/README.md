@@ -29,13 +29,13 @@ lines.
 
 | File | What it does |
 | --- | --- |
-| `pp.c` | The preprocessor and the lexer: macros, conditions, `#include` of the user's files, and built-in texts for the standard headers |
-| `parse.c` | The parser and the type checker: the tree, each expression with its C type, constants folded where C wants a constant |
-| `lower.c` | The tree to the bitcode of `src/isa/cbc`: words, then the data |
-| `util.c` | Memory, string buffers, interned names, and the targets |
-| `main.c` | The command line |
+| `src/ppdata.lisp`, `src/pp.lisp`, `src/ppexpr.lisp`, `src/ppdir.lisp` | The preprocessor and the lexer: macros, conditions, `#include` of the user's files, and built-in texts for the standard headers |
+| `src/ctype.lisp`, `src/ast.lisp`, `src/parse.lisp`, `src/pdecl.lisp`, `src/pwarn.lisp` | The parser, type checker, and warnings: the tree, each expression with its C type, constants folded where C wants a constant |
+| `src/lower.lisp`, `src/lobj.lisp`, `src/lreg.lisp`, `src/lexpr.lisp`, `src/linl.lisp`, `src/lstmt.lisp`, `src/lout.lisp` | The tree to the bitcode of `src/isa/cbc`: words, data, listings, and `--exe` images |
+| `src/text.lisp`, `src/str.lisp`, `src/target.lisp`, `src/cpu.lisp`, `src/ar.lisp` | Static stores, interned names, derived targets, CPU cost models and feature flags, and `ar(5)` archives |
+| `src/main.lisp` | The command line and link driver (`-E`, `-c`, `--tree`, `--bitcode`, `--lisp`, `--image`, `--exe`, and `-o` via `cbcaot --exec`) |
 | `ebnf/` | The EBNF parser generator of the front ends, in Lisp ([ebnf/README.md](ebnf/README.md)): the C parser in Lisp, and later Rust and C++, are built on it |
-| `src/` | xcc in Lisp, which replaces the C files part by part ("xcc in Lisp" below): the preprocessor, the parser, the lowering, -E, -c, --tree, --bitcode, --lisp and --exe so far |
+| `libc/` | xcc's C library (`start.c`, `stdio.c`, `scanf.c`, `sys.c`, `malloc.c`, `string.c`, `ctype.c`, `stdlib.c`, `strtod.c`, `math.c`, `proc.c`, `pthread.c`) |
 
 The preprocessor and the parser come from ucas's cfront ([UCAS-CFRONT] in
 `docs/refs.md`), without the parts that rewrite C into C.
@@ -925,23 +925,23 @@ that xcc links is a file of the app's data, which the app may not run
 
 ## xcc in Lisp
 
-xcc is being written again in Lisp (`src/`), in the static subset (`docs/lisp.md`), which ctil lowers to C: the
-target `xccl` of this directory. It replaces the C files part by part. Each part comes with a test that wants the
-same bytes of both xccs; when every part is there, one change makes `xccl` the xcc and takes the C away, and btil
-lowers it where the build's C compiler is xcc (`XSPE_TOOLS_CC=xcc`). `libc/` stays C.
+xcc is written in Lisp (`src/`), in the static subset (`docs/lisp.md`), lowered to C by `ctil` and built as the
+`xcc` target (`tools/xcc/CMakeLists.txt`). The original C implementation (`ar.c`, `cc.h`, `cpu.c`, `lower.c`,
+`main.c`, `parse.c`, `pp.c`, `util.c`) has been retired after reaching byte-for-byte parity across all targets and
+modes. `libc/` stays C.
 
-| Part | Lisp | C | Gate |
-| --- | --- | --- | --- |
-| Names, files, messages | `text.lisp` | `util.c` | (by the others) |
-| Strings of the command line | `str.lisp` | `main.c`, `cpu.c` (C strings) | (by the others) |
-| Targets | `target.lisp` | `util.c` | (by the others) |
-| CPU (`-march`, `-mtune`, `-mcpu`, `native`, `--host-cpu`) | `cpu.lisp`, `gen/cpumodel.lisp` (`cpumodel.cmake`) | `cpu.c`, `gen/cpumodel.h` | `xcc_lisp_pp`, `xcc_lisp_opt` |
-| Preprocessor | `ppdata.lisp`, `pp.lisp`, `ppexpr.lisp`, `ppdir.lisp` | `pp.c` | `xcc_lisp_pp`: `-E` of each `tests/xcc/*.c` for each target |
-| Command line, `@FILE`, `-E`, `-MD`, objects of `xcc -c` as input | `main.lisp` | `main.c` | `xcc_lisp_opt`: each command line of `tests/xcc/lispopt.txt` |
-| Archives of the link, `-l` | `ar.lisp`, `main.lisp` | `ar.c`, `main.c` | `xcc_lisp_opt` (the archives' faults, and the members' `-march` and `-mtune` before the link) |
-| Types, tree, symbols, parser, warnings, `-c`, `--tree` | `ctype.lisp`, `ast.lisp`, `parse.lisp`, `pdecl.lisp`, `pwarn.lisp`, `main.lisp` | `parse.c`, `main.c` | `xcc_lisp_tree` (`--tree` of each `tests/xcc/*.c` for each target), `xcc_lisp_warn` (`-Wall -Wextra -Wconversion -c` of those and of xcc's own C), `xcc_lisp_parse` (the errors of `tests/xcc/lispparse.txt`), `xcc_lisp_opt` |
-| Lowering, `--bitcode`, `--lisp`, `--image`, `--exe`, `-k`, `--frame`, `--native` | `lower.lisp` (words, refusals), `lobj.lisp` (frame, data, host table, initialisers), `lreg.lisp` (object registers), `lexpr.lisp` (expressions, calls), `linl.lisp` (inlining), `lstmt.lisp` (statements, definitions, `cc-lower`), `lout.lisp` (the listing and the files) | `lower.c`, `main.c` | `xcc_lisp_lower`, `xcc_lisp_lowk`, `xcc_lisp_lowframe`, `xcc_lisp_lowlisp`, `xcc_lisp_lowexe` (each `tests/xcc/*.c` and each line of `tests/xcc/lisplow.txt` for each target), `xcc_lisp_self` (xcc's own C with `libc/`, `--native`) |
-| Link (`-o`, `-nostdlib`, `--cbcaot`, `--cbcaot-a64`, `--libc-dir`, archive member selection, `cbcaot --exec`) | `main.lisp`, `ar.lisp` | `main.c`, `ar.c` | `xcc_lisp_link` (`cclink.cmake`), `xcc_lisp_march` (`march.cmake`), `xcc_lisp_exec` (`exec.cmake`) |
+| Part | Lisp | Gate |
+| --- | --- | --- |
+| Names, files, messages | `src/text.lisp` | (by the others) |
+| Strings of the command line | `src/str.lisp` | (by the others) |
+| Targets | `src/target.lisp`, `gen/targets.lisp` (`targets.cmake`) | `xcc_layout_*`, `xcc_march` |
+| CPU (`-march`, `-mtune`, `-mcpu`, `native`, `--host-cpu`) | `src/cpu.lisp`, `gen/cpumodel.lisp` (`cpumodel.cmake`) | `xcc_march`, `xcc_nocc` |
+| Preprocessor | `src/ppdata.lisp`, `src/pp.lisp`, `src/ppexpr.lisp`, `src/ppdir.lisp` | `xcc_options`, `xcc_ccline`, `xcc_march` |
+| Command line, `@FILE`, `-E`, `-MD`, objects of `xcc -c` as input | `src/main.lisp` | `xcc_ccline`, `xcc_cmake` |
+| Archives of the link, `-l` | `src/ar.lisp`, `src/main.lisp` | `xcc_cclink` |
+| Types, tree, symbols, parser, warnings, `-c`, `--tree` | `src/ctype.lisp`, `src/ast.lisp`, `src/parse.lisp`, `src/pdecl.lisp`, `src/pwarn.lisp`, `src/main.lisp` | `xcc_tree`, `xcc_refuse`, `xcc_warn`, `xcc_ccline` |
+| Lowering, `--bitcode`, `--lisp`, `--image`, `--exe`, `-k`, `--frame`, `--native` | `src/lower.lisp`, `src/lobj.lisp`, `src/lreg.lisp`, `src/lexpr.lisp`, `src/linl.lisp`, `src/lstmt.lisp`, `src/lout.lisp` | `xcc_bitcode`, `xcc_run_*`, `xcc_*_aot`, `xcc_aotlib`, `xcc_resolute` |
+| Link (`-o`, `-nostdlib`, `--cbcaot`, `--cbcaot-a64`, `--libc-dir`, archive member selection, `cbcaot --exec`) | `src/main.lisp`, `src/ar.lisp` | `xcc_cclink`, `xcc_march`, `xcc_exec`, `xcc_nocc` |
 
 The store is a structure of arrays of fixed size: no allocation as it runs. pp.c's token buffers are ranges of one
 pool in four regions (`pp.lisp`); a capacity that is full stops the run with the name of its setting (`xcc-tok-t`,
@@ -967,9 +967,8 @@ The link uses four host interfaces in `src/lib/hosts.lisp` (`host-self-dir`, `ho
 `host-file-chmod-exec`) and build-time settings (`--set xcc-libc-dir=...`, `--set xcc-cbcaot=...`,
 `--set xcc-cbcaot-a64=...`), with automatic dist discovery beside the running binary when those settings are omitted.
 
-Not done yet: the contract's tail (`cf_pp_tail`, currently unused) and the grammar of the parser on `ebnf/`. All
-runtime modes of `xcc` (`-E`, `-c`, `--tree`, `--bitcode`, `--lisp`, `--image`, `--exe`, and the link) are now
-implemented in `xccl`.
+Not done yet: moving the parser onto the `ebnf/` grammar generator. All runtime modes of `xcc` (`-E`, `-c`,
+`--tree`, `--bitcode`, `--lisp`, `--image`, `--exe`, and the link) run in Lisp (`tools/xcc/src/`).
 
 ## Not done
 

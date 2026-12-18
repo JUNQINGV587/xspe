@@ -59,10 +59,10 @@ endfunction()
 round_trip(link "" ${t}/link_a.c ${t}/link_b.c)
 round_trip(printf "" ${t}/printf.c ${lib}/stdio.c ${lib}/sys.c ${lib}/malloc.c ${lib}/string.c ${lib}/ctype.c
     ${lib}/stdlib.c)
-file(GLOB self ${SRC}/tools/xcc/*.c ${lib}/*.c)
+file(GLOB self ${lib}/*.c)
+list(APPEND self ${t}/process.c)
 list(SORT self)
-# INC: cpu.c's cpumodel.h (tools/xcc/CMakeLists.txt)
-round_trip(self "--native;-I;${INC}" ${self})
+round_trip(self "--native" ${self})
 
 # the built-in <stdint.h>'s typedefs stay out of the tree of the object, as of the file
 execute_process(COMMAND ${XCC} -I ${t}/inc --tree ${t}/ccline.c OUTPUT_VARIABLE o1 RESULT_VARIABLE r1)

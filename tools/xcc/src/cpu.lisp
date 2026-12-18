@@ -355,7 +355,7 @@
           (when (= f #xFFFFFFFFFFFFFFFF)
             (msg-lit "-march=") (msg-st march) (msg-lit ": its cost model ") (msg-model-name (- m 1))
             (msg-lit " lists the feature ") (msg-model-unknown-feat (- m 1))
-            (msg-lit ", which xcc's table (tools/xcc/cpu.c) does not have")
+            (msg-lit ", which xcc's table (tools/xcc/src/cpu.lisp) does not have")
             (return-from resolve 0))
           (setf (cpu feat) f (cpu name) march (cpu core) march (cpu level) (level-met f))
           (return-from resolve 1)))

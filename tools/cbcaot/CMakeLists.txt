@@ -171,26 +171,31 @@ if(XSPE_XCC_A64_CC)
         VERBATIM)
     add_custom_target(cbcaot_a64_runtime DEPENDS ${cbcaot_gen}/cbcaot_exe_a64)
     add_dependencies(cbcaot_a64 cbcaot_a64_runtime)
-    # xcc-a64/: xcc for AArch64 hosts, as a phone runs it (N2): xcc and cbcaot_a64 built by XSPE_XCC_A64_CC (cbcaot_a64's
-    # C is the one ctil wrote for this build's cbcaot_a64), the runtime and xcc's library beside them, where an xcc with
-    # no XCC_LIBC_DIR and no XCC_CBCAOT_A64 takes them (README.md, "With no system C compiler")
+    # xcc-a64/: xcc for AArch64 hosts, as a phone runs it (N2): xcc and cbcaot_a64 built by XSPE_XCC_A64_CC (both
+    # lowered to C by ctil, xcc with default target aarch64-aapcs and no baked-in paths), the runtime and xcc's
+    # library beside them (README.md, "With no system C compiler")
     set(xa ${CMAKE_BINARY_DIR}/xcc-a64)
     set(xa_xcc ${PROJECT_SOURCE_DIR}/tools/xcc)
-    file(GLOB xa_xcc_srcs ${xa_xcc}/*.c ${xa_xcc}/*.h)
     file(GLOB xa_libc ${xa_xcc}/libc/*.c)
     string(TOUPPER ${XSPE_PREFIX} xa_env)
+    add_custom_command(OUTPUT ${cbcaot_gen}/xcc_a64.c
+        COMMAND $<TARGET_FILE:${cbcaot_ctil}> --set xcc-host-target-name=aarch64-aapcs --set xcc-host-linux=1
+            --set xcc-text=134217728 --emit ${cbcaot_gen}/xcc_a64.c --prefix xcc ${XCC_LISP_SRCS}
+        DEPENDS ${cbcaot_ctil} ${XCC_LISP_SRCS}
+        COMMENT "ctil: xcc for AArch64 hosts to C"
+        VERBATIM)
     add_custom_command(OUTPUT ${xa}/xcc ${xa}/cbcaot_a64 ${xa}/cbcaot_exe_a64
         COMMAND ${CMAKE_COMMAND} -E make_directory ${xa}/libc
-        COMMAND ${cbcaot_a64_cc} -O2 -std=c99 -DXCC_HOST_LINUX -I${CMAKE_BINARY_DIR}/tools/xcc/gen -static -o ${xa}/xcc
-            ${xa_xcc}/main.c ${xa_xcc}/pp.c ${xa_xcc}/parse.c ${xa_xcc}/lower.c ${xa_xcc}/util.c ${xa_xcc}/cpu.c
-            ${xa_xcc}/ar.c
+        COMMAND ${cbcaot_a64_cc} -DCTIL_PREFIX=xcc "-DCTIL_ENV_PREFIX=\"XCC_\"" -I${xspe_rt}/common
+            -I${xspe_rt}/unix -O2 -std=c99 -ffp-contract=off -w -static -o ${xa}/xcc
+            ${cbcaot_gen}/xcc_a64.c ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/unix/oss.c -lm -lpthread
         COMMAND ${cbcaot_a64_cc} -DCTIL_PREFIX=${XSPE_PREFIX} "-DCTIL_ENV_PREFIX=\"${xa_env}_\"" -I${xspe_rt}/common
             -I${xspe_rt}/unix -I${XSPE_GEN_DIR} -O2 -std=c99 -ffp-contract=off -Wno-unused-variable -Wno-unused-label
             -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable -static -o ${xa}/cbcaot_a64
             ${cbcaot_gen}/cbcaot_a64.c ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/unix/oss.c -lm
         COMMAND ${CMAKE_COMMAND} -E copy ${cbcaot_gen}/cbcaot_exe_a64 ${xa}/cbcaot_exe_a64
         COMMAND ${CMAKE_COMMAND} -E copy ${xa_libc} ${xa_xcc}/libc/README.md ${xa}/libc/
-        DEPENDS ${xa_xcc_srcs} ${xa_libc} ${cbcaot_gen}/cbcaot_a64.c ${cbcaot_gen}/cbcaot_exe_a64
+        DEPENDS ${cbcaot_gen}/xcc_a64.c ${xa_libc} ${cbcaot_gen}/cbcaot_a64.c ${cbcaot_gen}/cbcaot_exe_a64
         COMMENT "cbcaot: xcc-a64/, xcc for AArch64 hosts, by ${XSPE_XCC_A64_CC}"
         VERBATIM)
     add_custom_target(xcc_a64_dist DEPENDS ${xa}/xcc ${xa}/cbcaot_a64 ${xa}/cbcaot_exe_a64)

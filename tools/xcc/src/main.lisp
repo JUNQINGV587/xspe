@@ -14,7 +14,12 @@
 (defconstant +list-cap+ 4096 "the files, directories and libraries of each kind")
 (defconstant +host-linux+ (cap "host-linux" 0)
   "1 where xcc runs on Linux (main.c's XCC_HOST_LINUX): the build's --set xcc-host-linux=1")
-(defconstant +host-target+ (cap "host-target" 0)
+(defconstant +host-target+
+  (let ((nm (build-setting "xcc-host-target-name")))
+    (if (and nm (> (length nm) 0))
+        (or (position nm *targets* :key #'first :test #'string=)
+            (error "xcc-host-target-name: unknown target ~S" nm))
+        (cap "host-target" 0)))
   "the host's default target index in *TARGETS*, derived by tools/xcc/targets.cmake from src/isa/*/cpuhost.cmake")
 
 (defstore ag *ag*

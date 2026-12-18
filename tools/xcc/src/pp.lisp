@@ -35,10 +35,10 @@
 (defconstant +ctf-space+ 4 "white space before")
 (defconstant +ctf-builtin+ 8 "from a built-in text (the system headers)")
 
-(defconstant +tk-a+ (cap "tok-a" 262144) "raw tokens, arguments and bodies")
-(defconstant +tk-b+ (cap "tok-b" 131072) "what an expansion of a list gives")
+(defconstant +tk-a+ (cap "tok-a" 4194304) "raw tokens, arguments and bodies")
+(defconstant +tk-b+ (cap "tok-b" 524288) "what an expansion of a list gives")
 (defconstant +tk-m+ (cap "tok-m" 131072) "the macros' bodies")
-(defconstant +tk-t+ (cap "tok-t" 2097152) "the units' tokens")
+(defconstant +tk-t+ (cap "tok-t" 4194304) "the units' tokens")
 (defconstant +a0+ 0)
 (defconstant +b0+ +tk-a+)
 (defconstant +m0+ (+ +tk-a+ +tk-b+))

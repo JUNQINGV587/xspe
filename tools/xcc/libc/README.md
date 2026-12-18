@@ -29,7 +29,7 @@ standard and IEEE 754 allow, not bit for bit another library's.
 
 A program takes the library by naming its files with its own:
 `xcc --bitcode prog.c tools/xcc/libc/*.c`. The declarations are xcc's
-built-in headers (`tools/xcc/pp.c`).
+built-in headers (`tools/xcc/src/ppdata.lisp`).
 
 ## Choices
 

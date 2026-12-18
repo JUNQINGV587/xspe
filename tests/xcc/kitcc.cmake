@@ -29,11 +29,8 @@ foreach(o KIT TOOLS)
     add_test(NAME ${n}_taken_a64
         COMMAND ${kitcc_run} "-DARGS=-DXSPE_${o}_CC=xcc|-DXSPE_BUILD_XCC=ON|-DPROCESSOR=aarch64|-DXSPE_PLATFORM=unix|-DCOMPILER=/usr/bin/cc" ${kitcc_check})
 endforeach()
-# the xcc and ctil every step of this tree runs are XSPE_TOOLS_CC's
+# the ctil every step of this tree runs is XSPE_TOOLS_CC's (xcc itself is lowered from Lisp by ctil2)
 set(toolscc_tools $<TARGET_FILE:ctil> $<TARGET_FILE:ctil_moved>)
-if(TARGET xcc)
-    list(APPEND toolscc_tools $<TARGET_FILE:xcc>)
-endif()
 if(CMAKE_NM)
     add_test(NAME tools_cc_built COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DCC=${XSPE_TOOLS_CC}
         "-DTOOLS=${toolscc_tools}" -P ${CMAKE_CURRENT_LIST_DIR}/toolscc_built.cmake)

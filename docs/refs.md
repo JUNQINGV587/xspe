@@ -4236,8 +4236,8 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   (the input's name, without its directory, when there is no `-o`); `-MF`
   names the file; each `-MT` is a target, as given, joined by a space;
   `-MMD` leaves out the system headers; `-c`, `-S` or `-E` with `-o` and
-  two files is a fatal error. tools/xcc/main.c ("The cc command line") does
-  the same. Run again on 2026-12-13 for tools/xcc/cpu.c ("The CPU of the
+  two files is a fatal error. tools/xcc/src/main.lisp ("The cc command line") does
+  the same. Run again on 2026-12-13 for tools/xcc/src/cpu.lisp ("The CPU of the
   link"): the macros that `-dM -E` gives for `-march=x86-64`, `x86-64-v2`
   to `v4` and `k8-sse3`, and with `-m32` for `i386`, `i486`, `pentium`,
   `pentium-mmx`, `pentiumpro`, `pentium2`, `pentium3` and `k8-sse3` (the
@@ -4259,7 +4259,7 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   with AVX512F or `znver3` with VAES; family 1Ah models 0 to 77h `znver5`)
   and of `get_intel_cpu` for family 6 (4Eh, 5Eh, 8Eh, 9Eh, A5h, A6h
   `skylake`; 55h `skylake-avx512`; 97h, 9Ah, AAh, ACh, B7h, BAh, BEh, BFh
-  `alderlake`; 8Fh, CFh `sapphirerapids`). tools/xcc/cpu.c's table of
+  `alderlake`; 8Fh, CFh `sapphirerapids`). tools/xcc/src/cpu.lisp's table of
   `-march=native`. Family 1Ah model 44h gave `znver5` from gcc 16.2.1's
   `-march=native` on a Ryzen 9 9950X3D ([GCC16]).
 - **[FBSD-AR5]** The FreeBSD Project. ar(5), FreeBSD 15.0-RELEASE
@@ -4267,7 +4267,7 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   2026-12-13: the magic `!<arch>\n`, the head of 60 bytes of a member and
   its fields, the even place of each head, GNU's (SVR4's) names ending with
   `/`, the long names in `//` as `/N`, BSD's `#1/N`, and the symbol tables
-  `/` and `__.SYMDEF`. tools/xcc/ar.c. GNU ar 2.47 made the archives of
+  `/` and `__.SYMDEF`. tools/xcc/src/ar.lisp. GNU ar 2.47 made the archives of
   tests/xcc/cclink.cmake.
 - **[LINUX-UAPI71]** The Linux kernel's user-space headers 7.1
   (`linux-api-headers` 7.1-1 of the CachyOS packages, `LINUX_VERSION_CODE`
@@ -8467,7 +8467,7 @@ code is never translated or copied. Cite the file and the commit.
   `6371648fe1c6258e526a9ee7076be9fa1e2f7b3d` (GPL-3.0-or-later): its C preprocessor and
   lexer (`src/cf_pp.c`), its parser and type checker (`src/cf_parse.c`), their
   tables (`src/cfront.h`) and the buffers and interned names of `src/util.c`,
-  ported as tools/xcc (`pp.c`, `parse.c`, `cc.h`, `util.c`).
+  ported to tools/xcc (`tools/xcc/src/`).
 - **[C11]** ISO/IEC 9899:2011, *Programming languages - C*, as its last public working draft N1570
   (2011-04-12), https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf: 7.12 (sin, cos), 7.22.1.4
   (strtol), 7.27 (gmtime, localtime, mktime, difftime, strftime's conversions in the "C" locale),
@@ -8476,7 +8476,7 @@ code is never translated or copied. Cite the file and the commit.
   https://pubs.opengroup.org/onlinepubs/9799919799/: setenv's errors (EINVAL for an empty name or one
   with '=') for src/os/orbis/hle/libci.lisp, from memory of the text *(unverified)*. The `c17` utility
   (utilities/c17.html, read on 2026-12-13): `-l` takes `c`, `l`, `m`, `pthread`, `rt`, `xnet` and `y`, each a
-  set of the interfaces of POSIX; tools/xcc/main.c takes `c`, `m`, `pthread`, `rt` and `xnet` as its library.
+  set of the interfaces of POSIX; tools/xcc/src/main.lisp takes `c`, `m`, `pthread`, `rt` and `xnet` as its library.
   tools/xcc/libc/proc.c and pthread.c, the sys calls 14 to 31 of src/isa/cbc/sys.lisp and their answer in
   tools/ctil/resolute/unix/unix.c take the meaning of each function of the name. Read on 2026-12-14:
   pthread_create (functions/pthread_create.html: on failure it returns the error number; EAGAIN, "the system
@@ -8487,7 +8487,7 @@ code is never translated or copied. Cite the file and the commit.
   and the other set functions, sigsetjmp, siglongjmp, stat, opendir, readdir, closedir, futimens (a NULL times
   argument sets both to now), sysconf, strdup, strndup, pthread_atfork (prepare in the reverse order, parent and
   child in the order of the calls), _exit. The layouts of `struct sigaction`, `sigset_t`, the pthread types,
-  the `SA_` flags, `SIGPROF` (27) and `_SC_NPROCESSORS_ONLN` (84) in tools/xcc/pp.c are x86-64 glibc's,
+  the `SA_` flags, `SIGPROF` (27) and `_SC_NPROCESSORS_ONLN` (84) in tools/xcc/src/ppdata.lisp are x86-64 glibc's,
   measured with the system cc on 2026-12-14 (glibc of CachyOS, Linux 7.3.5). Linux's `prctl`
   (`PR_SET_PDEATHSIG`, 1) is not POSIX: from memory *(unverified)*.
 - **[C23]** ISO/IEC 9899:2024, *Programming languages - C*, as its last public
