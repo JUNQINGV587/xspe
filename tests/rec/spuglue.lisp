@@ -18,9 +18,10 @@
 (define-rec-space spu)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar isel::*spu-glue-tilings* nil)
+  (unless (boundp 'isel::*spu-glue-tilings*)
+    (set 'isel::*spu-glue-tilings* nil))
   (defparameter *spu-glue-ready*
-    (or (and isel::*spu-glue-tilings* t)
+    (or (and (symbol-value 'isel::*spu-glue-tilings*) t)
         (isel:run-sharded-plans
          (list (list :key "spux86" :what "SPU -> x86-64" :isa 'isa.spu::spu :parts 4
                      :var 'isel::*spu-glue-tilings*
@@ -45,7 +46,7 @@
             nil)
       "the store written for this test (the header)")
 
-    (defparameter *spu-plans* isel::*spu-glue-tilings*
+    (defparameter *spu-plans* (symbol-value 'isel::*spu-glue-tilings*)
       "isel's SPU plans, kept once here (either by spufloat.lisp/spudouble.lisp or by run-sharded-plans)")
 
     (defparameter *real-store* (and (cdr (assoc 'isa.spu::stqd *spu-plans*)) t)
