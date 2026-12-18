@@ -6,7 +6,8 @@
   (:export
     ;; the machine and its clock (sched.lisp, loop.lisp)
     #:*cpu* #:*rsp* #:*rdp* #:*now* #:*insns* #:*frames* #:*cpi* #:*n64-stop* #:*frame-limit*
-    #:*insn-limit* #:+cpu-hz+ #:*trace-at* #:*trace-left* #:n64-run #:n64-reset #:run-events
+    #:*insn-limit* #:+cpu-hz+ #:*trace-at* #:*trace-left* #:*idle-skip* #:*idle-skips* #:*idle-insns*
+    #:n64-run #:n64-reset #:run-events
     ;; interrupts (mi.lisp)
     #:mi-raise #:mi-clear #:+mi-sp+ #:+mi-si+ #:+mi-ai+ #:+mi-vi+ #:+mi-pi+ #:+mi-dp+ #:*mi-intr* #:*mi-mask*
     #:*mi-mode*
