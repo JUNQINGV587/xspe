@@ -113,3 +113,15 @@ add_test(NAME win32_thrstart COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/wi
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/object.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${CMAKE_CURRENT_LIST_DIR}/thrstart.lisp)
 set_tests_properties(win32_thrstart PROPERTIES PASS_REGULAR_EXPRESSION "PASS: thread start" FAIL_REGULAR_EXPRESSION "FAIL:")
+# - win32_systz: the time zones (44, 102) and the machines (181) (nt/sysinfo.lisp)
+add_test(NAME win32_systz COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
+         ${XSPE_CORE} ${XSPE_X86} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+         ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/cpu.lisp
+         ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/pe.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/layout.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/object.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/context.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vm.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sync.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/file.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/pipe.lisp
+         ${PROJECT_SOURCE_DIR}/src/os/win32/nt/reg.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/sysinfo.lisp
+         ${CMAKE_CURRENT_LIST_DIR}/systz.lisp)
+set_tests_properties(win32_systz PROPERTIES PASS_REGULAR_EXPRESSION "PASS: time zones and machines" FAIL_REGULAR_EXPRESSION "FAIL:")

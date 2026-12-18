@@ -373,6 +373,46 @@
            (put-u32 retp 24)
            +status-success+)))
 
+;; [WINE1123] dlls/ntdll/unix/system.c, SystemCurrentTimeZoneInformation (44) and SystemDynamicTimeZoneInformation
+;; (102): get_timezone_info's RTL_TIME_ZONE_INFORMATION (172 bytes: Bias, StandardName[32], StandardDate, StandardBias,
+;; DaylightName[32], DaylightDate, DaylightBias) or RTL_DYNAMIC_TIME_ZONE_INFORMATION (the same, then
+;; TimeZoneKeyName[128] and DynamicDaylightTimeDisabled: 1B0h bytes, include/winternl.h). The zone is the registry's
+;; (nt/reg.lisp, TimeZoneInformation): UTC, Bias 0, the names empty, the key name "UTC", no daylight time *(xspe's
+;; choice: the host's zone is not read)*.
+(defun si-time-zone (info size retp dynamic)
+  "the UTC zone's RTL_TIME_ZONE_INFORMATION (DYNAMIC 0) or RTL_DYNAMIC_TIME_ZONE_INFORMATION (DYNAMIC 1)"
+  (declare (type u64 info size retp) (type u8 dynamic))
+  (let ((len (if (= dynamic 1) #x1B0 172)))
+    (declare (type u32 len))
+    (cond ((< size len) (si-mismatch retp len))
+          ((= info 0) +status-access-violation+)
+          (t (guest-zero info len)
+             (when (= dynamic 1)
+               (mem-write 16 (+ info 172) 85 :le)
+               (mem-write 16 (+ info 174) 84 :le)
+               (mem-write 16 (+ info 176) 67 :le))
+             (put-u32 retp len)
+             +status-success+))))
+
+;; [WINE1123] dlls/ntdll/unix/system.c, NtQuerySystemInformationEx, SystemSupportedProcessorArchitectures (181): the
+;; query is a process handle (0 or the current process here); the machines, then a zero entry, 4 bytes each
+;; (SYSTEM_SUPPORTED_PROCESSOR_ARCHITECTURES_INFORMATION, include/winnt.h: Machine bits 0-15, KernelMode 16, UserMode 17,
+;; Native 18, Process 19, WoW64Container 20). One machine, AMD64 (8664h), native, the process's when the handle names
+;; it: xspe runs no WoW64 *(Wine also lists i386 where it has WoW64)*. The length is written also when the buffer is
+;; short (STATUS_BUFFER_TOO_SMALL).
+(defun si-machines (query qlen info size retp)
+  (declare (type u64 query qlen info size retp))
+  (cond ((or (= query 0) (< qlen 8)) +status-invalid-parameter+)
+        (t (let ((h (mem-read 64 query :le)))
+             (declare (type u64 h))
+             (cond ((and (/= h 0) (not (si-self-process-p h))) +status-invalid-handle+)
+                   (t (put-u32 retp 8)
+                      (cond ((< size 8) +status-buffer-too-small+)
+                            ((= info 0) +status-access-violation+)
+                            (t (put-u32 info (logior #x8664 #x70000 (if (= h 0) 0 #x80000)))
+                               (put-u32 (+ info 4) 0)
+                               +status-success+))))))))
+
 (defun si-kdbg (info size retp)
   "SYSTEM_KERNEL_DEBUGGER_INFORMATION: DebuggerEnabled 0, DebuggerNotPresent 1"
   (declare (type u64 info size retp))
@@ -449,6 +489,8 @@
         ((= class 8) (si-proc-perf info size retp))
         ((= class 23) (si-interrupt-info info size retp))
         ((= class 35) (si-kdbg info size retp))
+        ((= class 44) (si-time-zone info size retp 0))
+        ((= class 102) (si-time-zone info size retp 1))
         ((= class 58) (si-align info size retp))
         ((= class 62) (si-basic info size retp))
         ((= class 63) (si-cpu-info info size retp 0))
@@ -516,6 +558,7 @@
   (declare (type u64 class query qlen info size retp))
   (cond ((= class 107) (si-logical-ex query qlen info size retp))
         ((= class 175) (si-cpuset info size retp))
+        ((= class 181) (si-machines query qlen info size retp))
         (t (say 2 "win32: NtQuerySystemInformationEx class " (udec class)) (si-refuse "NtQuerySystemInformationEx class"))))
 
 ;;; ---- NtQueryInformationProcess and NtSetInformationProcess --------------------------------------
