@@ -1,4 +1,5 @@
-;;;; progs.lisp - the program cache: translated modules by their guest program, made invalid by the writes over it.
+;;;; progs.lisp - the program cache: translated modules by their guest program, good while their bytes hash
+;;;; the same (the hash decides, civ6-81; writes over the range are only a diagnostic).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; One cache for every GPU whose programs are translated at run time (the
@@ -19,7 +20,7 @@
 ;;;;             wrote over. TEXCACHE-RANGE-VALID is still asked (it marks
 ;;;;             the buckets it asks over, the step 9 answer Q7 (a)), but a
 ;;;;             range-invalid answer is only a diagnostic now: an unrelated
-;;;;             write sharing the 4096-word buckets no longer forces a
+;;;;             write sharing the 4096 page buckets no longer forces a
 ;;;;             retranslation of unchanged bytes
 ;;;;   bound     +PROGS-ENTRIES+ entries; when all are used the next in turn
 ;;;;             is taken (round robin), its handle given back to free
@@ -63,8 +64,9 @@
   (unit-bindless (make-array 10240 :element-type 'u64 :initial-element 0) :type (simple-array u64 (10240)))
   (count 0 :type u32) (next 0 :type u32)
   (hits 0 :type u32) (made 0 :type u32) (failed 0 :type u32) (written 0 :type u32) (evicted 0 :type u32)
-  ;; diagnostics (civ6-80): lookups / find misses / checks / a check's failures apart, stores per stage, and a
-  ;; ring of the last 8 stores (stage, address, prefix, key); PROGS-SAY prints them. Like the counters above
+  ;; diagnostics (civ6-80): lookups / find misses / checks and their hash mismatches (a check's failures
+  ;; are hash mismatches now; range-invalid is a diagnostic only, civ6-81), stores per stage, and a ring
+  ;; of the last 8 stores (stage, address, prefix, key); PROGS-SAY prints them. Like the counters above
   ;; they are plain u32s, racy under host threads, read only at a summary.
   (lookups 0 :type u32) (find-miss 0 :type u32) (checked 0 :type u32) (range-bad 0 :type u32) (hash-bad 0 :type u32)
   (stage-stored (make-array 6 :element-type 'u32 :initial-element 0) :type (simple-array u32 (6)))
@@ -119,7 +121,7 @@
     (setf (pgc-checked c) (+ (pgc-checked c) 1))
     ;; TEXCACHE-RANGE-VALID is asked first always (it marks the buckets it asks over) and a range-invalid
     ;; answer is counted as a diagnostic, but VALIDITY is the hash alone now (civ6-81): an unrelated write
-    ;; sharing the 4096-word buckets no longer forces a retranslation of unchanged bytes. Invariant:
+    ;; sharing the 4096 page buckets no longer forces a retranslation of unchanged bytes. Invariant:
     ;; checked = hits + hash-bad; range-bad overlaps it (a check can be range-invalid AND hash-equal).
     (if (= (texcache-range-valid (aref (pgc-start c) i) (aref (pgc-bytes c) i) (aref (pgc-serial c) i)) 1)
         nil
@@ -218,8 +220,9 @@
   nil)
 
 (defun progs-say-detail ()
-  "PROGS-SAY's line plus the diagnostics (civ6-80): lookups / misses / checks and a check's failures
-   apart, then stores per stage, then a ring of the last 8 stores in time order (oldest first)"
+  "PROGS-SAY's line plus the diagnostics (civ6-80): lookups / misses / checks and their hash mismatches
+   (the only check failures; range-invalid is a diagnostic), then stores per stage, then a ring of the
+   last 8 stores in time order (oldest first)"
   (progs-say)
   (let ((c *progs*))
     (host-write-string "present: progs lookups ") (host-write-udec (pgc-lookups c))

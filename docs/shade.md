@@ -418,7 +418,7 @@ The translator is generated from SM53's description (`define-spv-translator`,
 | dual vertex program | one module, two parts (`PARTS`): VertexA's end goes on to VertexB; the header is B's with the union of the maps (`MX-SPH-DUAL`, unverified) |
 | constant banks | a storage buffer, set 1 binding 2 (the draw's data block, `host-vkp-bind-gcn`): entry 18 g + b (bind group g, bank b) at words 2 e (the bank's first word) and 2 e + 1 (its words); a word past them reads 0 |
 | textures (step 9g) | TEXS, TLDS, TLD4S, TEX and TLD (`src/isa/sm53/tex.lisp`) read the handle word OFFSET of the file `TH` (`:io :handles`) and call the core's `SHADE-TEX-SAMPLE`, `-FETCH` and `-GATHER`, one component each; the tiles of `spv.lisp` write one image instruction for a block's four components. Each handle word the module reads is a unit of set 0: the fragment stage's units 0-15, the vertex stage's 16-19. At the draw, the handle is word OFFSET of the stage's constant bank that `SET_BINDLESS_TEXTURE` selects; its TIC and TSC entries give the texture and the sampler (`MX-DERIVE-TEXTURE`). A unit that is not made refuses the draw (reason 7), and an integer texture too (reason 8) |
-| cache | `src/present/progs.lisp`: by address, prefix, stage and key; good while no write over its pages (the texture cache's buckets) and its bytes hash the same. An entry keeps its module's units (`PROGS-UNIT`: the handle word, the sample's flags and dimension) |
+| cache | `src/present/progs.lisp`: by address, prefix, stage and key; good while its bytes hash the same (the 64-bit hash decides, civ6-81 — a write over its pages is only a diagnostic now). An entry keeps its module's units (`PROGS-UNIT`: the handle word, the sample's flags and dimension) |
 
 ## Tests
 

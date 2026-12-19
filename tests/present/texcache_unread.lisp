@@ -91,12 +91,14 @@
       (texcache-find #x10000 #x18116 32 32 1 1 10 2 128 4096)
       (check "tex invalidated after skipped repeat writes" *texcache-fresh* 1))
 
-    ;; 3. Program cache stores serial via texcache-range-now; subsequent write invalidates
+    ;; 3. Program cache stores serial via texcache-range-now; a write over the range no longer invalidates
+    ;; (civ6-81): the hash decides
     (progs-reset)
     (let ((p (progs-store #x20000 0 1 7 #xABCD #x20000 64 55 0 0)))
       (texcache-wrote #x20000 16)
       (dotimes (k 5) (texcache-wrote #x20000 16))
-      (check "progs check invalidated" (progs-check p #xABCD) 0)
+      (check "progs check hash wins over invalidated range" (progs-check p #xABCD) 1)
+      (check "progs check invalidated by hash" (progs-check p #xBEEF) 0)
       (check "progs counts"
              (list (texcache-now) (tcx-bumped c) (tcx-skipped c))
              '(3 2 1015)))
