@@ -35,7 +35,8 @@
 ;;;; The diagnostics (civ6-80): PROGS-FIND counts its lookups and misses (unless QUIET, for PROGS-STORE's
 ;;;; own lookup), PROGS-CHECK counts checks and tells range-invalid from hash-mismatch apart, PROGS-STORE
 ;;;; counts stores per stage and keeps a ring of the last 8 stores; PROGS-SAY prints it all. NX calls it at
-;;;; --log 2 and up (src/sys/nx/main.lisp); below that nothing is printed, as before.
+;;;; --log 2 and up (src/sys/nx/main.lisp); below that nothing is printed, as before. PROGS-SAY keeps its
+;;;; old single line (the present tests' golden output); PROGS-SAY-DETAIL adds the diagnostics to it.
 
 (in-package :present)
 
@@ -83,7 +84,10 @@
           (pgc-evicted c) 0 (pgc-gen c) (+ (pgc-gen c) 1)
           (pgc-lookups c) 0 (pgc-find-miss c) 0 (pgc-checked c) 0 (pgc-range-bad c) 0 (pgc-hash-bad c) 0
           (pgc-tr-n c) 0)
-    (dotimes (s 6) (setf (aref (pgc-stage-stored c) s) 0)))
+    (dotimes (s 6) (setf (aref (pgc-stage-stored c) s) 0))
+    (dotimes (j 8)
+      (setf (aref (pgc-tr-stage c) j) 0 (aref (pgc-tr-addr c) j) 0
+            (aref (pgc-tr-prefix c) j) 0 (aref (pgc-tr-key c) j) 0)))
   nil)
 
 (defun progs-find (address prefix stage key &optional quiet)
@@ -203,9 +207,14 @@
     (host-write-string ", hits ") (host-write-udec (pgc-hits c))
     (host-write-string ", written over ") (host-write-udec (pgc-written c))
     (host-write-string ", taken over ") (host-write-udec (pgc-evicted c))
-    (host-newline)
-    ;; the diagnostics (civ6-80): lookups / misses / checks and a check's failures apart, then stores per
-    ;; stage, then a ring of the last 8 stores in time order (oldest first)
+    (host-newline))
+  nil)
+
+(defun progs-say-detail ()
+  "PROGS-SAY's line plus the diagnostics (civ6-80): lookups / misses / checks and a check's failures
+   apart, then stores per stage, then a ring of the last 8 stores in time order (oldest first)"
+  (progs-say)
+  (let ((c *progs*))
     (host-write-string "present: progs lookups ") (host-write-udec (pgc-lookups c))
     (host-write-string ", misses ") (host-write-udec (pgc-find-miss c))
     (host-write-string ", checks ") (host-write-udec (pgc-checked c))

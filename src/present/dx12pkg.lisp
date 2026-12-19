@@ -75,7 +75,7 @@
     #:do-rtcache-overlapping #:rtcache-find-for-cpu #:with-rtcache-slot
     #:+progs-entries+ #:*progs* #:*progs-evicted*
     #:progs-reset #:progs-find #:progs-check #:progs-store #:progs-gen #:progs-handle #:progs-mask
-    #:progs-extra #:progs-corner #:progs-set-corner #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit #:progs-say
+    #:progs-extra #:progs-corner #:progs-set-corner #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit #:progs-say #:progs-say-detail
     #:pgc-count #:pgc-hits #:pgc-made #:pgc-failed #:pgc-written #:pgc-evicted
     ;; host_dx12p_* device layer (dx12hosts.lisp)
     #:host-dx12p-open #:host-dx12p-close

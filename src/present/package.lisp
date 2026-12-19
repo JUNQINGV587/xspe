@@ -74,7 +74,7 @@
     #:+progs-entries+ #:*progs* #:*progs-evicted*
     #:progs-reset #:progs-find #:progs-check #:progs-store #:progs-gen #:progs-handle #:progs-mask
     #:progs-extra #:progs-corner #:progs-set-corner #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit
-    #:progs-unit-bindless #:progs-set-unit-bindless #:progs-say
+    #:progs-unit-bindless #:progs-set-unit-bindless #:progs-say #:progs-say-detail
     ;; a pair's caches (paircache.lisp)
     #:pair-cache #:make-pair-cache #:pair-cache-open #:pair-cache-close #:pair-module-find #:pair-module-store
     #:pair-module-at #:define-pair-module #:pair-sampler #:pair-sampler-key #:pair-cs-pipeline
