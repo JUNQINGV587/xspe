@@ -262,6 +262,7 @@
   (mx-report-reset)
   (mx-blit-reset)
   (mx-launch-reset)
+  (mx-stream-reset)
   nil)
 
 ;;; ---- waits (ScarletNX's gpu_park, park_met, park_over) --------------------------------------------------------
@@ -314,15 +315,18 @@
         (payload (mx-puller ch +p-semaphore-c+)))
     (declare (type (unsigned-byte 64) a) (type (unsigned-byte 32) payload))
     (case (logand v #x1F)
-      (1 (mx-park ch +park-semaphore+ a payload 0 now))         ; ACQUIRE
-      (4 (mx-park ch +park-semaphore+ a payload 1 now))         ; ACQ_GEQ
+      (1 (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-gva a) payload)
+         (mx-park ch +park-semaphore+ a payload 0 now))         ; ACQUIRE
+      (4 (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-gva a) payload)
+         (mx-park ch +park-semaphore+ a payload 1 now))         ; ACQ_GEQ
       (2                                                        ; RELEASE
        (mx-flush-targets)
        (mx-write32 a payload)
        (unless (logbitp 24 v)            ; 16 bytes: the payload, 0, the timestamp
          (mx-write32 (+ a 4) 0)
          (mx-write32 (+ a 8) (ldb (byte 32 0) *maxwell-ticks*))
-         (mx-write32 (+ a 12) (ldb (byte 32 32) *maxwell-ticks*))))
+         (mx-write32 (+ a 12) (ldb (byte 32 32) *maxwell-ticks*)))
+       (mx-stream-note-signal +mx-q-3d+ (mx-stream-sync-id-gva a) payload))
       ((8 #x10)                                                 ; ACQ_AND, REDUCTION
        (setq *mx-skipped* (+ *mx-skipped* 1))
        (when (mx-say-once 4)
@@ -338,9 +342,15 @@
   (cond ((= m +p-bind-object+) (setf (mx-sub-class ch sub) (logand v #xFFFF)))
         ((= m +p-semaphore-d+) (mx-semaphore ch v now))
         ((= m +p-syncpoint-b+)
-         (if (syncpointb-increment-p v)
-             (maxwell-syncpt-incr (syncpointb-id v))
-             (mx-park ch +park-syncpoint+ (syncpointb-id v) (mx-puller ch +p-syncpoint-a+) 1 now))))
+         (let ((sid (syncpointb-id v)))
+           (declare (type (unsigned-byte 32) sid))
+           (if (syncpointb-increment-p v)
+               (progn (maxwell-syncpt-incr sid)
+                      (mx-stream-note-signal +mx-q-3d+ (mx-stream-sync-id-sp sid) (maxwell-syncpt-read sid)))
+               (let ((wval (mx-puller ch +p-syncpoint-a+)))
+                 (declare (type (unsigned-byte 32) wval))
+                 (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-sp sid) wval)
+                 (mx-park ch +park-syncpoint+ sid wval 1 now))))))
   nil)
 
 ;;; ---- the pushbuffer (Eden's DmaPusher) -------------------------------------------------------------------------
@@ -451,9 +461,12 @@
     (when (= (aref *job-started* k) 0)
       (setf (aref *job-started* k) 1)
       (unless (= (aref *job-wait-id* k) +no-syncpt+)    ; the fence first, as nvgpu puts a syncpoint wait first
+        (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-sp (aref *job-wait-id* k)) (aref *job-wait-val* k))
         (mx-park ch +park-fence+ (aref *job-wait-id* k) (aref *job-wait-val* k) 1 now)))
     (if (and (= (aref *mx-park* ch) 0) (mx-run-entries k now))
-        (progn (dotimes (i (aref *job-incs* k)) (maxwell-syncpt-incr ch))
+        (progn (dotimes (i (aref *job-incs* k))
+                 (maxwell-syncpt-incr ch)
+                 (mx-stream-note-signal +mx-q-3d+ (mx-stream-sync-id-sp ch) (maxwell-syncpt-read ch)))
                (setq *mx-jobs* (+ *mx-jobs* 1))
                t)
         nil)))
@@ -482,6 +495,7 @@
                       ((mx-run-job k now) (mx-job-drop k))
                       (t (setf (aref *mx-held* ch) 1) (setq k (+ k 1))))))
             (when (and (= words *mx-words*) (= jobs *mx-njobs*) (= *mx-again* 0)) (return))))
+        (mx-stream-flush)
         (setq *mx-running* 0)))
   nil)
 

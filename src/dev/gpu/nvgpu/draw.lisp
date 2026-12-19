@@ -832,6 +832,34 @@
 
 ;;; ---- the draws ----------------------------------------------------------------------------------------------------
 
+(defun mx-gfx-rt-write-mask (gfx)
+  (declare (type gfx gfx))
+  (let ((m 0))
+    (declare (type u64 m))
+    (dotimes (i 8)
+      (let ((a (gfx-ref gfx attachment i address)))
+        (declare (type u64 a))
+        (when (/= a 0) (setq m (logior m (mx-stream-res-bit a))))))
+    (let ((za (gfx-ref gfx depth-attachment address)))
+      (declare (type u64 za))
+      (when (/= za 0) (setq m (logior m (mx-stream-res-bit za)))))
+    m))
+
+(defun mx-gfx-draw-read-mask (gfx)
+  (declare (type gfx gfx))
+  (let ((m 0))
+    (declare (type u64 m))
+    (dotimes (u 16)
+      (when (= (gfx-ref gfx texture u enable) 1)
+        (setq m (logior m (mx-stream-res-bit (gfx-ref gfx texture u address))))))
+    (dotimes (a 16)
+      (when (= (gfx-ref gfx vertex-attribute a enable) 1)
+        (setq m (logior m (mx-stream-res-bit (gfx-ref gfx vertex-buffer a address))))))
+    (let ((ia (gfx-ref gfx index address)))
+      (declare (type u64 ia))
+      (when (/= ia 0) (setq m (logior m (mx-stream-res-bit ia)))))
+    m))
+
 (defun mx-3d-draw (ch indexed op first count vertex-offset)
   "a draw of COUNT vertices (or indices, INDEXED 1) from FIRST, topology OP (BEGIN's numbering), of the channel's
    current instance"
@@ -844,6 +872,7 @@
                   (sext 32 vertex-offset)
                   (wrap 32 (+ (reg-3d ch set-global-base-instance-index) (aref *mx-instance* ch))))
         (setq *mx-draws* (+ *mx-draws* 1))
+        (mx-stream-note-draw count (mx-gfx-draw-read-mask gfx) (mx-gfx-rt-write-mask gfx))
         (mx-event ch +mx-event-draw+)))
   nil)
 
@@ -937,6 +966,7 @@
         (setf (gs clear stencil-mask) smask
               (gs clear layer) layer)
         (setq *mx-clears* (+ *mx-clears* 1))
+        (mx-stream-note-clear (if (> x1 x0) (- x1 x0) 0) (if (> y1 y0) (- y1 y0) 0) (mx-gfx-rt-write-mask gfx))
         (mx-event ch +mx-event-clear+))))
 
 (defmethod-mx :3d draw-texture-src-y0 (ch v i last)
@@ -945,6 +975,7 @@
       (setq *mx-render-off* (+ *mx-render-off* 1))
       (progn
         (setq *mx-draws* (+ *mx-draws* 1))
+        (mx-stream-note-draw 4 0 (mx-gfx-rt-write-mask *mx-gfx*))
         (mx-event ch +mx-event-draw-texture+))))
 
 (defun mx-draw-reset ()

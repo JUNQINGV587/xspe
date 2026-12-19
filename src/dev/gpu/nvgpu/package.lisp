@@ -77,4 +77,17 @@
     #:+mx-corner-compare+ #:+mx-corner-unnorm+ #:+mx-corner-target+ #:+mx-corner-ok+
     #:mx-corner-refusal #:mx-stage-unit-key
     #:mx-fixed-point-size-p #:mx-vs-swizzle-key #:mx-depth-samples #:mx-raster-samples
-    #:mx-sample-pos-byte #:mx-ms-special-p))
+    #:mx-sample-pos-byte #:mx-ms-special-p
+    ;; live GPFIFO command-stream bridge over core:stream-exec / streamplan (stream.lisp)
+    #:+mx-q-3d+ #:+mx-q-sync+ #:+mx-q-dma+
+    #:mx-stream-ctx #:make-mx-stream-ctx #:*mx-stream*
+    #:mxs-sx #:mxs-tbl #:mxs-enabled #:mxs-flushed #:mxs-next-tag #:mxs-rt-mask
+    #:mxs-cpu-busy-pm #:mxs-gpu-busy-pm #:mxs-vram-free #:mxs-wide-stall-ns #:mxs-split-overhead
+    #:mxs-batches #:mxs-cmds-in #:mxs-cmds-live #:mxs-elided-syncs #:mxs-coalesced-syncs
+    #:mxs-hoisted-bubbles #:mxs-cpu-dispatches #:mxs-gpu-dispatches #:mxs-split-dispatches
+    #:mxs-cpu-items #:mxs-gpu-items #:mxs-saved-cost-ns
+    #:mx-stream-init-table #:mx-stream-reset #:mx-stream-configure
+    #:mx-stream-res-bit #:mx-stream-mem-of #:mx-stream-sync-id-sp #:mx-stream-sync-id-gva
+    #:mx-stream-flush #:mx-stream-note-clear #:mx-stream-note-draw #:mx-stream-note-compute
+    #:mx-stream-note-dma #:mx-stream-note-i2m #:mx-stream-note-blit
+    #:mx-stream-note-signal #:mx-stream-note-wait #:mx-stream-verify))

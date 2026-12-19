@@ -1,0 +1,11 @@
+=== 1. nvgpu GPFIFO frame (cold CPU + warm GPU) ===
+maxwell: a compare function 0x0000 is no value the class header names: using always
+f1: live=5 elided=1 coalesced=1 hoisted=1
+f1: kinds=(2 1 5 3 6) dma-mode=3(321+191) saved>0=T
+=== 2. nvgpu GPFIFO frame (hot CPU -> full GPU shove) ===
+maxwell: a compare function 0x0000 is no value the class header names: using always
+f2: dma-mode=2 gpu=3 split=0
+=== 3. nvgpu GPFIFO tight VRAM cap ===
+f3: m0=3(256+256) m1=1 vram-used=262144<=262144
+PASS nvgpu_stream
+[exit 0]

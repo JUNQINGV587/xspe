@@ -121,7 +121,10 @@
 
 (defmethod-mx :3d increment-sync-point (ch v i last)
   (if (mx-is :3d increment-sync-point condition rop-writes-done v)
-      (maxwell-syncpt-incr (mxf :3d increment-sync-point index v))
+      (let ((sid (mxf :3d increment-sync-point index v)))
+        (declare (type (unsigned-byte 32) sid))
+        (maxwell-syncpt-incr sid)
+        (mx-stream-note-signal +mx-q-3d+ (mx-stream-sync-id-sp sid) (maxwell-syncpt-read sid)))
       (progn (setq *mx-skipped* (+ *mx-skipped* 1))
              (when (mx-say-once 9)
                (say 0 "maxwell: SYNC_INFO 0x" (hex v 8) " without bit 20 does not increment its syncpoint")))))

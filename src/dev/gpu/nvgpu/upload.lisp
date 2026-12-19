@@ -94,7 +94,10 @@
                                            (mxf :3d set-dst-origin-samples-y v (aref *mx-i2m-y* ch))))
             (when (or (> (logand (aref *mx-i2m-blk* ch) 15) 5) (> (ash (aref *mx-i2m-blk* ch) -4) 5))
               (setf (aref *mx-i2m-size* ch) 0)
-              (mx-refuse-once 3))))))
+              (mx-refuse-once 3)))
+          (when (> (aref *mx-i2m-size* ch) 0)
+            (mx-stream-note-i2m (aref *mx-i2m-addr* ch) (aref *mx-i2m-size* ch)
+                                (if (mx-is :i2m launch-dma dst-memory-layout blocklinear exec) 1 0))))))
   nil)
 
 (defun mx-i2m-data (ch v)

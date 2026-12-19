@@ -148,4 +148,8 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
         set_tests_properties(maxwell_detile_scarletnx PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
     endif()
 endif()
+# live GPFIFO -> core:stream-exec / core:streamplan bridge (src/dev/gpu/nvgpu/stream.lisp): syncpoint elision, coalescing, bubble hoisting, CPU/GPU multiplexing on both GM20B and GA10F + lowered C99
+xspe_eval_test(nvgpu_stream_gm20b ${XSPE_CORE} ${nvgpu_gm20b} ${nvgpu_t}/stream.lisp)
+xspe_eval_test(nvgpu_stream_ga10f ${XSPE_CORE} ${nvgpu_t}/gmmusparse.lisp ${nvgpu_ga10f} ${nvgpu_t}/stream.lisp)
+xspe_lower_test(nvgpu_stream ${XSPE_CORE} ${nvgpu_gm20b} ${CMAKE_CURRENT_SOURCE_DIR}/lower/nvgpu_stream.lisp)
 # gen/ (the open-gpu-doc and nvgpu tables) against a fresh run of its generator: maxwell_regen and maxwell_<part>_regen (tools/isagen/sources.cmake)
