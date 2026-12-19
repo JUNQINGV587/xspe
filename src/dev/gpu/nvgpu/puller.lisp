@@ -218,11 +218,25 @@
 
 (defmacro mx-with-write-batch (&body body)
   "Run BODY with the mx-wrote cache invalidation of its writes deferred, then issue a single mx-wrote covering
-   the whole written range. Use for a bulk writer that would otherwise invalidate once per byte."
-  `(let ((*mx-wrote-defer* t) (*mx-wrote-lo* 0) (*mx-wrote-hi* 0) (*mx-wrote-n* 0))
-     ,@body
-     (when (plusp *mx-wrote-n*)
-       (mx-wrote *mx-wrote-lo* (- *mx-wrote-hi* *mx-wrote-lo*)))))
+   the whole written range. Use for a bulk writer that would otherwise invalidate once per byte. ctil refuses to
+   let-bind these specials at run time, so the batch state is saved into fresh lexical locals and restored with
+   setq; reading a special's value into a lexical binding is fine, only binding it is not."
+  (let ((old-defer (gensym "mx-batch-old-defer"))
+        (old-lo (gensym "mx-batch-old-lo"))
+        (old-hi (gensym "mx-batch-old-hi"))
+        (old-n (gensym "mx-batch-old-n"))
+        (lo (gensym "mx-batch-lo"))
+        (hi (gensym "mx-batch-hi"))
+        (n (gensym "mx-batch-n")))
+    `(let ((,old-defer *mx-wrote-defer*) (,old-lo *mx-wrote-lo*)
+           (,old-hi *mx-wrote-hi*) (,old-n *mx-wrote-n*))
+       (setq *mx-wrote-defer* t *mx-wrote-lo* 0 *mx-wrote-hi* 0 *mx-wrote-n* 0)
+       ,@body
+       (let ((,lo *mx-wrote-lo*) (,hi *mx-wrote-hi*) (,n *mx-wrote-n*))
+         (setq *mx-wrote-defer* ,old-defer *mx-wrote-lo* ,old-lo
+               *mx-wrote-hi* ,old-hi *mx-wrote-n* ,old-n)
+         (when (plusp ,n)
+           (mx-wrote ,lo (- ,hi ,lo)))))))
 
 (defun mx-write32 (gva v)
   (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) v))
