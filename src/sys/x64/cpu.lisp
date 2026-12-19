@@ -75,14 +75,15 @@
     (setq *cpu-insns* 0 *cpu-stopped* 0 *cpu-rip-set* 0 *cpu-nested* 0)
     (isa.x86:x86-cache-flush)))
 
-(declaim (type (simple-array u64 (16)) *cpu-trail*))
+(declaim (type (simple-array u64 (16)) *cpu-trail*) (type u32 *cpu-trail-n*))
 (defparameter *cpu-trail* (make-array 16 :element-type 'u64 :initial-element 0))  ; the last addresses run
+(defparameter *cpu-trail-n* 0)  ; the next entry: advanced at each step, so that the trail is in order inside a run too
 
 (defun say-trail ()
   "the last 16 addresses run, oldest first"
   (host-write-string "cpu: trail")
   (dotimes (i 16)
-    (host-write-string " ") (host-write-hex (aref *cpu-trail* (wrap 4 (+ *cpu-insns* i))) 1))
+    (host-write-string " ") (host-write-hex (aref *cpu-trail* (wrap 4 (+ *cpu-trail-n* i))) 1))
   (host-newline))
 
 (defun say-stop (code)
@@ -130,7 +131,8 @@
                        (progn (thunk-enter pc)
                               (when (= *cpu-stopped* 1) (setq r +cpu-stop+))))
                    (let ((s (isa.x86:x86-step c)))
-                     (setf (aref *cpu-trail* (wrap 4 (+ *cpu-insns* k))) pc)
+                     (setf (aref *cpu-trail* (wrap 4 *cpu-trail-n*)) pc
+                           *cpu-trail-n* (wrap 32 (+ *cpu-trail-n* 1)))
                      (setq k (+ k 1))
                      (unless (or (= s isa.x86:+x86-ok+) (and (= s isa.x86:+x86-fault+) (= (cpu-fault) 1)))
                        (say-stop s)

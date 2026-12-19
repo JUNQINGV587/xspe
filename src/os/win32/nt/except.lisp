@@ -107,6 +107,23 @@
 ;; the machine's CPU fault (src/sys/x64/cpu.lisp's hook): the record Wine's signal handlers make of the trap
 ;; ([WINESRC] dlls/ntdll/unix/signal_x86_64.c, segv_handler, trap_handler, fpe_handler); the x86
 ;; description's kinds (src/isa/x86/state.lisp, defexceptions) are the vector + 1
+
+(defun exc-say-regs ()
+  "the general registers of the faulting instruction, at log level 2 (RAX to R15 in encoding order, then RIP)"
+  (say 2 "win32: rax " (hex (gpr 0) 16) " rcx " (hex (gpr 1) 16) " rdx " (hex (gpr 2) 16) " rbx " (hex (gpr 3) 16))
+  (say 2 "win32: rsp " (hex (gpr 4) 16) " rbp " (hex (gpr 5) 16) " rsi " (hex (gpr 6) 16) " rdi " (hex (gpr 7) 16))
+  (say 2 "win32: r8  " (hex (gpr 8) 16) " r9  " (hex (gpr 9) 16) " r10 " (hex (gpr 10) 16) " r11 " (hex (gpr 11) 16))
+  (say 2 "win32: r12 " (hex (gpr 12) 16) " r13 " (hex (gpr 13) 16) " r14 " (hex (gpr 14) 16) " r15 " (hex (gpr 15) 16))
+  (say 2 "win32: rip " (hex (isa.x86:x86-rip *cpu*) 16) " thread " (hex (thread-current) 1))
+  (when (>= *fmt-verbose* 2) (say-trail))
+  ;; the qwords at RSP (a return address, after a call to a bad target), when the stack's page is committed
+  (let ((i (vm-find (gpr 4))))
+    (declare (type (signed-byte 32) i))
+    (when (and (>= i 0) (= (aref *vm-state* i) +vm-committed+) (< (logand (gpr 4) #xFFF) #xFE0))
+      (say 2 "win32: [rsp] " (hex (mem-read 64 (gpr 4) :le) 16) " " (hex (mem-read 64 (+ (gpr 4) 8) :le) 16) " "
+           (hex (mem-read 64 (+ (gpr 4) 16) :le) 16) " " (hex (mem-read 64 (+ (gpr 4) 24) :le) 16))))
+  nil)
+
 (defun cpu-fault ()
   (when (not (wine-ntdll-p)) (return-from cpu-fault 0))
   (let ((c *cpu*))
@@ -130,6 +147,13 @@
                                      (logand (aref *vm-prot* i) (lognot #x100)))
                        (exc-raise-cpu +exc-guard-page+ 2 *vm-pf-kind* *vm-pf-addr*))
                 (progn (say 2 "win32: access violation (" (udec *vm-pf-kind*) ") at " (hex *vm-pf-addr* 8))
+                       (exc-say-regs)
+                       (let ((i (vm-find *vm-pf-addr*)))
+                         (declare (type (signed-byte 32) i))
+                         (if (< i 0)
+                             (say 2 "win32: no region holds it")
+                             (say 2 "win32: its region " (hex (aref *vm-base* i) 8) ", " (hex (aref *vm-size* i) 1)
+                                  " pages, state " (hex (aref *vm-state* i) 1) ", protect " (hex (aref *vm-prot* i) 1))))
                        (exc-raise-cpu +exc-access-violation+ 2 *vm-pf-kind* *vm-pf-addr*)))))
       (18 (exc-raise-cpu +exc-misalignment+ 0 0 0))
       ;; #MF: the x87's unmasked exception (its control word masks)
