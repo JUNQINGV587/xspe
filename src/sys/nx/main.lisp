@@ -317,12 +317,36 @@
 
 (nx-define-stall)
 
+(defmacro nx-define-gpu-summary ()
+  (let* ((pkg (find-package :dev.gpu.nvgpu))
+         (drawn (and pkg (find-symbol "*MX-VK-DRAWN*" pkg)))
+         (unsh (and pkg (find-symbol "*MX-VK-UNSHADED*" pkg)))
+         (why (and pkg (find-symbol "*MX-VK-WHY*" pkg))))
+    (if (and drawn unsh why)
+        `(defun nx-gpu-summary ()
+           (when (>= *fmt-verbose* 2)
+             (host-write-string "nx: gpu drawn ") (host-write-udec ,drawn)
+             (host-write-string ", unshaded ") (host-write-udec ,unsh)
+             (host-write-string " (why:")
+             (dotimes (i 10)
+               (let ((c (aref ,why i)))
+                 (declare (type u64 c))
+                 (when (/= c 0)
+                   (host-write-string " ") (host-write-udec i)
+                   (host-write-string "=") (host-write-udec c))))
+             (host-write-string ")") (host-newline))
+           nil)
+        '(defun nx-gpu-summary () nil))))
+
+(nx-define-gpu-summary)
+
 (defun machine-summary (real-us)
   (declare (type u64 real-us) (ignorable real-us))
   (nx-stall-pending)
   (build-case (:boot-direct (nx-direct-summary)))
   (nvn-lookups-say)                                     ; at --log 4, when no frame was shown
   (build-case (:services (horizon-summary)))
+  (nx-gpu-summary)
   (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec (nx-frames)))
   (rec-say-summary))
 

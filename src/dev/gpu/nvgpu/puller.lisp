@@ -50,17 +50,19 @@
 ;;;; counted (*MX-TIMEOUTS*) and said once. A word of an entry whose page
 ;;;; is not mapped reads as 0 (counted, *MX-UNMAPPED*, said once).
 ;;;;
-;;;; Not done: ScarletNX fetches an entry's words at the submission, up to
-;;;; the first entry with SYNC; here each word is read when the stream
-;;;; reaches it, as if each entry had SYNC (a parked stream sees the CPU's
-;;;; writes after its submission). A channel starts with no class bound to
-;;;; any subchannel, as the hardware does; ScarletNX binds NVN's five
-;;;; classes at the start.
+;;;; GPFIFO entries up to the first entry with SYNC are prefetched into a
+;;;; fixed word pool at submission time (matching hardware and ScarletNX) so
+;;;; host-thread CPU writes to a reused command ring cannot race with the GPU
+;;;; thread; entries from the first SYNC onward (or when the pool is full)
+;;;; are read live when the stream reaches them. A channel starts with no
+;;;; class bound to any subchannel, as the hardware does; ScarletNX binds
+;;;; NVN's five classes at the start.
 
 (in-package :dev.gpu.nvgpu)
 
 (defconstant +jobs+ 256)                ; ScarletNX's QUEUE_ROOM
 (defconstant +job-entries+ 32768)       ; the queued jobs' GPFIFO entries
+(defconstant +pb-pool+ (ash 1 20))      ; prefetched non-SYNC pushbuffer words (4 MiB)
 (defconstant +park-semaphore+ 1)
 (defconstant +park-syncpoint+ 2)
 (defconstant +park-fence+ 3)
@@ -72,11 +74,13 @@
          (type (simple-array (unsigned-byte 32) (1024)) *mx-sub*)
          (type (simple-array (unsigned-byte 32) (8192)) *mx-puller*)
          (type (simple-array (unsigned-byte 32) (256)) *job-chan* *job-first* *job-n* *job-incs* *job-wait-id*
-               *job-wait-val* *job-entry* *job-word*)
-         (type (simple-array (unsigned-byte 8) (256)) *job-started*)
+               *job-wait-val* *job-entry* *job-word* *job-pb-first* *job-pb-n*)
+         (type (simple-array (unsigned-byte 8) (256)) *job-started* *job-sync-seen*)
          (type (simple-array (unsigned-byte 64) (32768)) *mx-ent*)
+         (type (simple-array (unsigned-byte 32) (32768)) *mx-ent-off*)
+         (type (simple-array (unsigned-byte 32) (1048576)) *mx-pb-pool*)
          (type (simple-array (unsigned-byte 32) (8)) *mx-said-class*)
-         (type (unsigned-byte 32) *mx-njobs* *mx-nent* *mx-nsaid*)
+         (type (unsigned-byte 32) *mx-njobs* *mx-nent* *mx-pb-used* *mx-nsaid*)
          (type (unsigned-byte 64) *mx-said*)
          (type (unsigned-byte 8) *mx-running* *mx-again*)
          (type (unsigned-byte 64) *maxwell-ticks* *mx-methods* *mx-unrun* *mx-jobs* *mx-unmapped* *mx-timeouts*
@@ -101,11 +105,17 @@
 (defparameter *job-wait-val* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *job-entry* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *job-word* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *job-pb-first* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *job-pb-n* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *job-started* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *job-sync-seen* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *mx-ent* (make-array 32768 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *mx-ent-off* (make-array 32768 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mx-pb-pool* (make-array 1048576 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mx-said-class* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mx-njobs* 0)
 (defparameter *mx-nent* 0)
+(defparameter *mx-pb-used* 0)
 (defparameter *mx-nsaid* 0)
 (defparameter *mx-said* 0)              ; bit i: message i said (64 at most; their numbers by file below)
 (defparameter *mx-running* 0)
@@ -255,7 +265,7 @@
   (dotimes (ch +channels+) (mx-channel-reset ch))
   (mx-syncpt-reset)
   (gmmu-reset)
-  (setq *mx-njobs* 0 *mx-nent* 0 *mx-nsaid* 0 *mx-said* 0 *mx-running* 0 *mx-again* 0 *mx-methods* 0
+  (setq *mx-njobs* 0 *mx-nent* 0 *mx-pb-used* 0 *mx-nsaid* 0 *mx-said* 0 *mx-running* 0 *mx-again* 0 *mx-methods* 0
         *mx-unrun* 0 *mx-jobs* 0 *mx-unmapped* 0 *mx-timeouts* 0 *mx-skipped* 0 *mx-words* 0 *mx-now* 0)
   (mx-counts-reset)
   (mx-draw-reset)
@@ -400,27 +410,53 @@
         (declare (type (unsigned-byte 32) j))
         (setf (aref *job-chan* j) ch (aref *job-first* j) *mx-nent* (aref *job-n* j) 0 (aref *job-incs* j) incs
               (aref *job-wait-id* j) wait-id (aref *job-wait-val* j) wait-val (aref *job-entry* j) 0
-              (aref *job-word* j) 0 (aref *job-started* j) 0)
+              (aref *job-word* j) 0 (aref *job-started* j) 0
+              (aref *job-pb-first* j) *mx-pb-used* (aref *job-pb-n* j) 0 (aref *job-sync-seen* j) 0)
         (setq *mx-njobs* (+ j 1))
         1)))
 
 (defun maxwell-submit-entry (e)
-  "GPFIFO entry E of the job maxwell-submit-begin queued last"
+  "GPFIFO entry E of the job maxwell-submit-begin queued last; prefetches words up to the first SYNC entry"
   (declare (type (unsigned-byte 64) e))
-  (let ((j (- *mx-njobs* 1)))
-    (declare (type (unsigned-byte 32) j))
-    (setf (aref *mx-ent* *mx-nent*) e (aref *job-n* j) (+ (aref *job-n* j) 1))
-    (setq *mx-nent* (+ *mx-nent* 1)))
+  (let* ((j (- *mx-njobs* 1))
+         (idx *mx-nent*)
+         (len (gpfifo-size e))
+         (at (gpfifo-addr e)))
+    (declare (type (unsigned-byte 32) j idx len) (type (unsigned-byte 64) at))
+    (setf (aref *mx-ent* idx) e (aref *mx-ent-off* idx) 0
+          (aref *job-n* j) (+ (aref *job-n* j) 1))
+    (when (/= (gpfifo-sync e) 0)
+      (setf (aref *job-sync-seen* j) 1))
+    (when (and (= (aref *job-sync-seen* j) 0) (> len 0) (<= (+ *mx-pb-used* len) +pb-pool+))
+      (let ((base *mx-pb-used*))
+        (declare (type (unsigned-byte 32) base))
+        (setf (aref *mx-ent-off* idx) (+ base 1))
+        (dotimes (w len)
+          (setf (aref *mx-pb-pool* (+ base w)) (mx-read32 (+ at (* 4 w)))))
+        (setq *mx-pb-used* (+ base len))
+        (setf (aref *job-pb-n* j) (+ (aref *job-pb-n* j) len))))
+    (setq *mx-nent* (+ idx 1)))
   nil)
 
 (defun mx-job-drop (k)
-  "job K out of the queue, its entries out of the pool"
+  "job K out of the queue, its entries and prefetched pushbuffer words out of their pools"
   (declare (type (unsigned-byte 32) k))
-  (let ((first (aref *job-first* k)) (n (aref *job-n* k)))
-    (declare (type (unsigned-byte 32) first n))
+  (let ((first (aref *job-first* k)) (n (aref *job-n* k))
+        (pf (aref *job-pb-first* k)) (pn (aref *job-pb-n* k)))
+    (declare (type (unsigned-byte 32) first n pf pn))
     (dotimes (i (- *mx-nent* (+ first n)))
-      (setf (aref *mx-ent* (+ first i)) (aref *mx-ent* (+ first n i))))
+      (setf (aref *mx-ent* (+ first i)) (aref *mx-ent* (+ first n i))
+            (aref *mx-ent-off* (+ first i)) (aref *mx-ent-off* (+ first n i))))
     (setq *mx-nent* (- *mx-nent* n))
+    (when (> pn 0)
+      (dotimes (i (- *mx-pb-used* (+ pf pn)))
+        (setf (aref *mx-pb-pool* (+ pf i)) (aref *mx-pb-pool* (+ pf pn i))))
+      (setq *mx-pb-used* (- *mx-pb-used* pn))
+      (dotimes (ei *mx-nent*)
+        (let ((off (aref *mx-ent-off* ei)))
+          (declare (type (unsigned-byte 32) off))
+          (when (> off pf)
+            (setf (aref *mx-ent-off* ei) (- off pn))))))
     (dotimes (i (- *mx-njobs* (+ k 1)))
       (let ((a (+ k i)) (b (+ k i 1)))
         (declare (type (unsigned-byte 32) a b))
@@ -429,7 +465,10 @@
               (aref *job-n* a) (aref *job-n* b) (aref *job-incs* a) (aref *job-incs* b)
               (aref *job-wait-id* a) (aref *job-wait-id* b) (aref *job-wait-val* a) (aref *job-wait-val* b)
               (aref *job-entry* a) (aref *job-entry* b) (aref *job-word* a) (aref *job-word* b)
-              (aref *job-started* a) (aref *job-started* b))))
+              (aref *job-started* a) (aref *job-started* b)
+              (aref *job-pb-first* a) (if (> (aref *job-pb-first* b) pf) (- (aref *job-pb-first* b) pn) (aref *job-pb-first* b))
+              (aref *job-pb-n* a) (aref *job-pb-n* b)
+              (aref *job-sync-seen* a) (aref *job-sync-seen* b))))
     (setq *mx-njobs* (- *mx-njobs* 1)))
   nil)
 
@@ -440,17 +479,23 @@
     (declare (type (unsigned-byte 32) ch))
     (loop
       (when (>= (aref *job-entry* k) (aref *job-n* k)) (return-from mx-run-entries t))
-      (let* ((e (aref *mx-ent* (+ (aref *job-first* k) (aref *job-entry* k))))
+      (let* ((ei (+ (aref *job-first* k) (aref *job-entry* k)))
+             (e (aref *mx-ent* ei))
+             (off (aref *mx-ent-off* ei))
              (len (gpfifo-size e)) (at (gpfifo-addr e)))
-        (declare (type (unsigned-byte 64) e at) (type (unsigned-byte 32) len))
+        (declare (type (unsigned-byte 64) e at) (type (unsigned-byte 32) ei off len))
         (loop
-          (when (>= (aref *job-word* k) len) (return))
-          (let ((w (mx-read32 (+ at (* 4 (aref *job-word* k))))))
-            (declare (type (unsigned-byte 32) w))
-            (setf (aref *job-word* k) (+ (aref *job-word* k) 1))
-            (setq *mx-words* (+ *mx-words* 1))
-            (mx-word ch w now)
-            (when (/= (aref *mx-park* ch) 0) (return-from mx-run-entries nil))))
+          (let ((wi (aref *job-word* k)))
+            (declare (type (unsigned-byte 32) wi))
+            (when (>= wi len) (return))
+            (let ((w (if (/= off 0)
+                         (aref *mx-pb-pool* (+ (- off 1) wi))
+                         (mx-read32 (+ at (* 4 wi))))))
+              (declare (type (unsigned-byte 32) w))
+              (setf (aref *job-word* k) (+ wi 1))
+              (setq *mx-words* (+ *mx-words* 1))
+              (mx-word ch w now)
+              (when (/= (aref *mx-park* ch) 0) (return-from mx-run-entries nil)))))
         (setf (aref *job-entry* k) (+ (aref *job-entry* k) 1) (aref *job-word* k) 0)))))
 
 (defun mx-run-job (k now)

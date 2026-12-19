@@ -818,9 +818,8 @@
 
   (defun spv-preserve-combine-ok-p (diff base-effects single-effects)
     "On :denorm :preserve hosts, skip expensive multi-modifier combinations that emulate
-     denorm flush alongside input-A modifiers (neg-a, abs-a), saturation, or 3+
-     modifiers (handled natively on :flush hosts, keeping single-input pairs like
-     (neg-b ftz) and (ftz int-rnd))."
+     denorm flush alongside saturation or 3+ modifiers (handled natively on :flush hosts,
+     keeping 2-modifier input pairs like (neg-a ftz), (abs-a ftz), (neg-b ftz), (ftz int-rnd))."
     (let ((base-flush (mentions-p base-effects '(fdaz fftz))))
       (if (and (not base-flush)
                (some (lambda (a)
@@ -830,8 +829,7 @@
           (and (<= (length diff) 2)
                (not (some (lambda (a)
                             (let ((e (cdr (assoc a single-effects :test #'equal))))
-                              (or (and e (mentions-p e '(fsat)))
-                                  (member (symbol-name (car a)) '("NEG-A" "ABS-A") :test #'string=))))
+                              (and e (mentions-p e '(fsat)))))
                           diff)))
           t)))
 

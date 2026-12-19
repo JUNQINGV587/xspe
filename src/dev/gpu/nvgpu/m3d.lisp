@@ -298,6 +298,9 @@
         (reg-3d ch set-srgb-write) (mxv :3d set-srgb-write enable true)
         (reg-3d ch set-render-enable-c) (mxv :3d set-render-enable-c mode true)
         (reg-3d ch set-render-enable-override) (mxv :3d set-render-enable-override mode use-render-enable)
+        ;; VertexB (pipeline slot 1) is always enabled on Maxwell/Ampere hardware; retail NVN binds its
+        ;; program offset without writing SET_PIPELINE_SHADER(1)
+        (reg-3d ch set-pipeline-shader 1) (mxw :3d set-pipeline-shader (enable true) (type vertex))
         (reg-2d ch set-dst-depth) 1
         (reg-2d ch set-src-depth) 1)
   (dotimes (m +m3d-shadow-regs+) (setf (mx-r3d-shadow ch m) (mx-r3d ch m)))

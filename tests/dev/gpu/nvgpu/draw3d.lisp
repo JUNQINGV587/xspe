@@ -260,5 +260,11 @@
 (w (h 1 0 #x648 1) #x408 (h 1 0 #xDF 1) 1 (h 1 0 #x485 1) (ash 3 16))
 (run)
 
+;;;   branch 4: VertexB (slot 1) stays active when SET_PIPELINE_SHADER(1) (#x810) is 0 and only its program offset
+;;;   (#x811 = #x200) is set, and a >4 GiB index buffer limit (#x5F4 = 1, #x5F5 = #x5FFF) keeps its 64-bit size
+(setq *state* t)
+(w (h 1 0 #x810 1) 0 (h 1 0 #x811 1) #x200 (h 1 0 #x5F4 1) 1 (h 1 0 #x5F5 1) #x5FFF (h 1 0 #x485 1) (ash 3 16))
+(run)
+
 (format t "draws ~D clears ~D render-off ~D odd ~D undrawn ~D unrun ~D~%" *mx-draws* *mx-clears* *mx-render-off*
         *mx-odd-values* *mx-undrawn* *mx-unrun*)

@@ -21,6 +21,7 @@ ok older submit timestamp keeps wait parked across 500 ms: ( 1 1)
 ok monotonic wait finishes when event reaches target: (7A2 0 1)
 maxwell: channel 29 closed with a job still waiting: it goes
 ok a closed channel's job goes: ( 0 2)
+ok non-SYNC prefetches at submit while SYNC sees later write: 311 322
 ok a mapping over another splits it: (33570812 50331664 33579008 254 0)
 ok an own unmap leaves what was mapped over it: (0 50331648)
 ok a kind set on one page of a run: (254 219)

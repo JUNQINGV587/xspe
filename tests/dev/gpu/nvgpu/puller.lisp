@@ -144,6 +144,18 @@
 (maxwell-run *now*)
 (check "a closed channel's job goes" (list (marks) (mx-parked 29) *mx-skipped*) '("" 0 2))
 
+;; GPFIFO prefetching: a non-SYNC entry is copied at submission so overwriting its buffer before maxwell-run does
+;; not corrupt it, while a SYNC entry (bit 63) defers its fetch and sees the later write
+(let* ((e0 (pbuf (imm +clear+ #x311)))
+       (e1 (logior (pbuf (imm +clear+ #x312)) (ash 1 63))))
+  (maxwell-submit-begin 30 2 0 +no-syncpt+ 0)
+  (maxwell-submit-entry e0)
+  (maxwell-submit-entry e1)
+  (gput (gpfifo-addr e0) (imm +clear+ #xBAD))
+  (gput (gpfifo-addr e1) (imm +clear+ #x322))
+  (maxwell-run *now*)
+  (check "non-SYNC prefetches at submit while SYNC sees later write" (marks) "311 322"))
+
 ;;; the GPU's address space alone: a mapping over another, a kind set on part of one, an unmap of one buffer only
 (gmmu-reset)
 (gmmu-map #x100000 #x2000000 #x10000 0)                 ; 16 pages

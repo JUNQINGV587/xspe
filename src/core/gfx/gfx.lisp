@@ -1502,7 +1502,7 @@
                     (,span (gfx-clamp-va-span (gfx-ref ,gv index address)
                                               (if (> ,isz 0) ,isz (* (max 1 (gfx-ref ,gv draw count)) 4))
                                               ,lim)))
-               (declare (type u32 ,isz) (type u64 ,span))
+               (declare (type u64 ,isz ,span))
                (when (> ,span 0)
                  (,before-read-fn (gfx-ref ,gv index address) ,span)))))
          (dotimes (,e 90)

@@ -123,6 +123,7 @@
     (fp32 rd2)
     (aoffi ms) (lod aoffi) (lod array) (aoffi dc) (lod aoffi dc)
     (ftz neg-b signed) (ftz abs-b signed) (ftz abs-b neg-b signed)
+    (abs-b src-signed) (neg-b src-signed) (abs-b neg-b src-signed)
     (hi a-signed b-signed)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
