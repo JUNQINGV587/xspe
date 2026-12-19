@@ -393,6 +393,7 @@
     #:rtcache-clear-slot #:rtcache-reset-of #:rtcache-reset #:rtcache-slot-of #:rtcache-at #:rtcache-dims
     #:rtcache-host-fmt #:rtcache-write-gen #:rtcache-dirty-p #:rtcache-mark-dirty
     #:rtcache-overlaps-p #:rtcache-find-match #:rtcache-pick-slot #:rtcache-record-of #:rtcache-record
+    #:rtcache-occupied-p
     #:rtcache-attached-p #:do-rtcache-overlapping #:rtcache-find-for-cpu #:with-rtcache-slot
     #:rtcache-load-x0 #:rtcache-load-y0 #:rtcache-load-x1 #:rtcache-load-y1
     #:rtcache-dirty-x0 #:rtcache-dirty-y0 #:rtcache-dirty-x1 #:rtcache-dirty-y1

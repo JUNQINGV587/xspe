@@ -263,15 +263,17 @@
              (when (and (< x0 x1) (< y0 y1))
                (mx-before-read sbase (mx-blit-span ch "SRC" bs))
                (mx-before-read dbase (mx-blit-span ch "DST" bd))
-               (dotimes (j (- y1 y0))
-                 (let* ((y (+ y0 j)) (sy (mx-blit-sample (+ oy (* (+ (* 2 (- y dy0)) 1) dv)) shh)))
-                   (declare (type (signed-byte 64) y) (type (unsigned-byte 32) sy))
-                   (dotimes (i (- x1 x0))
-                     (let ((x (+ x0 i)))
-                       (declare (type (signed-byte 64) x))
-                       (mx-blit-pixel ch x y (mx-blit-sample (+ ox (* (+ (* 2 (- x dx0)) 1) du)) sw) sy bs bd
-                                      sfmt dfmt dbase sbase)))))
-               (mx-wrote dbase (mx-blit-span ch "DST" bd))
+               ;; the pixel writes go through mx-write8/mx-write32, which accumulate into one range while the
+               ;; batch is open, so the destination is invalidated once instead of once per pixel
+               (mx-with-write-batch
+                (dotimes (j (- y1 y0))
+                  (let* ((y (+ y0 j)) (sy (mx-blit-sample (+ oy (* (+ (* 2 (- y dy0)) 1) dv)) shh)))
+                    (declare (type (signed-byte 64) y) (type (unsigned-byte 32) sy))
+                    (dotimes (i (- x1 x0))
+                      (let ((x (+ x0 i)))
+                        (declare (type (signed-byte 64) x))
+                        (mx-blit-pixel ch x y (mx-blit-sample (+ ox (* (+ (* 2 (- x dx0)) 1) du)) sw) sy bs bd
+                                       sfmt dfmt dbase sbase))))))
                (mx-stream-note-blit sbase dbase (mx-blit-span ch "DST" bd))
                (setq *mx-blit-pixels* (+ *mx-blit-pixels* (* (- x1 x0) (- y1 y0))))))
            (setq *mx-blits* (+ *mx-blits* 1)))))

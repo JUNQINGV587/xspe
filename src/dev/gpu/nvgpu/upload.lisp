@@ -61,9 +61,50 @@
   (unless (equal (mx-field-find :3d 'launch-dma 'dst-memory-layout) (mx-field-find :i2m 'launch-dma 'dst-memory-layout))
     (error "the upload's launch differs between the 3D and inline-to-memory classes")))
 
+;;; The inline-to-memory upload streams its data words, each writing up to four bytes. Invalidating the caches
+;;; per byte (mx-write8 -> mx-wrote) re-scans them once per byte, so each channel accumulates the range its
+;;; writes cover and one mx-wrote flushes it when the launch is complete (or replaced by a new launch). This
+;;; matches ScarletNX, which buffers a launch's bytes and writes them with the last data word. A consumer only
+;;; reads a launch's bytes once the launch has completed, so deferring to completion is safe.
+(defparameter *mx-i2m-wlo* (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *mx-i2m-whi* (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *mx-i2m-wact* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
+(declaim (type (simple-array (unsigned-byte 64) (128)) *mx-i2m-wlo* *mx-i2m-whi*)
+         (type (simple-array (unsigned-byte 8) (128)) *mx-i2m-wact*))
+
+(defun mx-i2m-write8 (ch gva v)
+  "Write byte V to GVA for channel CH's upload, recording the address in the channel's pending range instead of
+   invalidating now; mx-i2m-flush issues the one mx-wrote for the whole launch."
+  (declare (type (unsigned-byte 32) ch) (type (unsigned-byte 64) gva) (type (unsigned-byte 8) v))
+  (let ((refused *mx-unmapped*))
+    (declare (type (unsigned-byte 64) refused))
+    (pt-write gmmu 8 gva v)
+    (when (= refused *mx-unmapped*)
+      (let ((lo gva) (hi (wrap 64 (+ gva 1))))
+        (declare (type (unsigned-byte 64) lo hi))
+        (when (or (= (aref *mx-i2m-wact* ch) 0) (< lo (aref *mx-i2m-wlo* ch)))
+          (setf (aref *mx-i2m-wlo* ch) lo))
+        (when (> hi (aref *mx-i2m-whi* ch))
+          (setf (aref *mx-i2m-whi* ch) hi))
+        (setf (aref *mx-i2m-wact* ch) 1))))
+  nil)
+
+(defun mx-i2m-flush (ch)
+  "Issue the one mx-wrote for channel CH's accumulated upload range, if any, and clear it."
+  (declare (type (unsigned-byte 32) ch))
+  (when (/= (aref *mx-i2m-wact* ch) 0)
+    (let ((lo (aref *mx-i2m-wlo* ch)) (hi (aref *mx-i2m-whi* ch)))
+      (declare (type (unsigned-byte 64) lo hi))
+      (setf (aref *mx-i2m-wact* ch) 0
+            (aref *mx-i2m-wlo* ch) 0
+            (aref *mx-i2m-whi* ch) 0)
+      (mx-wrote lo (- hi lo))))
+  nil)
+
 (defun mx-i2m-launch (ch e len lines hi lo pitch exec)
   "the launch of engine E's upload block on channel CH: the destination latched, the bytes owed"
   (declare (type (unsigned-byte 32) ch len lines hi lo pitch exec) (type (unsigned-byte 8) e))
+  (mx-i2m-flush ch) ;; a launch that replaces an unfinished one still owes invalidation for the bytes written
   (let ((size (* len lines)))
     (declare (type (unsigned-byte 64) size))
     (setf (aref *mx-i2m-off* ch) 0 (aref *mx-i2m-size* ch) 0)
@@ -111,7 +152,7 @@
         (dotimes (k n)
           (let* ((o (+ off k)) (line (floor o len)) (col (- o (* line len))))
             (declare (type (unsigned-byte 32) o line col))
-            (mx-write8 (if (= (aref *mx-i2m-linear* ch) 1)
+            (mx-i2m-write8 ch (if (= (aref *mx-i2m-linear* ch) 1)
                            (+ (aref *mx-i2m-addr* ch) (* line (aref *mx-i2m-pitch* ch)) col)
                            (let ((blk (aref *mx-i2m-blk* ch)))
                              (declare (type (unsigned-byte 32) blk))
@@ -121,5 +162,7 @@
                                                        (aref *mx-i2m-layer* ch) (aref *mx-i2m-width* ch)
                                                        (aref *mx-i2m-height* ch) (logand blk 15) (ash blk -4))))))
                        (ldb (byte 8 (* 8 k)) v))))
-        (setf (aref *mx-i2m-off* ch) (+ off n)))))
+        (setf (aref *mx-i2m-off* ch) (+ off n))
+        (when (= (+ off n) size)
+          (mx-i2m-flush ch)))))
   nil)

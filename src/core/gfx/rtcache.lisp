@@ -43,7 +43,8 @@
    :type (simple-array (signed-byte 32) (512)))
   (dirty-box (make-array 512 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (512)))
-  (next 0 :type (unsigned-byte 32)))
+  (next 0 :type (unsigned-byte 32))
+  (occupied 0 :type (unsigned-byte 32)))
 
 (declaim (type rtcache *rtcache*))
 (defparameter *rtcache* (make-rtcache))
@@ -191,11 +192,15 @@
 (defun rtcache-clear-slot (rc slot)
   "Clear all metadata in render-target cache SLOT."
   (declare (type rtcache rc) (type (unsigned-byte 32) slot))
-  (setf (aref (rtc-address rc) slot) 0 (aref (rtc-width rc) slot) 0 (aref (rtc-height rc) slot) 0
-        (aref (rtc-host-fmt rc) slot) 0 (aref (rtc-guest-fmt rc) slot) 0 (aref (rtc-image rc) slot) 0
-        (aref (rtc-layout rc) slot) 0 (aref (rtc-pitch rc) slot) 0 (aref (rtc-tile-mode rc) slot) 0
-        (aref (rtc-span-bytes rc) slot) 0 (aref (rtc-depth-p rc) slot) 0 (aref (rtc-dirty rc) slot) 0
-        (aref (rtc-write-gen rc) slot) 0)
+  (let ((was (aref (rtc-image rc) slot)))
+    (declare (type (unsigned-byte 32) was))
+    (setf (aref (rtc-address rc) slot) 0 (aref (rtc-width rc) slot) 0 (aref (rtc-height rc) slot) 0
+          (aref (rtc-host-fmt rc) slot) 0 (aref (rtc-guest-fmt rc) slot) 0 (aref (rtc-image rc) slot) 0
+          (aref (rtc-layout rc) slot) 0 (aref (rtc-pitch rc) slot) 0 (aref (rtc-tile-mode rc) slot) 0
+          (aref (rtc-span-bytes rc) slot) 0 (aref (rtc-depth-p rc) slot) 0 (aref (rtc-dirty rc) slot) 0
+          (aref (rtc-write-gen rc) slot) 0)
+    (when (/= was 0)
+      (setf (rtc-occupied rc) (max 0 (- (rtc-occupied rc) 1)))))
   (let ((off (* 4 slot)))
     (declare (type (unsigned-byte 16) off))
     (rtbox-clear (rtc-load-box rc) off)
@@ -207,12 +212,18 @@
   (declare (type rtcache rc))
   (dotimes (i (+rtcache-entries+))
     (rtcache-clear-slot rc i))
-  (setf (rtc-next rc) 0)
+  (setf (rtc-next rc) 0
+        (rtc-occupied rc) 0)
   nil)
 
 (defun rtcache-reset ()
   "Clear all cached render-target metadata."
   (rtcache-reset-of *rtcache*))
+
+(defun rtcache-occupied-p ()
+  "Non-zero when any render-target cache slot holds an image. Lets the overlapping scans return immediately
+   when nothing is cached instead of testing all +rtcache-entries+ slots."
+  (if (/= (rtc-occupied *rtcache*) 0) 1 0))
 
 (defun rtcache-slot-of (image)
   "Return render-target cache slot holding IMAGE, or +RTCACHE-ENTRIES+ if none."
@@ -317,13 +328,17 @@
         (aref (rtc-span-bytes rc) slot) span-bytes
         (aref (rtc-depth-p rc) slot) depth-p)
   (when (/= reset-p 0)
-    (setf (aref (rtc-address rc) slot) address
-          (aref (rtc-width rc) slot) width
-          (aref (rtc-height rc) slot) height
-          (aref (rtc-host-fmt rc) slot) host-fmt
-          (aref (rtc-image rc) slot) image
-          (aref (rtc-dirty rc) slot) 0
-          (aref (rtc-write-gen rc) slot) 0)
+    (let ((was (aref (rtc-image rc) slot)))
+      (declare (type (unsigned-byte 32) was))
+      (setf (aref (rtc-address rc) slot) address
+            (aref (rtc-width rc) slot) width
+            (aref (rtc-height rc) slot) height
+            (aref (rtc-host-fmt rc) slot) host-fmt
+            (aref (rtc-image rc) slot) image
+            (aref (rtc-dirty rc) slot) 0
+            (aref (rtc-write-gen rc) slot) 0)
+      (when (and (= was 0) (/= image 0))
+        (setf (rtc-occupied rc) (+ (rtc-occupied rc) 1))))
     (let ((off (* 4 slot)))
       (declare (type (unsigned-byte 16) off))
       (rtbox-clear (rtc-load-box rc) off)
@@ -568,10 +583,11 @@
 
 (defmacro do-rtcache-overlapping ((slot gva bytes &key dirty-only) &body body)
   "Execute BODY with SLOT bound to each cached render-target slot overlapping [GVA, GVA + BYTES) (all when BYTES = 0)."
-  `(dotimes (,slot (+rtcache-entries+))
-     (when (and (/= (rtcache-overlaps-p ,slot ,gva ,bytes) 0)
-                ,@(when dirty-only `((/= (aref (rtc-dirty *rtcache*) ,slot) 0))))
-       ,@body)))
+  `(when (rtcache-occupied-p)
+     (dotimes (,slot (+rtcache-entries+))
+       (when (and (/= (rtcache-overlaps-p ,slot ,gva ,bytes) 0)
+                  ,@(when dirty-only `((/= (aref (rtc-dirty *rtcache*) ,slot) 0))))
+         ,@body))))
 
 (defmacro rtcache-find-for-cpu (cpu-addr width height valid-va-fn translate-fn)
   "Find non-depth cached render target whose guest VA maps to CPU-ADDR, preferring WIDTH x HEIGHT and latest write-gen."
