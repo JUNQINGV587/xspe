@@ -23,3 +23,10 @@
 (format t "a build model that names no ABI: ~(~A~)~%" (abi-of-build))
 (format t "float results: sysv-i386 ~{~A~^ ~}; ppc32-eabi ~{~A~^ ~}; sh-elf ~{~A~^ ~}~%"
         (abi-results 'sysv-i386 :float) (abi-results 'ppc32-eabi :float) (abi-results 'sh-elf :float))
+;; a thread's TLS slots (DEFTLS, #2413): one declared here, as an OS layer declares its own (src/os/android's
+;; bionic slots); its facts and the constants made from them
+(deftls tls-test :isa none :ref "tests/core/abi.lisp" :pointer "TP" :slot-bytes 8
+  :slots ((:self 0) (:errno 2) (:canary 5)))
+(format t "a TLS (deftls): pointer ~A, ~D slots of ~D bytes; self ~D, errno at ~D, canary at ~D~%"
+        (tls-fact 'tls-test :pointer) (tls-slot-count tls-test) (tls-slot-bytes tls-test)
+        (tls-slot-index tls-test :self) (tls-slot-offset tls-test :errno) (tls-slot-offset tls-test :canary))

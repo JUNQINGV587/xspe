@@ -65,18 +65,23 @@
 (defconstant +apk-pool-base+    #x0C000000)
 (defconstant +apk-pool-end+     #x10000000)
 
-;; AOSP bionic AArch64 TLS slot indices at [TPIDR_EL0 + slot*8] ([BIONIC-TLS])
-(defconstant +tls-slot-self+        0)  ; pointer to TLS block itself
-(defconstant +tls-slot-thread-id+   1)  ; pointer to pthread_internal_t
-(defconstant +tls-slot-errno+       2)  ; pointer to thread-local errno
-(defconstant +tls-slot-bionic-tls+  3)  ; pointer to bionic_tls
-(defconstant +tls-slot-dtv+         4)  ; dynamic thread vector
-(defconstant +tls-slot-stack-guard+ 5)  ; 64-bit stack protector canary (low byte 0)
-(defconstant +tls-slot-dlerror+     6)
-(defconstant +tls-slot-opengl-api+  7)
-(defconstant +tls-slot-opengl+      8)
-(defconstant +tls-slot-sanitizer+   9)
-(defconstant +tls-slot-art-thread+  10)
+;; AOSP bionic AArch64 TLS slots: the words at TPIDR_EL0, 8 bytes each ([BIONIC-TLS],
+;; libc/platform/bionic/tls_defines.h), as data (DEFTLS, src/core/abi.lisp)
+(deftls bionic-aarch64 :isa a64 :ref "[BIONIC-TLS]"
+  :pointer "TPIDR_EL0" :slot-bytes 8
+  :slots ((:self 0) (:thread-id 1) (:errno 2) (:bionic-tls 3) (:dtv 4) (:stack-guard 5) (:dlerror 6)
+          (:opengl-api 7) (:opengl 8) (:sanitizer 9) (:art-thread-self 10)))
+(defconstant +tls-slot-self+        (tls-slot-index bionic-aarch64 :self))        ; the TLS block itself
+(defconstant +tls-slot-thread-id+   (tls-slot-index bionic-aarch64 :thread-id))   ; pthread_internal_t
+(defconstant +tls-slot-errno+       (tls-slot-index bionic-aarch64 :errno))       ; the thread's errno
+(defconstant +tls-slot-bionic-tls+  (tls-slot-index bionic-aarch64 :bionic-tls))  ; bionic_tls
+(defconstant +tls-slot-dtv+         (tls-slot-index bionic-aarch64 :dtv))         ; the dynamic thread vector
+(defconstant +tls-slot-stack-guard+ (tls-slot-index bionic-aarch64 :stack-guard)) ; the stack canary (low byte 0)
+(defconstant +tls-slot-dlerror+     (tls-slot-index bionic-aarch64 :dlerror))
+(defconstant +tls-slot-opengl-api+  (tls-slot-index bionic-aarch64 :opengl-api))
+(defconstant +tls-slot-opengl+      (tls-slot-index bionic-aarch64 :opengl))
+(defconstant +tls-slot-sanitizer+   (tls-slot-index bionic-aarch64 :sanitizer))
+(defconstant +tls-slot-art-thread+  (tls-slot-index bionic-aarch64 :art-thread-self))
 
 ;; Offsets inside +tls-base+ page for backing structs
 (defconstant +tls-errno-off+        #x0100)
@@ -148,12 +153,12 @@
   (declare (type u32 tid))
   (dotimes (i 16)
     (wmem-write 64 (+ +tls-base+ (* i 8)) 0))
-  (wmem-write 64 (+ +tls-base+ (* +tls-slot-self+ 8)) +tls-base+)
-  (wmem-write 64 (+ +tls-base+ (* +tls-slot-thread-id+ 8)) (+ +tls-base+ +tls-pthread-off+))
-  (wmem-write 64 (+ +tls-base+ (* +tls-slot-errno+ 8)) (+ +tls-base+ +tls-errno-off+))
-  (wmem-write 64 (+ +tls-base+ (* +tls-slot-bionic-tls+ 8)) (+ +tls-base+ +tls-bionic-off+))
-  (wmem-write 64 (+ +tls-base+ (* +tls-slot-dtv+ 8)) (+ +tls-base+ +tls-dtv-off+))
-  (wmem-write 64 (+ +tls-base+ (* +tls-slot-stack-guard+ 8)) +tls-stack-canary+)
+  (wmem-write 64 (+ +tls-base+ (tls-slot-offset bionic-aarch64 :self)) +tls-base+)
+  (wmem-write 64 (+ +tls-base+ (tls-slot-offset bionic-aarch64 :thread-id)) (+ +tls-base+ +tls-pthread-off+))
+  (wmem-write 64 (+ +tls-base+ (tls-slot-offset bionic-aarch64 :errno)) (+ +tls-base+ +tls-errno-off+))
+  (wmem-write 64 (+ +tls-base+ (tls-slot-offset bionic-aarch64 :bionic-tls)) (+ +tls-base+ +tls-bionic-off+))
+  (wmem-write 64 (+ +tls-base+ (tls-slot-offset bionic-aarch64 :dtv)) (+ +tls-base+ +tls-dtv-off+))
+  (wmem-write 64 (+ +tls-base+ (tls-slot-offset bionic-aarch64 :stack-guard)) +tls-stack-canary+)
   ;; Backing errno = 0 and pthread_internal_t tid field
   (wmem-write 32 (+ +tls-base+ +tls-errno-off+) 0)
   (wmem-write 32 (+ +tls-base+ +tls-pthread-off+) tid)

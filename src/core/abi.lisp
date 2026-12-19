@@ -97,6 +97,21 @@
 ;;;; Only the facts somebody reads are declared; a key an ABI does not
 ;;;; give is nil. Each ABI cites the document it is read from (docs/refs.md).
 ;;;;
+;;;; A thread's TLS slots are an ABI's too, a C library's or a system's
+;;;; (DEFTLS, #2413): the register its thread pointer is in (a system
+;;;; register's name, as A64's TPIDR_EL0, or one a DEFABI's :reserved :tls
+;;;; names), and the words at it, each :SLOT-BYTES wide at TP + slot *
+;;;; :SLOT-BYTES, by name. The HLE that makes a thread's block writes them by
+;;;; name (TLS-SLOT-OFFSET, TLS-SLOT-INDEX); a recompiler that addresses a
+;;;; guest thread's slots through the host's own TLS register reads their
+;;;; count and width (TLS-SLOT-COUNT, TLS-SLOT-BYTES). Each TLS is declared
+;;;; by the OS layer whose threads have it (src/os/android: bionic's). A TLS is
+;;;;
+;;;;   (deftls NAME :isa ISA :ref "[CITE]"
+;;;;     :pointer REG            the thread pointer's register
+;;;;     :slot-bytes N           a slot's width
+;;;;     :slots ((SLOT INDEX) ...))  the slots by name (keywords), their indices from the pointer
+;;;;
 ;;;; The ABI `none` gives no fact at all: a machine whose programs follow no
 ;;;; convention (hand-written assembly: the NES, the Game Boy, the Mega Drive
 ;;;; ...) names it, and so does every machine that names none. Whatever asks
@@ -121,6 +136,29 @@
     `(eval-when (:compile-toplevel :load-toplevel :execute)
        (setq *abis* (acons ',name ',plist (remove ',name *abis* :key #'car)))
        ',name))
+
+  (defvar *tlses* nil "((name . plist) ...): DEFTLS's")
+
+  (defmacro deftls (name &rest plist)
+    "the TLS slots NAME (header)"
+    `(eval-when (:compile-toplevel :load-toplevel :execute)
+       (setq *tlses* (acons ',name ',plist (remove ',name *tlses* :key #'car)))
+       ',name))
+
+  (defun tls-fact (name key)
+    "the fact KEY of TLS NAME (header)"
+    (getf (or (cdr (assoc name *tlses* :test (lambda (a b) (string= (symbol-name a) (symbol-name b)))))
+              (error "no TLS ~S (src/core/abi.lisp, DEFTLS: ~{~(~A~)~^ ~})" name (mapcar #'car *tlses*)))
+          key))
+
+  (defun tls-slot-index-of (name slot)
+    "the index of SLOT of TLS NAME"
+    (or (second (assoc slot (tls-fact name :slots)))
+        (error "the TLS ~S has no slot ~S (its slots: ~{~(~S~)~^ ~})" name slot (mapcar #'car (tls-fact name :slots)))))
+
+  (defun tls-slot-count-of (name)
+    "the slots of TLS NAME counted from index 0 to its highest"
+    (1+ (reduce #'max (mapcar #'second (tls-fact name :slots)) :initial-value -1)))
 
   (defun abi-plist (name)
     (or (cdr (assoc (if (stringp name) (intern (string-upcase name) :core) name) *abis*
@@ -612,3 +650,20 @@
   :callee-saved ("X8" "X9" "X18" "X19" "X20" "X21" "X22" "X23" "X24" "X25" "X26" "X27")
   :reserved ((:zero "X0") (:gp "X3") (:tls "X4"))
   :c-model (:char-signed nil :ldouble 16 :max-align 16))
+
+;; constants for run-time code from a TLS's slots (DEFTLS)
+(defmacro tls-slot-index (name slot)
+  "the index of SLOT of TLS NAME (a constant)"
+  (tls-slot-index-of name slot))
+
+(defmacro tls-slot-offset (name slot)
+  "the byte offset of SLOT of TLS NAME from its thread pointer (a constant)"
+  (* (tls-fact name :slot-bytes) (tls-slot-index-of name slot)))
+
+(defmacro tls-slot-count (name)
+  "the slots of TLS NAME, index 0 to its highest (a constant)"
+  (tls-slot-count-of name))
+
+(defmacro tls-slot-bytes (name)
+  "a slot's width of TLS NAME (a constant)"
+  (tls-fact name :slot-bytes))

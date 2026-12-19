@@ -170,6 +170,7 @@
     #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
     #:build-case #:build-has #:build-value
     ;; calling conventions as data (abi.lisp)
+    #:deftls #:tls-fact #:tls-slot-index #:tls-slot-offset #:tls-slot-count #:tls-slot-bytes
     #:defabi #:defabi-isa #:abi #:abi-c-model #:abi-object-model #:abi-om #:define-rtti #:rtti-name-hash #:abi-reg-number #:abi-reg-dwarf #:abi-args #:abi-results #:abi-reserved
     #:abi-fixed-regs #:abi-callee-saved-slots #:abi-of-build #:abi-hosts #:abi-isa-names #:abi-of-host #:abi-number #:abi-dwarf
     #:host-model #:host-dynamic-p #:host-model-case #:host-model-of

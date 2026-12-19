@@ -34,4 +34,5 @@ abi-dwarf sysv-x86-64 :sp 7, abi-number aapcs64 :link 30
 none: sp NIL, fp NIL, link NIL, args NIL, results NIL, callee-saved NIL, fixed NIL, align NIL
 a build model that names no ABI: none
 float results: sysv-i386 ST0; ppc32-eabi F1; sh-elf FR0 FR1
+a TLS (deftls): pointer TP, 6 slots of 8 bytes; self 0, errno at 16, canary at 40
 [exit 0]
