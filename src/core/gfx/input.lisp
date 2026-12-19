@@ -9,7 +9,7 @@
 ;;;; (vkCmdBindVertexBuffers, a dynamic uniform buffer). It names no GPU: the
 ;;;; bytes come through (PRESENT-GUEST-PUT at address bytes), which does
 ;;;; nothing here and which a machine defines again over its own memory (the
-;;;; Switch's GPU addresses: src/sys/nx/gpuvk.lisp).
+;;;; Switch's GPU addresses: src/sys/nx/gpudraw.lisp).
 ;;;;
 ;;;;   (present-stage-inputs p gfx) -> the buffers staged; each one that is
 ;;;;                                not is counted (*PRESENT-INPUT-REFUSED*)

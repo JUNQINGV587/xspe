@@ -1,5 +1,5 @@
 ;; Bindless SM53 textures through MXSPV and the presenter (src/isa/sm53/tex.lisp, src/isel/spvxl.lisp,
-;; src/sys/nx/gpuvk.lisp): SET_BINDLESS_TEXTURE stays on bank 0 while bindless handles come from pixel bank 2.
+;; src/sys/nx/gpudraw.lisp): SET_BINDLESS_TEXTURE stays on bank 0 while bindless handles come from pixel bank 2.
 ;; Four draws paint overlapping right bands on a 64 x 32 A8B8G8R8 (#xD5) linear target:
 ;;
 ;;   1. MOV.C R4, c[2][10] (#x00100000: TIC 0 | TSC 1) + TEX.B at (0.75, 0.5) -> C08040FF at (8, 16)

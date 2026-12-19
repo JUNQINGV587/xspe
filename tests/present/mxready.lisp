@@ -1,4 +1,4 @@
-;; A draw's textures made ready (src/sys/nx/gpuvk.lisp MX-VK-TEXTURE),
+;; A draw's textures made ready (src/sys/nx/gpudraw.lisp MX-VK-TEXTURE),
 ;; on the device. Guest memory: GPU #x100000..#x1FFFFF maps guest #x1000000000. The header pool at GPU #x100000 (2
 ;; entries), the sampler pool at #x101000 (1). Header 0: block linear A8B8G8R8, 64 x 40, blocks 4 GOBs high, at
 ;; #x140000; header 1: pitch R8, 50 x 20, pitch 64, at #x180000. Sampler 0: clamp to edge, linear (the words from

@@ -1,5 +1,5 @@
 ;; A draw's vertex buffers and constant buffers (src/dev/gpu/nvgpu/cbuf.lisp, src/core/gfx/input.lisp, the Switch's
-;; PRESENT-GUEST-PUT in src/sys/nx/gpuvk.lisp) on the reference device: channel 0's methods bind constant buffers
+;; PRESENT-GUEST-PUT in src/sys/nx/gpudraw.lisp) on the reference device: channel 0's methods bind constant buffers
 ;; and set two vertex streams, the 3D state is derived, and the presenter stages the buffers by GPU address into the
 ;; upload space. The lines give each buffer's place in the upload space.
 ;;

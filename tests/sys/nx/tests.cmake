@@ -2,10 +2,10 @@
 # The Switch's T210 as a bus (src/sys/nx/soc), in a build with its devices
 # (the lle mode): its CCPLEX blocks reached at their physical
 # addresses as fusee's SetupCpu and StartCpu reach them, no CPU.
-# The machine's files without its presenter glue (gpuvk.lisp, which needs the
+# The machine's files without its presenter glue (gpudraw.lisp and gpuvk-prog.lisp, which need the
 # Maxwell ISA and the presenter, since 0c32d8b6): these tests drive no GPU.
 set(nx_t_machine ${XSPE_NX})
-list(FILTER nx_t_machine EXCLUDE REGEX "/gpu(comp|vk|dx12)\\.lisp$")
+list(FILTER nx_t_machine EXCLUDE REGEX "/gpu(comp|vk|dx12|draw|vk-prog)\\.lisp$")
 if(XSPE_SOC)
     xspe_eval_test(nx_soc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${XSPE_HORIZON} ${nx_t_machine}
         ${XSPE_DEV} ${XSPE_GIC} ${XSPE_I2C} ${XSPE_SPI} ${XSPE_SERIAL} ${XSPE_BT} ${XSPE_GPIO} ${XSPE_FB} ${XSPE_BLK} ${XSPE_SDCARD} ${XSPE_SDHCI} ${XSPE_TEGRA}

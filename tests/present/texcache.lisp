@@ -1,5 +1,5 @@
 ;; The generic texture cache (src/core/gfx/texcache.lisp) with the Switch's GPU as the writer: entries by their key,
-;; hits, the GPU engines' writes (MX-WROTE, defined again by src/sys/nx/gpuvk.lisp) that make an entry invalid, a
+;; hits, the GPU engines' writes (MX-WROTE, defined again by src/sys/nx/gpudraw.lisp) that make an entry invalid, a
 ;; write beside it that does not, two pages that share a bucket, and the bound: one entry more than
 ;; +TEXCACHE-ENTRIES+ takes the first over and gives its image back.
 

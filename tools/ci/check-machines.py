@@ -35,7 +35,7 @@ DEFAULT_CASES = (
     ('ps3', 'sw', ()),
     ('ps4', 'vk', ()),
     ('ps5', 'vk', ()),
-    ('nx', 'vk', ('gpuvk-sm53.lisp', 'gpuvk.lisp')),
+    ('nx', 'vk', ('gpuvk-sm53.lisp', 'gpudraw.lisp', 'gpuvk-prog.lisp')),
     ('ps2', 'vk', ()),
     ('ps2', 'sw', ()),
     ('n64', 'vk', ()),

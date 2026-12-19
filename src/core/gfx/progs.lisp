@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; One cache for every GPU whose programs are translated at run time (the
-;;;; Switch's SM53 code, src/sys/nx/gpuvk.lisp): it names no GPU and no
+;;;; Switch's SM53 code, src/sys/nx/gpudraw.lisp): it names no GPU and no
 ;;;; ISA; the machine translates and gives the host's module handle.
 ;;;;
 ;;;;   key       the program's guest address (the abstract state's PROGRAM

@@ -1,7 +1,7 @@
 ;;;; gpucomp.lisp - backend-agnostic compute runners (+mx-event-launch+) and shared GPU surface helpers for Switch 1/2.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Shared between Vulkan (gpuvk.lisp) and Direct3D 12 (gpudx12.lisp) on nx and ounce.
+;;;; Shared between the Vulkan presenter's draws (gpudraw.lisp) and Direct3D 12's (gpupresent.lisp) on nx and ounce.
 
 (in-package :dev.gpu.nvgpu)
 
@@ -624,7 +624,7 @@
     (present:present-show)
     1))
 
-;;; ---- shared Maxwell 3D / GMMU / TIC / surface helpers (shared by gpuvk.lisp and gpudx12.lisp) -------------
+;;; ---- shared Maxwell 3D / GMMU / TIC / surface helpers (shared by gpudraw.lisp and gpupresent.lisp) --------
 
 (defun mx-gmmu-read8 (gva)
   "Read an 8-bit value from 40-bit GMMU address GVA."

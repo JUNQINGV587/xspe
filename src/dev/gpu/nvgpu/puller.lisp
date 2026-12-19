@@ -128,7 +128,7 @@
   "T the first time message BIT comes. The bits: 1 to 8 the puller's, 9 and 10 m3d.lisp's, 11 dma.lisp's, 12 to 16
    the refusals (MX-REFUSE-ONCE), 17 the GMMU's refused access, 18 and 19 compute.lisp's (the GA10F's), 20 to 23
    macro-mme2.lisp's, 24 to 27 report.lisp's, 32 to 41, 47 and 61 draw.lisp's, 42 to 44 blit.lisp's,
-   45 compute.lisp's, 46 and 56 to 60 src/sys/nx/gpuvk.lisp's, 48 to 55 tic.lisp's"
+   45 compute.lisp's, 46 and 56 to 60 src/sys/nx/gpudraw.lisp's, 48 to 55 tic.lisp's"
   (declare (type (unsigned-byte 8) bit))
   (if (logbitp bit *mx-said*) nil (progn (setq *mx-said* (logior *mx-said* (ash 1 bit))) t)))
 
@@ -165,18 +165,18 @@
 (declaim (notinline mx-wrote mx-before-read mx-flush-targets))
 (defun mx-wrote (gva bytes)
   "BYTES bytes from GPU address GVA were written by an engine. Here nothing: a consumer of the GPU's writes (the
-   presenter's texture cache, src/sys/nx/gpuvk.lisp) defines it again"
+   presenter's texture cache, src/sys/nx/gpudraw.lisp) defines it again"
   (declare (type (unsigned-byte 64) gva bytes) (ignorable gva bytes))
   nil)
 
 (defun mx-before-read (gva bytes)
-  "BYTES bytes from GPU address GVA are about to be read. Here nothing: src/sys/nx/gpuvk.lisp defines it again
+  "BYTES bytes from GPU address GVA are about to be read. Here nothing: src/sys/nx/gpudraw.lisp defines it again
    to write back any dirty render target overlapping [GVA, GVA + BYTES)"
   (declare (type (unsigned-byte 64) gva bytes) (ignorable gva bytes))
   nil)
 
 (defun mx-flush-targets ()
-  "write every dirty render target back to guest memory. Here nothing: src/sys/nx/gpuvk.lisp defines it again"
+  "write every dirty render target back to guest memory. Here nothing: src/sys/nx/gpudraw.lisp defines it again"
   nil)
 
 (defun mx-write32 (gva v)

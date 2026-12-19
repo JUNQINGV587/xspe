@@ -1,4 +1,4 @@
-;; Switch (Maxwell/SM53) compressed texture GPU upload integration test (src/sys/nx/gpuvk.lisp MX-VK-TEXTURE):
+;; Switch (Maxwell/SM53) compressed texture GPU upload integration test (src/sys/nx/gpudraw.lisp MX-VK-TEXTURE):
 ;; exercises block-linear and pitch TIC descriptors through MX-BL-DETILE -> TEXDEC-DISPATCH-BLOCK -> VK_IMAGE
 ;; on Vulkan with -DVALIDATE=ON:
 ;;   unit 0: block-linear ASTC 4x4 UNORM (8x4)

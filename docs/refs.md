@@ -1609,7 +1609,7 @@ they belong to.
   `src/nx/gpu/vk/renderer.c`, `src/nx/gpu/vk/surface.c`,
   `src/nx/gpu/vk/present_quad.frag`, and `src/nx/gpu/texture/texconv.glsl`,
   queued buffer presentation ported to `src/os/horizon/service/vi.lisp`,
-  `src/os/horizon/service/nvmem.lisp`, and `src/sys/nx/gpuvk.lisp`; and
+  `src/os/horizon/service/nvmem.lisp`, and `src/sys/nx/gpudraw.lisp`; and
   `src/nx/gpu/vk/quad_indices.h` (`snx_quad_triangles`, `snx_quad_indices`)
   and `src/nx/gpu/vk/polygon_edges.h` (`snx_polygon_edges`), quad/quad-strip
   triangle expansion and closed line-loop index rewriting ported to
@@ -1630,7 +1630,7 @@ they belong to.
   `tools/ctil/resolute/vulkan/pipeline_record*.{h,inc}`,
   `pipeline_replay.c`, `tests/present/vk_replay.c`, and
   `tests/present/pipeline_records.c`.) (Render-target corner read
-  in place (`src/sys/nx/gpuvk.lisp`, `src/isel/spvxl.lisp`, and
+  in place (`src/sys/nx/gpudraw.lisp`, `gpuvk-prog.lisp`, `src/isel/spvxl.lisp`, and
   `src/present/progs.lisp`) ported from PR #3061 at commit
   `f43eb8d0d9cd08ffb7e274ae989588ec2ea97b9a` (2026-12-08), Copyright 2026
   the ScarletNX contributors, GPL-3.0-or-later: `src/nx/gpu/vk/texture.c`,
@@ -1640,7 +1640,7 @@ they belong to.
   `bc680d1f6e3b156bd78f8f2b020b4df5ced2db86` (2026-12-08), Copyright 2026
   the ScarletNX contributors, GPL-3.0-or-later: `src/nx/gpu/vk/render.c`,
   ported to `src/present/vkstate.lisp`, `frame.lisp`, `pdraw.lisp`,
-  `progs.lisp`, and `src/sys/nx/gpuvk.lisp`.)
+  `progs.lisp`, and `src/sys/nx/gpudraw.lisp` and `gpuvk-prog.lisp`.)
   The Sail and the decode files that `tools/sailscaf`
   reads (docs/a64-from-sail.md): `src/common/cpu/aarch64/sail/a64.sail`
   (an extract of [SAILARM]), `nx.sail` (its EL0 fixups) and `a64.roots`;

@@ -1,7 +1,7 @@
 ;;;; nvnwin.lisp - the NVN window builder, the window, the acquire of a texture and the present to vi.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The display is a stand-in here (MX-SHOW, which src/sys/nx/gpuvk.lisp
+;;;; The display is a stand-in here (MX-SHOW, which src/sys/nx/gpudraw.lisp
 ;;;; defines over the presenter in the binary): it records each show, and
 ;;;; has an image only for the texture *T-DRAWN*.
 

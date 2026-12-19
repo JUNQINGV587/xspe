@@ -549,7 +549,7 @@
   ;; sample of the unit's image and sampler ([SPIRV] OpImageSample*,
   ;; OpImageFetch, OpImageGather, which a host's image tiles model as the
   ;; same core form), then OpCompositeExtract of the component. Which image
-  ;; and sampler a unit holds is the draw's (src/sys/nx/gpuvk.lisp), so the
+  ;; and sampler a unit holds is the draw's (src/sys/nx/gpudraw.lisp), so the
   ;; tile is an identity of the core form, by construction.
 
   (defvar *spv-image-tiles* nil)

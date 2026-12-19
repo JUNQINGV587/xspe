@@ -1,4 +1,4 @@
-;;;; mxvi.lisp - queued frame buffer presentation on Vulkan (src/sys/nx/gpuvk.lisp MX-SHOW-BUFFER).
+;;;; mxvi.lisp - queued frame buffer presentation on Vulkan (src/sys/nx/gpudraw.lisp MX-SHOW-BUFFER).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :present-mxvi-test

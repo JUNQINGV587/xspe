@@ -7,12 +7,14 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gpucomp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gpucomp-sm53.lisp)
 # the 3D engine's events on the presenter the build has (src/files.cmake's declarative XSPE_GPU_HAS_VK, as the
-# Switch 2's files.cmake reads it): the Vulkan presenter's (its SM53 programs translated to SPIR-V), else the
-# DirectX 12 presenter's (DXIL; the machine's GPU hosts are vk and dx12, machine.cmake)
+# Switch 2's files.cmake reads it): on the Vulkan presenter, gpudraw.lisp's draws (over the presenter's neutral
+# entries) with SM53's programs translated to SPIR-V (gpuvk-sm53.lisp, gpuvk-prog.lisp); else the DirectX 12
+# presenter's (DXIL; the machine's GPU hosts are vk and dx12, machine.cmake)
 if(XSPE_GPU_HAS_VK)
     list(APPEND XSPE_LISP
         ${CMAKE_CURRENT_LIST_DIR}/gpuvk-sm53.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/gpuvk.lisp)
+        ${CMAKE_CURRENT_LIST_DIR}/gpudraw.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gpuvk-prog.lisp)
 else()
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gpupresent.lisp)
 endif()

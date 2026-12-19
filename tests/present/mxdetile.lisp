@@ -1,5 +1,5 @@
 ;; The block linear detile shader (src/present/detile.lisp, written from src/dev/gpu/nvgpu/gob.lisp's MX-BL-OFFSET;
-;; MX-BL-DETILE in src/sys/nx/gpuvk.lisp) on the device, against the CPU walk of the same function. Each case puts a
+;; MX-BL-DETILE in src/sys/nx/gpudraw.lisp) on the device, against the CPU walk of the same function. Each case puts a
 ;; block linear surface into the upload buffer (byte o of it: SRC-BYTE o), lays it out in rows on the GPU, copies the
 ;; rows into an image and reads the image back. Each byte (x, y, z) of the rows must be SRC-BYTE of MX-BL-OFFSET's
 ;; offset for it. Case A: 64 x 40 texels of 4 bytes (A8B8G8R8), blocks 4 GOBs high: the word path. Case B: 50 x 20

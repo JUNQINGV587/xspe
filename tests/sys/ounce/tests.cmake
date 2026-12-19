@@ -66,13 +66,14 @@ xspe_eval_test(ounce_nvn_push ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/dev/gpu/n
     ${XSPE_A64_A78C} ${XSPE_NVMME_MME2} ${XSPE_DEV_GPU_NVGPU_GA10F} ${oz_area_svc} ${oz_nvn_kern} ${oz_nvn_nn}
     ${PROJECT_SOURCE_DIR}/tests/sys/nx/nvnhelp.lisp ${CMAKE_CURRENT_LIST_DIR}/nvn_push.lisp)
 # ounce_sm86vk, in every build: GA10F / SM86 shaders wired onto the Vulkan presenter
-# (src/sys/ounce/gpuvk-sm86.lisp before src/sys/nx/gpuvk.lisp, matching kit load order), clearing, drawing,
+# (src/sys/ounce/gpuvk-sm86.lisp before src/sys/nx/gpudraw.lisp and gpuvk-prog.lisp, matching kit load order), clearing, drawing,
 # caching, dual VertexA+B, bindless texture tracking, and SPH4 / translator refusals against the
 # reference Vulkan device.
 xspe_eval_test(ounce_sm86vk ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/dev/gpu/nvgpu/hlebuild.lisp ${XSPE_LIB}
     ${XSPE_NVMME_MME2} ${XSPE_DEV_GPU_NVGPU_GA10F} ${XSPE_NVSASS_SM86} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
     ${PROJECT_SOURCE_DIR}/src/isel/guest-sm86.lisp ${XSPE_VK_PINNED} ${XSPE_PRESENT_VK}
-    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/ounce/gpuvk-sm86.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk.lisp
+    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/ounce/gpuvk-sm86.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpudraw.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-prog.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sm86vk.lisp)
 xspe_ctil_opts(TESTS ounce_sm86vk OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(ounce_sm86vk PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})

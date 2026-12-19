@@ -1,5 +1,5 @@
 ;;;; mxcubemipint.lisp - Switch 1 Vulkan lifted refusals: cube textures, mip levels > 0,
-;;;;   integer vertex attributes, integer colour targets, and integer textures (src/sys/nx/gpuvk.lisp).
+;;;;   integer vertex attributes, integer colour targets, and integer textures (src/sys/nx/gpudraw.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Covers on live Vulkan with Khronos validation (-DVALIDATE=ON):

@@ -31,7 +31,7 @@
 ;;;;
 ;;;; The writes that reach the cache are those that a machine sends: on the
 ;;;; Switch, the GPU engines' own (src/dev/gpu/nvgpu/puller.lisp MX-WROTE, which
-;;;; src/sys/nx/gpuvk.lisp defines again over TEXCACHE-WROTE). A CPU store
+;;;; src/sys/nx/gpudraw.lisp defines again over TEXCACHE-WROTE). A CPU store
 ;;;; over a texture is not sent yet: the cache then keeps the old copy.
 ;;;;
 ;;;;   (texcache-find address format w h d levels layout tile pitch bytes)

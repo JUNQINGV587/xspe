@@ -1690,7 +1690,7 @@ xspe_eval_test(isel_hostgpu ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_NV
     ${XSPE_SPIRV} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
     ${PROJECT_SOURCE_DIR}/src/isel/dxil.lisp ${CMAKE_CURRENT_LIST_DIR}/hostgpu.lisp)
 # a bindless handle traced back through SM53 programs by the tracker made from the description
-# (src/isel/handles.lisp, as src/sys/nx/gpuvk.lisp makes it)
+# (src/isel/handles.lisp, as src/sys/nx/gpuvk-sm53.lisp makes it)
 xspe_eval_test(isel_handles ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_NVSASS_SM53} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/struct.lisp ${CMAKE_CURRENT_LIST_DIR}/handles.lisp)
 # Multi-file guest-register placement solver (Gaps 9 & 10) and per-instruction register classes with

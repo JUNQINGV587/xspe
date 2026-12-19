@@ -13,7 +13,7 @@ facts here (docs/refs.md).
 The Switch 2 machine (`ounce`) runs Horizon's loader and system
 parameters (`params.lisp`: regions, GetInfo values, 31.25 MHz counter),
 the Cortex-A78C CPU model (`a78c`, below), the GA10F/MME2 GPU and
-Switch presenter (`gpuvk.lisp` / `gpupresent.lisp`), and the NVN HLE hooks
+Switch presenter (`gpudraw.lisp` with `gpuvk-prog.lisp` / `gpupresent.lisp`), and the NVN HLE hooks
 (`src/sys/nx/nvn` in `hle`). A Switch 2 program loads and runs on Horizon's
 kernel as a Switch program does on `nx`.
 
@@ -28,7 +28,7 @@ A game's NSP or XCI is read in place, with the user's keys, as on `nx`
 
 | File | What |
 |---|---|
-| `machine.cmake`, `files.cmake` | the guests, the CPU model, `XSPE_MACHINE_GPUS` (`vk`, `dx12`), `XSPE_NN_HOOK_AREAS` (`sys/nx/nvn`), and the areas; Horizon's area first (`XSPE_MACHINE_BASE os/horizon`) with this machine's `params.lisp` (`XSPE_HORIZON_PARAMS`), then `../nx/gpuvk.lisp` (or `../nx/gpupresent.lisp` when `-DXSPE_GPU=dx12`) |
+| `machine.cmake`, `files.cmake` | the guests, the CPU model, `XSPE_MACHINE_GPUS` (`vk`, `dx12`), `XSPE_NN_HOOK_AREAS` (`sys/nx/nvn`), and the areas; Horizon's area first (`XSPE_MACHINE_BASE os/horizon`) with this machine's `params.lisp` (`XSPE_HORIZON_PARAMS`), then `../nx/gpudraw.lisp` and `../nx/gpuvk-prog.lisp` (or `../nx/gpupresent.lisp` when `-DXSPE_GPU=dx12`) |
 | `params.lisp` | the Switch 2's constants of the shared area (in `OS.HORIZON`): the ACID's magic at 0x300 and the Switch's at 0x200 refused, an NRR's fields 0x180 bytes further on, the regions and the application pool that GetInfo gives; the other values are the Switch's for now |
 | `package.lisp` | `SYS.OUNCE` and its exports |
 | `main.lisp` | the binary's entry, from `src/sys/nx/main.lisp` with no lle mode: an NRO, an NSP or XCI, or an ExeFS loaded, then run on the kernel, reporting presented frames (`*VI-SHOWN*`) and `--log 4` NVN lookups (`nvn-lookups-say`) |
@@ -59,7 +59,7 @@ that each build gives UNDEF where its console does (`a64_undef_a78c`,
 with `-DXSPE_DEV_GPU_NVGPU_MODEL=gm20b`), `dev/gpu/nvgpu` (standalone NVIDIA GPU device core),
 and `nvsass` (`sm86`). `machine.cmake` declares
 `XSPE_MACHINE_GPUS` (`vk` `dx12`) and `XSPE_NN_HOOK_AREAS sys/nx/nvn`, and
-`files.cmake` loads `../nx/gpuvk.lisp` (or `../nx/gpupresent.lisp` when
+`files.cmake` loads `../nx/gpudraw.lisp` and `../nx/gpuvk-prog.lisp` (or `../nx/gpupresent.lisp` when
 `-DXSPE_GPU=dx12`) so GPU channels and NVN calls drive presentation and
 count frames via `*VI-SHOWN*`. The Switch 2 has an Ampere GPU (GA10F)
 with SM86 shaders and Turing's macro unit ([SCARLETNX]). `src/isel/guest-sm86.lisp`
@@ -135,7 +135,7 @@ Vulkan builds (`src/sys/ounce/gpuvk-sm86.lisp`), draws route `gpuvk.lisp`'s
 shader translation step to SM86 -> SPIR-V (`isel:sm86spv`, instantiated from
 `src/isel/guest-sm86.lisp`) by reading 32-word SPH v4 headers and 128-bit
 SM86 instructions and emitting modules through the presenter while
-reusing `gpuvk.lisp`'s clears, targets, constant data blocks, and
+reusing `gpudraw.lisp`'s clears, targets, constant data blocks, and
 unit/bindless binding; the 3D engine's
 macros run on the Turing macro unit (src/isa/nvmme model `mme2`, with its data RAM and
 the MME DMA methods: src/dev/gpu/nvgpu/macro-mme2.lisp). With the model, nvdrv answers as ScarletNX's
@@ -172,7 +172,7 @@ SPH v4 dual vertex programs, bindless textures, and refusals) through
 The Switch 2's plan, after this step: LSE (done: src/isa/a64/lse.lisp),
 the A78C's EL0 model and its features (done: the a78c model), nvdrv and
 the Ampere GPU model (done: `ga10f`), the Turing macros (done:
-src/isa/nvmme), GPU presenter and NVN hooks wiring (done: `gpuvk.lisp` /
+src/isa/nvmme), GPU presenter and NVN hooks wiring (done: `gpudraw.lisp` /
 `gpupresent.lisp` and `XSPE_NN_HOOK_AREAS sys/nx/nvn`), FP16 (done: `a78c.lisp`),
 SM86 to SPIR-V core and `ounce` draw wiring (done: `src/isel/guest-sm86.lisp` and
 `src/sys/ounce/gpuvk-sm86.lisp`, expanded with Wave 4 FP16x2 `HADD2`/`HADD2.F32`/`HFMA2.MMA`/`F2F-IR`,

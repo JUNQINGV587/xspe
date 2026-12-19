@@ -1265,7 +1265,7 @@ static int make_device(void)
 	P.custom_border = KIT_VK_FEATURE_CUSTOM_BORDER_COLORS && KIT_VK_FEATURE_CUSTOM_BORDER_COLOR_WITHOUT_FORMAT &&
 		want_extension(ext, next_n, "VK_EXT_custom_border_color", names, &next);
 #endif
-	/* OpFmaKHR, where the build's translators write it (build-time: vklimits.h; src/sys/nx/gpuvk.lisp) */
+	/* OpFmaKHR, where the build's translators write it (build-time: vklimits.h; src/sys/nx/gpuvk-sm53.lisp) */
 	P.fma = 0;
 #if PRESENT_FMA
 	P.fma = KIT_VK_FEATURE_SHADER_FMA_FLOAT32 && want_extension(ext, next_n, "VK_KHR_shader_fma", names, &next);

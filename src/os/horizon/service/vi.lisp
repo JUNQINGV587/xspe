@@ -53,7 +53,7 @@
 ;;;;     g_frames counts each frame shown (present.c). A frame that NVN's
 ;;;;     QueuePresentTexture gives (VI-SHOW-GPU, src/sys/nx/nvn/window.lisp)
 ;;;;     is shown: the presenter's image of the colour target at its GPU
-;;;;     address (MX-SHOW, src/sys/nx/gpuvk.lisp), as ScarletNX's present
+;;;;     address (MX-SHOW, src/sys/nx/gpudraw.lisp), as ScarletNX's present
 ;;;;     goes to its renderer and not through the binder.
 ;;;;   * A DEQUEUE with every buffer in use parks its request in the kernel
 ;;;;     (request-park), in mle and in hle, for one vsync at most, and comes

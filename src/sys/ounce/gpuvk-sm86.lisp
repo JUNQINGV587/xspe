@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded by src/sys/ounce/files.cmake (when XSPE_NVSASS_MODEL is sm86 and XSPE_GPU_HAS_VK is ON)
-;;;; after src/present and src/isel/guest-sm86.lisp, before src/sys/nx/gpuvk.lisp. Instantiates
+;;;; after src/present and src/isel/guest-sm86.lisp, before src/sys/nx/gpudraw.lisp. Instantiates
 ;;;; ISEL:SM86SPV via DEFINE-SM86-TRANSLATOR (mirroring src/sys/nx/gpuvk-sm53.lisp) and provides
 ;;;; SM86 SPH v4 header setup and 128-bit instruction read over GMMU-TRANSLATE; gpuvk.lisp
 ;;;; parameterizes its single translation, emission, caching, and diagnostic path over package

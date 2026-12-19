@@ -1,7 +1,7 @@
 ;;;; handles.lisp - a bindless handle traced back through SM53 programs by the tracker made from the description.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; DEFINE-HANDLE-TRACKER (src/isel/handles.lisp) on SM53, as src/sys/nx/gpuvk.lisp makes it for the
+;;;; DEFINE-HANDLE-TRACKER (src/isel/handles.lisp) on SM53, as src/sys/nx/gpudraw.lisp makes it for the
 ;;;; translator. Each program is ours, assembled from the description (ISA-ENCODE); each line gives the
 ;;;; register's tag at the word after the program: B... an immediate (bits 51-20), 9... a constant bank
 ;;;; word (bank bits 4-0, word bits 18-5), A8.../A0... two words added/OR'ed, C8... a word plus an

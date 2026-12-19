@@ -729,7 +729,7 @@
                    ,on-made)))))
        (texcache-image i))))
 
-;;; ---- a front end's render targets and their write-back, as neutral entries (src/sys/nx/gpuvk.lisp) ---------
+;;; ---- a front end's render targets and their write-back, as neutral entries (src/sys/nx/gpudraw.lisp) ---------
 ;;; The formats they give are the presenter's own (a VkFormat here): a front end compares them and passes them
 ;;; back, never reads into them. The read-back buffer is PRESENT-READ-RECT's.
 

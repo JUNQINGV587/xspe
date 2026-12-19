@@ -409,7 +409,7 @@
 (defhost host-vkp-query-read () u64
   0)
 
-;; a front end's waits and occlusion queries, as neutral entries (src/sys/nx/gpuvk.lisp): over the calls above
+;; a front end's waits and occlusion queries, as neutral entries (src/sys/nx/gpudraw.lisp): over the calls above
 (defmacro present-gpu-wait ()
   "the GPU's work submitted so far, finished"
   `(host-vkp-wait))

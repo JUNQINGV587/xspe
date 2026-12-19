@@ -191,7 +191,7 @@
     k))
 
 ;;; why MX-SPH-IFACE refused the last header it refused: (+ (ash KIND 12) A), the kind below and the byte address A
-;;; of the attribute word (0 when the kind has none). The caller says it (src/sys/nx/gpuvk.lisp)
+;;; of the attribute word (0 when the kind has none). The caller says it (src/sys/nx/gpudraw.lisp)
 (defconstant +sph-refused-output+ 1)    ; an output word with no place
 (defconstant +sph-refused-input+ 2)     ; an input word with no place
 (defconstant +sph-refused-interp+ 3)    ; a generic vector whose components have two interpolations

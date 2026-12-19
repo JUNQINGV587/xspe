@@ -36,9 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-LEGACY_BACKEND_FILES = frozenset({
-    'src/sys/nx/gpuvk.lisp',
-})
+LEGACY_BACKEND_FILES = frozenset()
 
 
 LEGACY_CMAKE_BRANCHES = frozenset()

@@ -1,4 +1,4 @@
-;;;; sm53corp.lisp - the build's SM53 translator (src/sys/nx/gpuvk.lisp MXSPV) on a local ScarletNX shader corpus: counts only.
+;;;; sm53corp.lisp - the build's SM53 translator (src/sys/nx/gpudraw.lisp MXSPV) on a local ScarletNX shader corpus: counts only.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Local only (sm53spv_corpus, step 9f): the cache variable

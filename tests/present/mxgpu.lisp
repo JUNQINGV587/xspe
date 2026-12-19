@@ -1,4 +1,4 @@
-;; The Switch's 3D engine through the presenter (src/sys/nx/gpuvk.lisp): channel 0's registers set by methods, as a
+;; The Switch's 3D engine through the presenter (src/sys/nx/gpudraw.lisp): channel 0's registers set by methods, as a
 ;; pushbuffer would set them, then its clears and a draw. Colour target 0 is A8B8G8R8 (#xD5), block linear, 64 x 32;
 ;; the depth target Z16 (#x13). The first clear writes colour (0.25 0.5 0.75 1.0) and depth 0.5 to the whole surface
 ;; clip; the second only red and alpha, to (1.0 0 0 0), in the clear rectangle x 0..31. Vulkan clears every channel,

@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A machine whose programs are translated at run time (the Switch's SM53
-;;;; code: src/sys/nx/gpuvk.lisp) gives a draw's modules and binds its data
+;;;; code: src/sys/nx/gpudraw.lisp) gives a draw's modules and binds its data
 ;;;; block (set 1 binding 2, HOST-VKP-BIND-GCN); the rest of the draw is the
 ;;;; abstract state's (src/core/gfx.lisp), and it names no GPU:
 ;;;;

@@ -48,15 +48,15 @@
 (declaim (notinline mx-query-zpass-p mx-query-zpass mx-query-zpass-clear))
 
 (defun mx-query-zpass-p ()
-  "1 when a GPU presenter backs ZPASS_PIXEL_CNT occlusion queries; redefined by src/sys/nx/gpuvk.lisp"
+  "1 when a GPU presenter backs ZPASS_PIXEL_CNT occlusion queries; redefined by src/sys/nx/gpudraw.lisp"
   0)
 
 (defun mx-query-zpass ()
-  "read the accumulated ZPASS_PIXEL_CNT sample count; redefined by src/sys/nx/gpuvk.lisp"
+  "read the accumulated ZPASS_PIXEL_CNT sample count; redefined by src/sys/nx/gpudraw.lisp"
   0)
 
 (defun mx-query-zpass-clear ()
-  "clear the ZPASS_PIXEL_CNT sample count; redefined by src/sys/nx/gpuvk.lisp"
+  "clear the ZPASS_PIXEL_CNT sample count; redefined by src/sys/nx/gpudraw.lisp"
   nil)
 
 (defun mx-report-reset ()
