@@ -218,7 +218,12 @@
   (wr32 (wrap 64 address)))
 
 (defun machine-status ()
-  (say 0 "ok frame " (udec (nx-frames)) " insns " (udec *nx-insns*)))
+  (say 0 "ok frame " (udec (nx-frames)) " insns " (udec *nx-insns*))
+  ;; --log 2 and up: also print the program cache's counts (civ6-80). The program-cache diagnostics are
+  ;; host-neutral, so unlike a guest-thread stall dump they need no boot-direct guard; machine-summary
+  ;; prints them the same way.
+  (when (>= *fmt-verbose* 2)
+    (present:progs-say)))
 
 (defmacro nx-define-stall ()
   (flet ((ksym (s) (or (find-symbol s "OS.HORIZON.KERNEL") (error "missing os.horizon.kernel symbol ~A" s)))
@@ -345,6 +350,7 @@
   (nx-stall-pending)
   (build-case (:boot-direct (nx-direct-summary)))
   (nvn-lookups-say)                                     ; at --log 4, when no frame was shown
+  (when (>= *fmt-verbose* 2) (present:progs-say))       ; the program cache's counts and last stores (civ6-80)
   (build-case (:services (horizon-summary)))
   (nx-gpu-summary)
   (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec (nx-frames)))
