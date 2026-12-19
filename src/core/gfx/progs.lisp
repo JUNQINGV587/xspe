@@ -12,12 +12,15 @@
 ;;;;             formats)
 ;;;;   content   the hash of the guest bytes the translation read (the
 ;;;;             header and the code to its end), and their range
-;;;;   valid     an entry is good while no write over its range came after
-;;;;             it (the texture cache's page buckets, TEXCACHE-RANGE-VALID:
-;;;;             the step 9 answer Q7 (a)) AND its bytes hash as they did.
-;;;;             The hash is checked at each use because a CPU store is not
-;;;;             sent to the buckets yet (as for textures): with it the cache
-;;;;             would keep a program the CPU wrote over
+;;;;   valid     an entry is good while its bytes hash as they did — the hash
+;;;;             alone decides (civ6-81). The hash is checked at each use
+;;;;             because a CPU store is not sent to the buckets yet (as for
+;;;;             textures): with it the cache would keep a program the CPU
+;;;;             wrote over. TEXCACHE-RANGE-VALID is still asked (it marks
+;;;;             the buckets it asks over, the step 9 answer Q7 (a)), but a
+;;;;             range-invalid answer is only a diagnostic now: an unrelated
+;;;;             write sharing the 4096-word buckets no longer forces a
+;;;;             retranslation of unchanged bytes
 ;;;;   bound     +PROGS-ENTRIES+ entries; when all are used the next in turn
 ;;;;             is taken (round robin), its handle given back to free
 ;;;;             (*PROGS-EVICTED*)
@@ -33,7 +36,8 @@
 ;;;;   (progs-reset), (progs-say)
 ;;;;
 ;;;; The diagnostics (civ6-80): PROGS-FIND counts its lookups and misses (unless QUIET, for PROGS-STORE's
-;;;; own lookup), PROGS-CHECK counts checks and tells range-invalid from hash-mismatch apart, PROGS-STORE
+;;;; own lookup), PROGS-CHECK counts checks (civ6-81: checked = hits + hash-bad; range-invalid is only a
+;;;; diagnostic), PROGS-STORE
 ;;;; counts stores per stage and keeps a ring of the last 8 stores; PROGS-SAY prints it all. NX calls it at
 ;;;; --log 2 and up (src/sys/nx/main.lisp); below that nothing is printed, as before. PROGS-SAY keeps its
 ;;;; old single line (the present tests' golden output); PROGS-SAY-DETAIL adds the diagnostics to it.
@@ -109,17 +113,20 @@
     (+progs-entries+)))
 
 (defun progs-check (i hash)
-  "1 when entry I is good now: no write over its range since it was made, and its bytes' hash is HASH"
+  "1 when entry I is good now: its bytes hash as they did (HASH); the hash alone decides validity (civ6-81)"
   (declare (type u32 i) (type u64 hash))
   (let ((c *progs*))
     (setf (pgc-checked c) (+ (pgc-checked c) 1))
-    ;; TEXCACHE-RANGE-VALID is asked first always (it marks the buckets it asks over); the hash is compared
-    ;; only when the range is valid, as before. Range-invalid and hash-mismatch counted apart (civ6-80).
+    ;; TEXCACHE-RANGE-VALID is asked first always (it marks the buckets it asks over) and a range-invalid
+    ;; answer is counted as a diagnostic, but VALIDITY is the hash alone now (civ6-81): an unrelated write
+    ;; sharing the 4096-word buckets no longer forces a retranslation of unchanged bytes. Invariant:
+    ;; checked = hits + hash-bad; range-bad overlaps it (a check can be range-invalid AND hash-equal).
     (if (= (texcache-range-valid (aref (pgc-start c) i) (aref (pgc-bytes c) i) (aref (pgc-serial c) i)) 1)
-        (if (= (aref (pgc-hash c) i) hash)
-            (progn (setf (pgc-hits c) (+ (pgc-hits c) 1)) 1)
-            (progn (setf (pgc-written c) (+ (pgc-written c) 1) (pgc-hash-bad c) (+ (pgc-hash-bad c) 1)) 0))
-        (progn (setf (pgc-written c) (+ (pgc-written c) 1) (pgc-range-bad c) (+ (pgc-range-bad c) 1)) 0))))
+        nil
+        (setf (pgc-range-bad c) (+ (pgc-range-bad c) 1)))
+    (if (= (aref (pgc-hash c) i) hash)
+        (progn (setf (pgc-hits c) (+ (pgc-hits c) 1)) 1)
+        (progn (setf (pgc-written c) (+ (pgc-written c) 1) (pgc-hash-bad c) (+ (pgc-hash-bad c) 1)) 0))))
 
 (defmacro progs-resolve (b a stage key hash-fn translate-expr mask-arr entry-arr why-expr unshaded-fn)
   "Look up or translate program B (prefix A) of STAGE with KEY in *PROGS*, updating MASK-ARR/ENTRY-ARR and UNSHADED-FN."
